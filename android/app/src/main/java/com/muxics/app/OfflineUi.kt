@@ -1,0 +1,53 @@
+package com.muxics.app
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+
+@Composable
+private fun SwitchRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) =
+    SettingsRow(icon, title, sub, trailing = { Switch(checked, onChange, colors = SwitchDefaults.colors(checkedTrackColor = M.secondaryContainer, checkedThumbColor = M.surface)) }) { onChange(!checked) }
+
+/** Settings → Offline: one toggle. On = the whole library and its metadata are kept on the device automatically. */
+@Composable
+fun OfflineSettingsCard() {
+    val vm = LocalVm.current; val dl = vm.dl
+    var confirmClear by remember { mutableStateOf(false) }
+    LaunchedEffect(dl.done) { dl.refreshUsage() }
+    val total = vm.visibleTracks.size
+    SettingsGroup("Offline") {
+        SwitchRow(Icons.Outlined.DownloadForOffline, "Offline mode", "Keep all your music, playlists and folders on this device (movies are not included)", dl.enabled) { on ->
+            dl.updateEnabled(on)
+            if (on) { vm.say("Offline mode on — downloading your library in the background", "success"); vm.refresh(silent = true) } else dl.cancelAll()
+        }
+        if (dl.enabled) {
+            SwitchRow(Icons.Outlined.Wifi, "Wi-Fi only", "Don't use mobile data for downloads", dl.wifiOnly) { dl.updateWifiOnly(it); if (!it) vm.refresh(silent = true) }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("On this device", style = Ty.title, color = M.onSurface, modifier = Modifier.weight(1f))
+                    Text(fmtSize(dl.usageBytes), style = Ty.title, color = M.onSurface)
+                }
+                val frac = if (total > 0) (dl.done.size.toFloat() / total).coerceIn(0f, 1f) else 0f
+                LinearProgressIndicator(progress = { if (dl.busy) dl.batchProgress else frac }, Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = M.secondary, trackColor = M.highest)
+                when {
+                    dl.busy -> Text("Downloading ${dl.batchDone}/${dl.batchTotal}…", style = Ty.labelMd, color = M.secondary)
+                    dl.failed.isNotEmpty() -> SoftButton("Retry ${dl.failed.size} failed", Icons.Outlined.Refresh) { dl.retryFailed() }
+                    dl.done.size < total -> Text("${dl.done.size} of $total songs · " + (if (dl.networkAllowed()) "waiting to sync…" else if (dl.wifiOnly) "waiting for Wi-Fi" else "will download when connected"), style = Ty.labelMd, color = M.onVariant)
+                    else -> Text("Everything is available offline", style = Ty.labelMd, color = M.success)
+                }
+            }
+        }
+        SettingsRow(Icons.Outlined.DeleteOutline, "Clear offline cache", "Remove all downloaded music and movies from this device", tint = M.error) { confirmClear = true }
+    }
+    if (confirmClear) Confirm("Remove all offline media?",
+        "Every downloaded song (${fmtSize(dl.usageBytes)}) is deleted from this device and Offline mode is turned off, so nothing re-downloads. Turn it on again any time.",
+        "Remove all", { confirmClear = false; dl.clearAll { dl.updateEnabled(false); vm.say("Offline cache cleared", "success") } }, { confirmClear = false })
+}

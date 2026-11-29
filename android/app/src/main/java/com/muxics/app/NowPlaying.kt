@@ -1,0 +1,96 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.muxics.app
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.Player
+
+@Composable
+fun NowPlayingScreen(onClose: () -> Unit) {
+    val vm = LocalVm.current; val pb = vm.playback; val ui = LocalUi.current
+    val t = pb.current
+    if (t == null) { LaunchedEffect(Unit) { onClose() }; return }
+    var showQueue by remember { mutableStateOf(false) }
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val frac = drag ?: if (pb.durationMs > 0) (pb.positionMs.toFloat() / pb.durationMs).coerceIn(0f, 1f) else 0f
+    val shownMs = ((drag ?: frac) * pb.durationMs).toLong()
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF3B1A6B), M.surface, M.surface)))) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconBtn(Icons.Filled.KeyboardArrowDown, "Close", size = 30.dp, onClick = onClose)
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("PLAYING FROM", style = Ty.labelSm, color = M.onVariant)
+                    Text(pb.sourceLabel.ifBlank { "Flixisx" }, style = Ty.labelLg, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconBtn(Icons.Filled.MoreVert, "More") { ui.open(Req.TrackMenu(t)) }
+            }
+            Spacer(Modifier.weight(.6f))
+            Cover(t, modifier = Modifier.fillMaxWidth().aspectRatio(1f), radius = 28.dp)
+            Spacer(Modifier.weight(.6f))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(t.title, style = Ty.headlineMd, color = M.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("${t.artist} · ${t.album}", style = Ty.bodyMd, color = M.onVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconBtn(Icons.Outlined.PlaylistAdd, "Add to playlist", M.secondary) { ui.open(Req.AddToPlaylist(listOf(t))) }
+            }
+            Spacer(Modifier.height(10.dp))
+            Slider(
+                value = frac, onValueChange = { drag = it }, onValueChangeFinished = { drag?.let { pb.seekTo((it * pb.durationMs).toLong()) }; drag = null },
+                colors = SliderDefaults.colors(thumbColor = M.secondary, activeTrackColor = M.secondary, inactiveTrackColor = M.highest),
+            )
+            Row(Modifier.fillMaxWidth()) {
+                Text(fmtTime(shownMs / 1000), style = Ty.labelMd, color = M.onVariant); Spacer(Modifier.weight(1f))
+                Text("-" + fmtTime(((pb.durationMs - shownMs) / 1000).coerceAtLeast(0)), style = Ty.labelMd, color = M.onVariant)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                IconBtn(Icons.Filled.Shuffle, "Shuffle", if (pb.shuffle) M.secondary else M.onVariant, 26.dp, pb::toggleShuffle)
+                IconBtn(Icons.Filled.SkipPrevious, "Previous", size = 36.dp, onClick = pb::prev)
+                Box(Modifier.size(72.dp).clip(CircleShape).background(M.gradient).clickable { pb.toggle() }, contentAlignment = Alignment.Center) {
+                    if (pb.buffering) CircularProgressIndicator(Modifier.size(30.dp), color = Color.White, strokeWidth = 3.dp)
+                    else Icon(if (pb.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play/Pause", tint = Color.White, modifier = Modifier.size(38.dp))
+                }
+                IconBtn(Icons.Filled.SkipNext, "Next", size = 36.dp, onClick = pb::next)
+                IconBtn(if (pb.repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, "Repeat", if (pb.repeat == Player.REPEAT_MODE_OFF) M.onVariant else M.secondary, 26.dp, pb::cycleRepeat)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.Center) {
+                SoftButton("Queue · ${pb.queue.size}", Icons.Outlined.QueueMusic) { showQueue = true }
+            }
+        }
+    }
+    if (showQueue) QueueSheet { showQueue = false }
+}
+
+@Composable
+private fun QueueSheet(onClose: () -> Unit) {
+    val pb = LocalVm.current.playback
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = M.low, dragHandle = { BottomSheetDefaults.DragHandle(color = M.outlineVariant) }) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp).heightIn(max = 620.dp)) {
+            Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Up next", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.weight(1f))
+                TextButton(onClick = pb::clearUpcoming) { Text("Clear", color = M.secondary, style = Ty.labelLg) }
+            }
+            ReorderList(pb.queue, { it.id }, 64.dp, Modifier.weight(1f, fill = false), PaddingValues(bottom = 16.dp), onMove = pb::move) { t, i, handle ->
+                TrackRow(t, playing = i == pb.index && pb.isPlaying, dragHandle = handle, onClick = { pb.jump(i) }, onMore = { pb.removeAt(i) })
+            }
+        }
+    }
+}

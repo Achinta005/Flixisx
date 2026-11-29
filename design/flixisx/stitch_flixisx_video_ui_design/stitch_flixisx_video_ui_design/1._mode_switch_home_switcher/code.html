@@ -1,0 +1,279 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>1. Mode Switch / Home Switcher — Flixisx</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#13131a',
+        'surface-container': '#1f1f26',
+        'surface-container-high': '#2a2931',
+        'surface-container-highest': '#34343c',
+        'on-surface': '#e4e1ec',
+        'on-surface-variant': '#ccc3d7',
+        'outline': '#958da1',
+        'primary': '#d3bbff',
+        'on-primary': '#2a1252',
+        'primary-container': '#6d28d9',
+        'on-primary-container': '#ffffff',
+        'secondary': '#5de6ff',
+        'on-secondary': '#003542',
+        'magenta': '#db2777',
+        'error': '#ffb4ab',
+        'on-error': '#5c0a06',
+        'glass': '#15151f',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.56px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.36px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.27px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.24px', fontWeight: '700' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .glass-surface { background: rgba(21, 21, 31, 0.82); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+    .ambient-shadow { box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-surface flex flex-col justify-between pb-[148px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Header -->
+    <header class="px-4 pt-6 pb-4 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-container to-magenta flex items-center justify-center">
+          <span class="material-symbols-outlined text-[18px] text-on-primary-container" style="font-variation-settings: &#39;FILL&#39; 1;">movie</span>
+        </div>
+        <span class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">Flixisx</span>
+      </div>
+      <span class="px-3 py-1 rounded-full bg-surface-container-high font-label text-label-sm text-primary" data-design-text-token="label-sm">Dual-Mode Nav</span>
+    </header>
+
+    <main class="px-4 flex flex-col gap-6">
+      <section class="flex flex-col gap-1">
+        <h1 class="font-headline text-headline-md text-on-surface text-balance" data-design-text-token="headline-md">Mode Switcher</h1>
+        <p class="font-body text-body-md text-on-surface-variant text-pretty" data-design-text-token="body-md">
+          One unified shell. Switching between Music and Movies morphs the five bottom navigation tabs in place.
+        </p>
+      </section>
+
+      <!-- State A: Music Active -->
+      <section class="rounded-lg bg-surface-container p-4 flex flex-col gap-4">
+        <div class="flex items-center justify-between">
+          <span class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">State A — Music Active</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-surface-container-highest font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Muxics</span>
+        </div>
+
+        <!-- Floating Mode Toggle Pill (Music Active) -->
+        <div class="flex justify-center">
+          <div class="glass-surface ambient-shadow inline-flex p-1 rounded-full border border-on-surface/10 gap-1">
+            <div class="min-h-[44px] px-4 py-2 rounded-full bg-gradient-to-br from-primary-container to-magenta text-on-primary-container font-label inline-flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;">music_note</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Music</span>
+            </div>
+            <div class="min-h-[44px] px-4 py-2 rounded-full text-on-surface-variant font-label inline-flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[18px]">movie</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Movies</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Music Bottom Nav Bar -->
+        <nav aria-label="Music navigation preview" class="rounded-lg bg-surface-container-high px-1 py-2 grid grid-cols-5 items-center">
+          <div class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-primary">
+            <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;">home</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
+          </div>
+          <div class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+            <span class="material-symbols-outlined text-[22px]">search</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Search</span>
+          </div>
+          <div class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+            <span class="material-symbols-outlined text-[22px]">library_music</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Library</span>
+          </div>
+          <div class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+            <span class="material-symbols-outlined text-[22px]">playlist_play</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Playlists</span>
+          </div>
+          <div class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+            <span class="material-symbols-outlined text-[22px]">settings</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Settings</span>
+          </div>
+        </nav>
+      </section>
+
+      <!-- State B: Movies Active -->
+      <section class="rounded-lg bg-surface-container p-4 flex flex-col gap-4">
+        <div class="flex items-center justify-between">
+          <span class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">State B — Movies Active</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-primary-container/40 font-label text-label-sm text-primary" data-design-text-token="label-sm">Flixisx</span>
+        </div>
+
+        <!-- Floating Mode Toggle Pill (Movies Active) -->
+        <div class="flex justify-center">
+          <div class="glass-surface ambient-shadow inline-flex p-1 rounded-full border border-on-surface/10 gap-1">
+            <div class="min-h-[44px] px-4 py-2 rounded-full text-on-surface-variant font-label inline-flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[18px]">music_note</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Music</span>
+            </div>
+            <div class="min-h-[44px] px-4 py-2 rounded-full bg-gradient-to-br from-primary-container to-magenta text-on-primary-container font-label inline-flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;">movie</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Movies</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Movies Bottom Nav Bar -->
+        <nav aria-label="Movies navigation preview" class="rounded-lg bg-surface-container-high px-1 py-2 grid grid-cols-5 items-center">
+          <div class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-primary">
+            <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;">home</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
+          </div>
+          <div class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+            <span class="material-symbols-outlined text-[22px]">explore</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Browse</span>
+          </div>
+          <div class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+            <span class="material-symbols-outlined text-[22px]">video_library</span>
+            <span class="font-label text-label-sm truncate max-w-full" data-design-text-token="label-sm">My Library</span>
+          </div>
+          <div class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+            <span class="material-symbols-outlined text-[22px]">bookmark</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Watchlist</span>
+          </div>
+          <div class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+            <span class="material-symbols-outlined text-[22px]">settings</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Settings</span>
+          </div>
+        </nav>
+      </section>
+    </main>
+  </div>
+
+  <!-- Interactive Anchored Dock -->
+  <div class="fixed bottom-0 inset-x-0 max-w-[390px] mx-auto z-40 flex flex-col items-center pointer-events-none">
+    <!-- Floating Mode Toggle Pill -->
+    <div class="mb-3 pointer-events-auto">
+      <div role="tablist" aria-label="App mode switcher" class="glass-surface ambient-shadow inline-flex p-1 rounded-full border border-on-surface/10 gap-1">
+        <button id="pill-music" type="button" onclick="setMode(&#39;music&#39;)" class="min-h-[44px] px-4 py-2 rounded-full text-on-surface-variant font-label inline-flex items-center gap-1.5 transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[18px]">music_note</span>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Music</span>
+        </button>
+        <button id="pill-movies" type="button" onclick="setMode(&#39;movies&#39;)" class="min-h-[44px] px-4 py-2 rounded-full bg-gradient-to-br from-primary-container to-magenta text-on-primary-container font-label inline-flex items-center gap-1.5 transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;">movie</span>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Movies</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Bottom Nav Bar -->
+    <nav id="dock-nav" aria-label="Primary navigation" class="w-full glass-surface border-t border-on-surface/10 px-2 py-2 grid grid-cols-5 items-center pointer-events-auto">
+      <button type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-primary">
+        <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;">home</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
+      </button>
+      <button type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+        <span id="nav-icon-2" class="material-symbols-outlined text-[22px]">explore</span>
+        <span id="nav-label-2" class="font-label text-label-sm" data-design-text-token="label-sm">Browse</span>
+      </button>
+      <button type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+        <span id="nav-icon-3" class="material-symbols-outlined text-[22px]">video_library</span>
+        <span id="nav-label-3" class="font-label text-label-sm" data-design-text-token="label-sm">My Library</span>
+      </button>
+      <button type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+        <span id="nav-icon-4" class="material-symbols-outlined text-[22px]">bookmark</span>
+        <span id="nav-label-4" class="font-label text-label-sm" data-design-text-token="label-sm">Watchlist</span>
+      </button>
+      <button type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+        <span class="material-symbols-outlined text-[22px]">settings</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Settings</span>
+      </button>
+    </nav>
+  </div>
+
+  <script>
+    function setMode(mode) {
+      const musicBtn = document.getElementById('pill-music');
+      const moviesBtn = document.getElementById('pill-movies');
+      const activeCls = 'min-h-[44px] px-4 py-2 rounded-full bg-gradient-to-br from-primary-container to-magenta text-on-primary-container font-label inline-flex items-center gap-1.5 transition-colors duration-state-change';
+      const inactiveCls = 'min-h-[44px] px-4 py-2 rounded-full text-on-surface-variant font-label inline-flex items-center gap-1.5 transition-colors duration-state-change';
+
+      if (mode === 'music') {
+        musicBtn.className = activeCls;
+        moviesBtn.className = inactiveCls;
+        document.getElementById('nav-icon-2').textContent = 'search';
+        document.getElementById('nav-label-2').textContent = 'Search';
+        document.getElementById('nav-icon-3').textContent = 'library_music';
+        document.getElementById('nav-label-3').textContent = 'Library';
+        document.getElementById('nav-icon-4').textContent = 'playlist_play';
+        document.getElementById('nav-label-4').textContent = 'Playlists';
+      } else {
+        moviesBtn.className = activeCls;
+        musicBtn.className = inactiveCls;
+        document.getElementById('nav-icon-2').textContent = 'explore';
+        document.getElementById('nav-label-2').textContent = 'Browse';
+        document.getElementById('nav-icon-3').textContent = 'video_library';
+        document.getElementById('nav-label-3').textContent = 'My Library';
+        document.getElementById('nav-icon-4').textContent = 'bookmark';
+        document.getElementById('nav-label-4').textContent = 'Watchlist';
+      }
+    }
+  </script>
+
+
+</body></html>

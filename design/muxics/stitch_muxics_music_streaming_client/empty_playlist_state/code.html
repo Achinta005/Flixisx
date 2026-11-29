@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"secondary-container":"#00cbe6","surface-bright":"#393841","surface-container-high":"#1E1E2B","secondary":"#22D3EE","on-primary-fixed-variant":"#5b00c5","tertiary-container":"#ae0059","surface-container-lowest":"#08080D","surface-variant":"#252536","on-secondary":"#00363e","on-tertiary":"#650031","tertiary-fixed":"#ffd9e2","on-surface-variant":"#94A3B8","on-primary":"#ffffff","on-secondary-container":"#00515d","background":"#0B0B12","on-primary-fixed":"#250059","error-container":"#93000a","tertiary-fixed-dim":"#ffb1c7","on-primary-container":"#dac5ff","secondary-fixed":"#a2eeff","error":"#ffb4ab","on-error-container":"#ffdad6","outline":"#475569","inverse-surface":"#e4e1ec","tertiary":"#F43F5E","surface-tint":"#d3bbff","on-tertiary-container":"#ffbdce","inverse-primary":"#7331df","primary":"#C084FC","primary-fixed-dim":"#d3bbff","surface":"#0B0B12","on-secondary-fixed":"#001f25","primary-fixed":"#ebddff","surface-dim":"#0B0B12","on-surface":"#F1F5F9","on-error":"#690005","on-secondary-fixed-variant":"#004e5a","outline-variant":"#334155","surface-container-highest":"#2A2A3E","on-background":"#F1F5F9","inverse-on-surface":"#303038","on-tertiary-fixed":"#3f001c","surface-container":"#15151F","secondary-fixed-dim":"#2fd9f4","on-tertiary-fixed-variant":"#8e0048","surface-container-low":"#101018","primary-container":"#7C3AED"},"borderRadius":{"DEFAULT":"0.25rem","lg":"0.625rem","xl":"0.875rem","2xl":"1rem","full":"9999px"},"spacing":{"space-md":"1rem","space-xs":"0.25rem","gutter":"1rem","space-xl":"2rem","margin":"1rem","space-sm":"0.5rem","space-lg":"1.5rem"},"fontFamily":{"label-lg":["Inter"],"headline-sm":["Plus Jakarta Sans"],"body-md":["Inter"],"label-sm":["Inter"],"label-md":["Inter"],"headline-md":["Plus Jakarta Sans"],"headline-lg":["Plus Jakarta Sans"],"display-lg-mobile":["Plus Jakarta Sans"],"body-lg":["Inter"],"headline-lg-mobile":["Plus Jakarta Sans"],"display-lg":["Plus Jakarta Sans"]},"fontSize":{"label-lg":["14px",{"lineHeight":"20px","letterSpacing":"0.01em","fontWeight":"600"}],"headline-sm":["20px",{"lineHeight":"28px","letterSpacing":"-0.01em","fontWeight":"700"}],"body-md":["14px",{"lineHeight":"20px","fontWeight":"400"}],"label-sm":["11px",{"lineHeight":"15px","letterSpacing":"0.03em","fontWeight":"500"}],"label-md":["12px",{"lineHeight":"16px","letterSpacing":"0.02em","fontWeight":"500"}],"headline-md":["24px",{"lineHeight":"32px","letterSpacing":"-0.01em","fontWeight":"700"}],"headline-lg":["28px",{"lineHeight":"36px","letterSpacing":"-0.015em","fontWeight":"700"}],"display-lg-mobile":["28px",{"lineHeight":"36px","letterSpacing":"-0.02em","fontWeight":"700"}],"body-lg":["16px",{"lineHeight":"24px","fontWeight":"400"}],"headline-lg-mobile":["24px",{"lineHeight":"32px","letterSpacing":"-0.015em","fontWeight":"700"}],"display-lg":["40px",{"lineHeight":"48px","letterSpacing":"-0.02em","fontWeight":"700"}]}}}};</script><style>
+    @layer base {
+      html, body {
+        width: 100vw;
+        margin: 0;
+        padding: 0;
+        background-color: #0B0B12;
+      }
+      body {
+        overscroll-behavior: none;
+      }
+      .pb-safe {
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      .pt-safe {
+        padding-top: env(safe-area-inset-top, 0px);
+      }
+    }
+    ::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Equalizer wave animation */
+    @keyframes eqBounce1 {
+      0%, 100% { height: 4px; }
+      50% { height: 16px; }
+    }
+    @keyframes eqBounce2 {
+      0%, 100% { height: 14px; }
+      50% { height: 6px; }
+    }
+    @keyframes eqBounce3 {
+      0%, 100% { height: 7px; }
+      50% { height: 18px; }
+    }
+    @keyframes eqBounce4 {
+      0%, 100% { height: 16px; }
+      50% { height: 5px; }
+    }
+    .eq-bar-1 { animation: eqBounce1 0.8s ease-in-out infinite; }
+    .eq-bar-2 { animation: eqBounce2 0.7s ease-in-out infinite 0.15s; }
+    .eq-bar-3 { animation: eqBounce3 0.9s ease-in-out infinite 0.3s; }
+    .eq-bar-4 { animation: eqBounce4 0.75s ease-in-out infinite 0.1s; }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head><body class="bg-surface text-on-surface font-body-md flex flex-col min-h-screen antialiased select-none selection:bg-secondary/30 selection:text-secondary"><header class="fixed top-0 w-full z-40 bg-[#0B0B12]/90 backdrop-blur-xl pt-safe border-b border-white/[0.04]"><div class="h-14 px-margin flex items-center justify-between"><div class="flex items-center gap-2"><div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-primary-container to-[#ec4899] flex items-center justify-center p-[1.5px] shadow-[0_2px_10px_rgba(124,58,237,0.4)]"><div class="w-full h-full bg-[#0B0B12] rounded-[7px] flex items-center justify-center"><span class="material-symbols-outlined text-[19px] text-secondary">graphic_eq</span></div></div><h1 class="font-headline-lg text-[22px] tracking-tight text-white font-bold font-['Plus_Jakarta_Sans']">Library</h1></div><div class="flex items-center gap-1"><button aria-label="Search" class="w-10 h-10 flex items-center justify-center rounded-full text-on-surface-variant hover:text-white hover:bg-surface-container active:scale-95 transition-all" id="header-search-btn" type="button"><span class="material-symbols-outlined text-[22px]">search</span></button><div class="relative"><button aria-label="Sort options" class="flex items-center gap-1 px-2.5 h-9 rounded-full bg-surface-container border border-white/[0.06] text-on-surface-variant hover:text-secondary text-label-md active:scale-95 transition-all" id="sort-popover-btn" type="button"><span class="material-symbols-outlined text-[17px] text-secondary">swap_vert</span><span class="font-medium text-[12px] text-on-surface" id="current-sort-text">A–Z</span><span class="material-symbols-outlined text-[14px]">expand_more</span></button><div class="hidden absolute right-0 mt-2 w-44 rounded-xl bg-surface-container-high/95 backdrop-blur-xl border border-white/[0.08] shadow-2xl py-1 z-50 text-left" id="sort-dropdown"><button class="w-full px-3 py-2 text-left text-xs font-semibold text-secondary flex items-center justify-between hover:bg-white/[0.04]" data-sort="A–Z"><span>A–Z Alphabetical</span><span class="material-symbols-outlined text-[14px]">check</span></button><button class="w-full px-3 py-2 text-left text-xs text-on-surface-variant flex items-center justify-between hover:bg-white/[0.04]" data-sort="Recently added"><span>Recently added</span></button><button class="w-full px-3 py-2 text-left text-xs text-on-surface-variant flex items-center justify-between hover:bg-white/[0.04]" data-sort="Duration"><span>Duration</span></button></div></div></div></div></header><main class="flex flex-col relative w-full px-margin pt-[76px] pb-36 bg-[#0B0B12] flex-1"><div class="flex flex-col w-full gap-6 pb-8">
+<!-- Top Action Bar -->
+<div class="flex items-center justify-between w-full">
+<button aria-label="Go back" class="w-11 h-11 rounded-full bg-surface-container flex items-center justify-center text-on-surface hover:bg-surface-container-high active:scale-95 transition-all" type="button">
+<span class="material-symbols-outlined text-[22px]">arrow_back</span>
+</button>
+<div class="relative">
+<button aria-label="Playlist options" class="w-11 h-11 rounded-full bg-surface-container flex items-center justify-center text-on-surface hover:bg-surface-container-high active:scale-95 transition-all" id="playlist-more-btn" type="button">
+<span class="material-symbols-outlined text-[22px]">more_horiz</span>
+</button>
+<div class="hidden absolute right-0 mt-2 w-44 rounded-xl bg-surface-container-high shadow-xl py-1.5 z-30" id="playlist-more-menu">
+<button class="w-full px-4 py-2.5 text-left font-label-lg text-label-lg text-on-surface hover:bg-surface-container-highest flex items-center gap-2.5" type="button">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">edit</span>
+<span>Rename</span>
+</button>
+<button class="w-full px-4 py-2.5 text-left font-label-lg text-label-lg text-error hover:bg-surface-container-highest flex items-center gap-2.5" type="button">
+<span class="material-symbols-outlined text-[18px]">delete</span>
+<span>Delete playlist</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Hero Section -->
+<div class="flex flex-col items-center text-center gap-4">
+<div class="relative w-44 h-44 rounded-2xl overflow-hidden bg-surface-container shadow-xl">
+<img alt="Late Night Chill placeholder cover" class="w-full h-full object-cover opacity-45" data-alt="Minimalist dark-mode abstract album cover art for a late night chill playlist, featuring soft deep violet and midnight indigo atmospheric mist with subtle electric cyan light reflections, dreamy studio aesthetic, smooth gradients, no text" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAxPk4wRKb7T26CPx4pG5OU_KEtl6utjWAK4pv7o5YD2tGrAjkaN6IbSAQf9OT0BI9BkBi1OzL0uFAX5fqSOsZEcOovleKnohKOSjn07TXhm1X4er549MVM5L2_ZgfGEIsRrLoXZ-u4xYoFRRlHdGxqtRK_Wf-FHlIKfzO9GMdVGv74AT5kjqidu33eS0skKole08XEyVeuKtv-4naj9mhJnkWaTmIxp1gdWvLxpSlZ"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/80 via-transparent to-transparent flex items-center justify-center">
+<div class="w-14 h-14 rounded-full bg-surface-container-high/80 backdrop-blur-md flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined text-[28px]">music_note</span>
+</div>
+</div>
+</div>
+<div class="flex flex-col items-center gap-1 min-w-0 w-full px-4">
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface truncate w-full">Late Night Chill</h2>
+<p class="font-body-md text-body-md text-on-surface-variant">0 tracks • 0m</p>
+</div>
+<!-- Disabled / Muted Play & Shuffle Buttons -->
+<div class="flex items-center justify-center gap-3 w-full max-w-xs pt-1">
+<button aria-disabled="true" class="flex-1 min-h-[44px] rounded-full bg-surface-container-low text-on-surface-variant/40 font-label-lg text-label-lg flex items-center justify-center gap-2 cursor-not-allowed" disabled="" type="button">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+<span>Play</span>
+</button>
+<button aria-disabled="true" class="flex-1 min-h-[44px] rounded-full bg-surface-container-low text-on-surface-variant/40 font-label-lg text-label-lg flex items-center justify-center gap-2 cursor-not-allowed" disabled="" type="button">
+<span class="material-symbols-outlined text-[20px]">shuffle</span>
+<span>Shuffle</span>
+</button>
+</div>
+</div>
+<!-- Centered Empty State -->
+<div class="flex flex-col items-center justify-center text-center bg-surface-container/60 rounded-2xl px-6 py-10 mt-2 shadow-md">
+<div class="w-24 h-24 rounded-full bg-surface-container-high flex items-center justify-center mb-5 relative">
+<svg aria-hidden="true" class="w-14 h-14 text-primary" fill="none" viewbox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+<path d="M20 44H45C50.5228 44 55 39.5228 55 34C55 28.8147 51.053 24.5515 46.0005 24.0493C44.5441 17.1636 38.4316 12 31.1111 12C22.7655 12 16 18.7655 16 27.1111C16 27.619 16.025 28.1211 16.0739 28.6161C12.0672 29.5919 9 33.1999 9 37.5C9 41.0899 11.9101 44 15.5 44H20Z" fill="currentColor" fill-opacity="0.18"></path>
+<path d="M35 23V37.5C35 39.9853 32.9853 42 30.5 42C28.0147 42 26 39.9853 26 37.5C26 35.0147 28.0147 33 30.5 33C31.425 33 32.2846 33.279 33 33.7574V26.5L41 24.5V34.5C41 36.9853 38.9853 39 36.5 39" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"></path>
+</svg>
+<span class="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-secondary"></span>
+</div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface mb-2">This playlist is empty</h3>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-[260px] mb-6">Add tracks from your cloud library to start listening.</p>
+<button class="min-h-[44px] px-8 rounded-full bg-gradient-to-r from-primary-container to-tertiary-container text-on-primary font-label-lg text-label-lg shadow-lg flex items-center justify-center gap-2 hover:opacity-95 active:scale-95 transition-all" id="add-songs-btn" type="button">
+<span class="material-symbols-outlined text-[20px]">add</span>
+<span>Add songs</span>
+</button>
+</div>
+</div>
+<script>
+  (function () {
+    const moreBtn = document.getElementById('playlist-more-btn');
+    const moreMenu = document.getElementById('playlist-more-menu');
+    if (moreBtn && moreMenu) {
+      moreBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        moreMenu.classList.toggle('hidden');
+      });
+      document.addEventListener('click', function () {
+        if (!moreMenu.classList.contains('hidden')) {
+          moreMenu.classList.add('hidden');
+        }
+      });
+    }
+  })();
+</script></main><div class="fixed bottom-0 w-full z-50 pb-safe bg-[#0B0B12]/80 backdrop-blur-2xl border-t border-white/[0.06]"><div class="relative px-margin py-2.5 flex items-center justify-between bg-[#15151F]/90 backdrop-blur-xl border-b border-white/[0.04]"><div class="flex items-center gap-3 min-w-0"><div class="relative w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-secondary/30"><img alt="Playing artwork" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDQSq-4lUj31UEDeJgZV0-ayoRdSKS2XQ4OTjnKibAWE1knAi6NbVP4v9z7Edmzhk0IUfrpWdMPL2fvrhBStLSmhZFuLMUwUjMpY-Z_XmF_3Q21pWlgKsprLvHh5YceZVc-DRTrP1k1gSOIIkALNMLMXLBJohV_TB346l9HXZK6mTjdgyCgE0TmLISgfTr_2lKBD7wPBImX9CNmPIxWe4SwqUbwblfNASqiGRlZWs4j"/><div class="absolute inset-0 bg-black/40 flex items-center justify-center"><span class="w-1.5 h-1.5 rounded-full bg-secondary animate-ping"></span></div></div><div class="flex flex-col min-w-0"><span class="font-headline-sm text-[13px] text-white font-semibold truncate">Midnight Resonance</span><span class="font-body-md text-[11px] text-secondary/90 truncate flex items-center gap-1"><span class="material-symbols-outlined text-[12px]">cloud</span> Muxics Cloud</span></div></div><div class="flex items-center gap-1 shrink-0"><button aria-label="Favorite track" class="w-9 h-9 flex items-center justify-center rounded-full text-on-surface-variant hover:text-secondary active:scale-90 transition-all"><span class="material-symbols-outlined text-[20px]">favorite</span></button><button aria-label="Play/Pause" class="w-9 h-9 flex items-center justify-center rounded-full bg-secondary text-[#0B0B12] shadow-[0_2px_12px_rgba(34,211,238,0.4)] active:scale-95 transition-transform"><span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">pause</span></button><button aria-label="Next track" class="w-9 h-9 flex items-center justify-center rounded-full text-on-surface-variant hover:text-white active:scale-90 transition-all"><span class="material-symbols-outlined text-[20px]">skip_next</span></button></div><div class="absolute bottom-0 left-0 right-0 h-[2px] bg-white/[0.06]"><div class="h-full w-2/5 bg-gradient-to-r from-primary to-secondary shadow-[0_0_8px_rgba(34,211,238,0.8)]"></div></div></div><nav class="w-full" data-active-classes="text-secondary"><div class="flex justify-around items-center h-16 px-space-sm"><a class="flex flex-col items-center justify-center gap-1 min-w-[48px] min-h-[44px] text-on-surface-variant hover:text-white transition-colors" data-path="home" href="#"><span class="material-symbols-outlined text-[22px]">home</span><span class="font-label-sm text-[10px] font-medium tracking-wide">Home</span></a><a class="flex flex-col items-center justify-center gap-1 min-w-[48px] min-h-[44px] text-on-surface-variant hover:text-white transition-colors" data-path="library" href="#"><span class="material-symbols-outlined text-[22px]" style="font-variation-settings: 'FILL' 1;">library_music</span><span class="font-label-sm text-[10px] text-secondary font-bold tracking-wide">Library</span></a><div class="relative -mt-5 flex items-center justify-center"><a aria-label="Upload" class="flex items-center justify-center w-12 h-12 rounded-full bg-gradient-to-tr from-primary-container via-[#a855f7] to-[#ec4899] text-white shadow-[0_4px_20px_rgba(168,85,247,0.5)] hover:scale-105 active:scale-95 transition-transform border border-white/20" data-path="upload" href="#"><span class="material-symbols-outlined text-[26px]">add</span></a></div><a class="flex flex-col items-center justify-center gap-1 min-w-[48px] min-h-[44px] text-on-surface-variant hover:text-white transition-colors" data-path="playlists" href="#"><span class="material-symbols-outlined text-[22px]">queue_music</span><span class="font-label-sm text-[10px] font-medium tracking-wide">Playlists</span></a><a class="flex flex-col items-center justify-center gap-1 min-w-[48px] min-h-[44px] text-on-surface-variant hover:text-white transition-colors" data-path="settings" href="#"><span class="material-symbols-outlined text-[22px]">settings</span><span class="font-label-sm text-[10px] font-medium tracking-wide">Settings</span></a></div></nav></div><script>
+  (function () {
+    // Segmented tabs switcher
+    const tabBtns = document.querySelectorAll('.tab-item');
+    tabBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        tabBtns.forEach((b) => {
+          b.classList.remove('bg-gradient-to-r', 'from-primary-container/25', 'to-[#F43F5E]/20', 'text-white', 'shadow-inner');
+          b.classList.add('text-on-surface-variant');
+          const txt = b.querySelector('span');
+          if (txt) {
+            txt.classList.remove('text-transparent', 'bg-clip-text', 'bg-gradient-to-r', 'from-white', 'via-white', 'to-secondary');
+          }
+          const ind = b.querySelector('.tab-indicator');
+          if (ind) ind.classList.add('hidden');
+        });
+        btn.classList.add('bg-gradient-to-r', 'from-primary-container/25', 'to-[#F43F5E]/20', 'text-white', 'shadow-inner');
+        btn.classList.remove('text-on-surface-variant');
+        const activeTxt = btn.querySelector('span');
+        if (activeTxt) {
+          activeTxt.classList.add('text-transparent', 'bg-clip-text', 'bg-gradient-to-r', 'from-white', 'via-white', 'to-secondary');
+        }
+        const activeInd = btn.querySelector('.tab-indicator');
+        if (activeInd) activeInd.classList.remove('hidden');
+      });
+    });
+
+    // Filter chips
+    const chipBtns = document.querySelectorAll('.chip-filter');
+    const trackCards = document.querySelectorAll('.track-card');
+    chipBtns.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        chipBtns.forEach(c => {
+          c.classList.remove('bg-gradient-to-r', 'from-primary-container', 'to-[#ec4899]', 'text-white', 'shadow-[0_2px_8px_rgba(124,58,237,0.3)]');
+          c.classList.add('bg-surface-container', 'text-on-surface-variant', 'border', 'border-white/[0.04]');
+        });
+        chip.classList.add('bg-gradient-to-r', 'from-primary-container', 'to-[#ec4899]', 'text-white', 'shadow-[0_2px_8px_rgba(124,58,237,0.3)]');
+        chip.classList.remove('bg-surface-container', 'text-on-surface-variant', 'border', 'border-white/[0.04]');
+
+        const filterVal = chip.getAttribute('data-filter');
+        trackCards.forEach(card => {
+          if (filterVal === 'all') {
+            card.classList.remove('hidden');
+          } else {
+            const cardType = card.getAttribute('data-type');
+            if (cardType === filterVal) {
+              card.classList.remove('hidden');
+            } else {
+              card.classList.add('hidden');
+            }
+          }
+        });
+      });
+    });
+
+    // Sort Dropdown
+    const sortBtn = document.getElementById('sort-popover-btn');
+    const sortDropdown = document.getElementById('sort-dropdown');
+    const sortText = document.getElementById('current-sort-text');
+    if (sortBtn && sortDropdown) {
+      sortBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sortDropdown.classList.toggle('hidden');
+      });
+      document.addEventListener('click', () => {
+        if (!sortDropdown.classList.contains('hidden')) {
+          sortDropdown.classList.add('hidden');
+        }
+      });
+      sortDropdown.querySelectorAll('button').forEach(item => {
+        item.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const val = item.getAttribute('data-sort');
+          sortText.textContent = val;
+          sortDropdown.querySelectorAll('button').forEach(b => {
+            b.classList.remove('text-secondary', 'font-semibold');
+            b.classList.add('text-on-surface-variant');
+            const check = b.querySelector('.material-symbols-outlined');
+            if (check) check.remove();
+          });
+          item.classList.add('text-secondary', 'font-semibold');
+          item.classList.remove('text-on-surface-variant');
+          item.innerHTML = `<span>${item.textContent.trim()}</span><span class="material-symbols-outlined text-[14px]">check</span>`;
+          sortDropdown.classList.add('hidden');
+        });
+      });
+    }
+
+    // View toggle buttons
+    const btnList = document.getElementById('btn-view-list');
+    const btnGrid = document.getElementById('btn-view-grid');
+    if (btnList && btnGrid) {
+      btnList.addEventListener('click', () => {
+        btnList.classList.add('bg-surface-container-high', 'text-secondary');
+        btnList.classList.remove('text-on-surface-variant');
+        btnGrid.classList.remove('bg-surface-container-high', 'text-secondary');
+        btnGrid.classList.add('text-on-surface-variant');
+      });
+      btnGrid.addEventListener('click', () => {
+        btnGrid.classList.add('bg-surface-container-high', 'text-secondary');
+        btnGrid.classList.remove('text-on-surface-variant');
+        btnList.classList.remove('bg-surface-container-high', 'text-secondary');
+        btnList.classList.add('text-on-surface-variant');
+      });
+    }
+  })();
+</script></body></html>

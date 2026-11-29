@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon artwork cropped to its bounds (for the in-app header); gradient background is drawn by the caller. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <group android:translateX="-28.5" android:translateY="-16">
+        <path android:fillColor="#FFFFFF" android:pathData="M33,64 L33,46 Q33,44 35,44 L37,44 Q39,44 39,46 L39,64 Q39,66 37,66 L35,66 Q33,66 33,64 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M44,64 L44,38 Q44,36 46,36 L48,36 Q50,36 50,38 L50,64 Q50,66 48,66 L46,66 Q44,66 44,64 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M55,64 L55,32 Q55,30 57,30 L59,30 Q61,30 61,32 L61,64 Q61,66 59,66 L57,66 Q55,66 55,64 Z" />
+        <path android:fillColor="#FFFFFFCC" android:pathData="M66,64 L66,40 Q66,38 68,38 L70,38 Q72,38 72,40 L72,64 Q72,66 70,66 L68,66 Q66,66 66,64 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M76,50 L76,66 L88,58 Z" />
+    </group>
+</vector>

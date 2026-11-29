@@ -1,0 +1,236 @@
+package com.muxics.app
+
+import android.content.ComponentName
+import android.content.Context
+import android.net.Uri
+import androidx.compose.runtime.*
+import androidx.media3.common.*
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionToken
+import kotlinx.coroutines.*
+
+/** One ExoPlayer for the whole process; the service wraps it in a MediaSession for notification/lock-screen controls. */
+object PlayerHolder {
+    @Volatile private var player: ExoPlayer? = null
+    @Volatile private var cache: androidx.media3.datasource.cache.SimpleCache? = null
+
+    /** 1 GB LRU disk cache: replays and back-seeks of streamed video are instant and cost no Drive bandwidth. */
+    private fun cache(app: Context) = cache ?: synchronized(this) {
+        cache ?: androidx.media3.datasource.cache.SimpleCache(
+            java.io.File(app.cacheDir, "media_cache"), androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor(1L shl 30),
+            androidx.media3.database.StandaloneDatabaseProvider(app),
+        ).also { cache = it }
+    }
+
+    /** Frees the player, its decoder/buffers and the cache handle; the next get() builds a fresh one. */
+    fun release() = synchronized(this) {
+        player?.run { stop(); clearMediaItems(); release() }; player = null
+        runCatching { cache?.release() }; cache = null
+    }
+
+    fun get(ctx: Context): ExoPlayer = player ?: synchronized(this) {
+        val app = ctx.applicationContext
+        val http = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(Session.client(app))
+        val upstream = androidx.media3.datasource.DefaultDataSource.Factory(app, http)
+        val cached = androidx.media3.datasource.cache.CacheDataSource.Factory().setCache(cache(app)).setUpstreamDataSourceFactory(upstream)
+            .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        // Deeper buffer than the default (50s ≈ a few MB on a phone) so Drive/network hiccups don't stall video; start fast, resume fast.
+        val load = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(30_000, 120_000, 1_500, 3_000)
+            .setTargetBufferBytes(48 * 1024 * 1024).setPrioritizeTimeOverSizeThresholds(false).setBackBuffer(30_000, true).build()
+        // Hardware decoders first; fall back to the bundled FFmpeg audio decoder for formats the phone can't decode (E-AC3, DTS, TrueHD...).
+        val renderers = androidx.media3.exoplayer.DefaultRenderersFactory(app)
+            .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            .setEnableDecoderFallback(true)
+        player ?: ExoPlayer.Builder(app, renderers)
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(cached))
+            .setLoadControl(load)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC)
+            .setHandleAudioBecomingNoisy(true).build().also {
+                // Always the best quality available: no viewport/bitrate-based downscaling of the video track.
+                it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()
+                    .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE).setMaxVideoBitrate(Int.MAX_VALUE)
+                    .setViewportSize(Int.MAX_VALUE, Int.MAX_VALUE, false).setForceHighestSupportedBitrate(true).build()
+                player = it
+            }
+    }
+}
+
+class PlaybackService : MediaSessionService() {
+    private var session: MediaSession? = null
+    override fun onCreate() {
+        super.onCreate()
+        // Tapping the notification / OriginOS Atomic Island / lock-screen card opens the app.
+        val open = android.app.PendingIntent.getActivity(this, 0,
+            android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+        // The cover endpoint needs the Bearer token, so artwork must be fetched through the authenticated OkHttp client
+        // (media3's default bitmap loader is unauthenticated, which left the notification thumbnail blank).
+        val artHttp = androidx.media3.datasource.DefaultDataSource.Factory(this,
+            androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(Session.client(this)))
+        session = MediaSession.Builder(this, PlayerHolder.get(this)).setSessionActivity(open)
+            .setBitmapLoader(SquareBitmapLoader(androidx.media3.datasource.DataSourceBitmapLoader(
+                androidx.media3.datasource.DataSourceBitmapLoader.DEFAULT_EXECUTOR_SERVICE.get(), artHttp)))
+            .build()
+        setMediaNotificationProvider(DefaultMediaNotificationProvider.Builder(this)
+            .setChannelId("muxics_playback").setChannelName(R.string.playback_channel).build()
+            .apply { setSmallIcon(R.drawable.ic_stat_music) })
+    }
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
+    override fun onTaskRemoved(rootIntent: android.content.Intent?) {
+        val p = PlayerHolder.get(this)
+        // Songs keep playing after the app is swiped away (that's what the media notification is for). Nothing playing, or a movie
+        // (video decoding + a 48 MB buffer for no visible picture), stops here and frees the player, buffers and cache.
+        val isVideo = p.currentTracks.isTypeSelected(C.TRACK_TYPE_VIDEO) || p.currentMediaItem?.localConfiguration?.mimeType?.startsWith("video") == true
+        if (!p.playWhenReady || p.mediaItemCount == 0 || isVideo) { session?.release(); session = null; PlayerHolder.release(); stopSelf() }
+    }
+    override fun onDestroy() { session?.release(); session = null; super.onDestroy() }
+}
+
+/** Compose-observable playback state + queue operations. */
+class Playback(private val ctx: Context, private val api: Api, private val offline: OfflineManager) {
+    private val player = PlayerHolder.get(ctx)
+    private val scope = MainScope()
+    private val byId = HashMap<String, Track>()
+
+    var queue by mutableStateOf<List<Track>>(emptyList()); private set
+    var index by mutableIntStateOf(0); private set
+    var isPlaying by mutableStateOf(false); private set
+    var buffering by mutableStateOf(false); private set
+    var shuffle by mutableStateOf(false); private set
+    var repeat by mutableIntStateOf(Player.REPEAT_MODE_OFF); private set
+    var positionMs by mutableLongStateOf(0L); private set
+    var durationMs by mutableLongStateOf(0L); private set
+    var sourceLabel by mutableStateOf("")
+    /** Called once each time a different song starts playing (used for "Recently played"). */
+    var onPlayed: (Track) -> Unit = {}
+    private var lastReported: String? = null
+    val current: Track? get() = queue.getOrNull(index)
+
+    init {
+        // Keep the foreground service bound so the media notification shows and playback survives the UI.
+        MediaController.Builder(ctx, SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))).buildAsync()
+        player.addListener(object : Player.Listener {
+            // A song that can't be loaded (e.g. not downloaded while offline) is skipped instead of stalling the queue.
+            override fun onPlayerError(error: PlaybackException) {
+                android.util.Log.e("MuxicsPlayer", "Playback error: ${error.errorCodeName}", error)
+                if (player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.prepare(); player.play() }
+            }
+            override fun onEvents(p: Player, events: Player.Events) {
+                isPlaying = p.isPlaying; buffering = p.playbackState == Player.STATE_BUFFERING
+                shuffle = p.shuffleModeEnabled; repeat = p.repeatMode
+                index = p.currentMediaItemIndex.coerceAtLeast(0)
+                if (p.isPlaying) current?.let { if (it.id != lastReported) { lastReported = it.id; onPlayed(it) } }
+                durationMs = p.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+                if (events.contains(Player.EVENT_TIMELINE_CHANGED) || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION))
+                    queue = (0 until p.mediaItemCount).mapNotNull { byId[p.getMediaItemAt(it).mediaId] }
+            }
+        })
+        scope.launch { while (true) { positionMs = player.currentPosition; delay(500) } }
+    }
+
+    private fun item(t: Track): MediaItem {
+        byId[t.id] = t
+        // Prefer the offline copy when the song has been downloaded.
+        val local = offline.localFile(t.id)
+        return MediaItem.Builder().setMediaId(t.id).setUri(if (local != null) Uri.fromFile(local) else Uri.parse(api.streamUrl(t.id)))
+            .setMimeType(t.mimeType.takeIf { local != null || t.kind == "video" })
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setAlbumTitle(t.album)
+                .apply {
+                if (t.hasCover) {
+                    // Cover bytes first (cached) so the very first session publish already carries the picture; URL only as a fallback.
+                    val art = CoverCache.peek(ctx, t)
+                    if (art != null) setArtworkData(art, MediaMetadata.PICTURE_TYPE_FRONT_COVER) else setArtworkUri(Uri.parse(api.coverUrl(t.id)))
+                }
+            }.build()).build()
+    }
+
+    fun play(tracks: List<Track>, start: Int = 0, label: String = "", shuffled: Boolean = false) {
+        if (tracks.isEmpty()) return
+        sourceLabel = label
+        player.shuffleModeEnabled = shuffled
+        val startIdx = if (shuffled) (0 until tracks.size).random() else start
+        queue = tracks
+        scope.launch {
+            // Make sure the track about to play has its cover bytes before the session first publishes (≤1.5 s, then play anyway).
+            tracks.getOrNull(startIdx)?.let { first -> withTimeoutOrNull(1500) { withContext(Dispatchers.IO) { CoverCache.load(ctx, api, first) } } }
+            player.setMediaItems(tracks.map(::item), startIdx, 0L)
+            player.prepare(); player.play()
+            preloadCovers(tracks)
+        }
+    }
+
+    /** Fetch the rest of the queue's covers in the background and swap them into their media items (metadata-only update, no re-prepare). */
+    private fun preloadCovers(list: List<Track>) = scope.launch {
+        for (t in list) {
+            if (!t.hasCover || CoverCache.peek(ctx, t) != null) continue
+            if (withContext(Dispatchers.IO) { CoverCache.load(ctx, api, t) } == null) continue
+            val i = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == t.id } ?: continue
+            if (i != player.currentMediaItemIndex && player.getMediaItemAt(i).mediaMetadata.artworkData == null) player.replaceMediaItem(i, item(t))
+        }
+    }
+    /**
+     * The app was swiped away but the service kept playing: a fresh Playback starts with an empty queue, so the mini-player had
+     * nothing to show. Re-adopt the live player's queue (and state) by matching its media ids against the loaded library.
+     */
+    fun restore(all: List<Track>) {
+        if (queue.isNotEmpty() || player.mediaItemCount == 0 || all.isEmpty()) return
+        val lib = all.associateBy { it.id }
+        val items = (0 until player.mediaItemCount).mapNotNull { lib[player.getMediaItemAt(it).mediaId] }
+        if (items.size != player.mediaItemCount) return
+        items.forEach { byId[it.id] = it }
+        queue = items
+        index = player.currentMediaItemIndex.coerceAtLeast(0)
+        isPlaying = player.isPlaying; buffering = player.playbackState == Player.STATE_BUFFERING
+        shuffle = player.shuffleModeEnabled; repeat = player.repeatMode
+        durationMs = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+        lastReported = current?.id
+    }
+    /** Underlying ExoPlayer (video surface + track info). */
+    val exo get() = player
+    fun stop() { player.stop(); player.clearMediaItems(); queue = emptyList() }
+    fun toggle() { if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_IDLE) player.prepare(); player.play() } }
+    fun next() { if (player.hasNextMediaItem()) player.seekToNextMediaItem() }
+    fun prev() { if (player.currentPosition > 3000 || !player.hasPreviousMediaItem()) player.seekTo(0) else player.seekToPreviousMediaItem() }
+    fun seekTo(ms: Long) { player.seekTo(ms); positionMs = ms }
+    fun toggleShuffle() { player.shuffleModeEnabled = !player.shuffleModeEnabled }
+    fun cycleRepeat() { player.repeatMode = when (player.repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF } }
+    fun jump(i: Int) { player.seekTo(i, 0L); player.play() }
+
+    fun playNext(t: Track) { if (player.mediaItemCount == 0) play(listOf(t)) else { player.addMediaItem(player.currentMediaItemIndex + 1, item(t)); preloadCovers(listOf(t)) } }
+    fun enqueue(t: Track) { if (player.mediaItemCount == 0) play(listOf(t)) else { player.addMediaItem(item(t)); preloadCovers(listOf(t)) } }
+    fun removeAt(i: Int) { if (i in 0 until player.mediaItemCount) player.removeMediaItem(i) }
+    fun move(from: Int, to: Int) { if (from != to && from in 0 until player.mediaItemCount && to in 0 until player.mediaItemCount) player.moveMediaItem(from, to) }
+    fun clearUpcoming() { if (player.mediaItemCount > player.currentMediaItemIndex + 1) player.removeMediaItems(player.currentMediaItemIndex + 1, player.mediaItemCount) }
+    /** A track was deleted from the library: drop it from the live queue. */
+    fun purge(id: String) { for (i in (0 until player.mediaItemCount).reversed()) if (player.getMediaItemAt(i).mediaId == id) player.removeMediaItem(i) }
+    /** A track's metadata changed (edited): refresh the in-memory copy so the UI updates. */
+    fun refresh(t: Track) { if (byId.containsKey(t.id)) { byId[t.id] = t; queue = queue.map { if (it.id == t.id) t else it } } }
+}
+
+/** Centre-crops 16:9 covers to a square (capped at 1024px) so the square notification / lock-screen / island slot shows the art instead of a squeezed or tiny letterboxed image. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+class SquareBitmapLoader(private val inner: androidx.media3.common.util.BitmapLoader) : androidx.media3.common.util.BitmapLoader {
+    private fun square(b: android.graphics.Bitmap): android.graphics.Bitmap {
+        val side = minOf(b.width, b.height)
+        if (side == 0) return b
+        val sq = android.graphics.Bitmap.createBitmap(b, (b.width - side) / 2, (b.height - side) / 2, side, side)
+        return if (side > 1024) android.graphics.Bitmap.createScaledBitmap(sq, 1024, 1024, true) else sq
+    }
+    private fun wrap(f: com.google.common.util.concurrent.ListenableFuture<android.graphics.Bitmap>) =
+        com.google.common.util.concurrent.Futures.transform(f, { b: android.graphics.Bitmap -> square(b) }, com.google.common.util.concurrent.MoreExecutors.directExecutor())
+    override fun supportsMimeType(mimeType: String) = inner.supportsMimeType(mimeType)
+    // Decode cover bytes synchronously and hand back an already-completed future: media3 only includes the bitmap in the FIRST
+    // session metadata publish when the future is done at that moment (otherwise it publishes without art, then again with it,
+    // and vivo's media card ignores the second update).
+    override fun decodeBitmap(data: ByteArray): com.google.common.util.concurrent.ListenableFuture<android.graphics.Bitmap> =
+        android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size)
+            ?.let { com.google.common.util.concurrent.Futures.immediateFuture(square(it)) }
+            ?: wrap(inner.decodeBitmap(data))
+    override fun loadBitmap(uri: Uri) = wrap(inner.loadBitmap(uri))
+}

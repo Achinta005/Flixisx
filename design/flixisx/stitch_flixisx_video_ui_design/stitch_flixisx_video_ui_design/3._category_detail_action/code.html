@@ -1,0 +1,228 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3. Category Detail (Action) — Flixisx</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#13131a',
+        'surface-container': '#1f1f26',
+        'surface-container-high': '#2a2931',
+        'surface-container-highest': '#34343c',
+        'on-surface': '#e4e1ec',
+        'on-surface-variant': '#ccc3d7',
+        'outline': '#958da1',
+        'primary': '#d3bbff',
+        'on-primary': '#2a1252',
+        'primary-container': '#6d28d9',
+        'on-primary-container': '#ffffff',
+        'secondary': '#5de6ff',
+        'on-secondary': '#003542',
+        'magenta': '#db2777',
+        'error': '#ffb4ab',
+        'on-error': '#5c0a06',
+        'glass': '#15151f',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.56px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.36px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.27px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.24px', fontWeight: '700' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .glass-surface { background: rgba(21, 21, 31, 0.82); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+    .ambient-shadow { box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-surface flex flex-col pb-[164px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Contextual Header -->
+    <header class="px-4 pt-5 pb-3 flex items-center gap-3">
+      <button type="button" aria-label="Back to Movies Home" class="min-w-[44px] min-h-[44px] rounded-full bg-surface-container inline-flex items-center justify-center text-on-surface hover:bg-surface-container-high">
+        <span class="material-symbols-outlined text-[22px]">arrow_back</span>
+      </button>
+      <div class="flex-1">
+        <h1 class="font-headline text-headline-lg text-on-surface" data-design-text-token="headline-lg">Action</h1>
+        <p class="font-label text-label-sm text-outline tabular-nums" data-design-text-token="label-sm">Google Drive · 24 movies</p>
+      </div>
+    </header>
+
+    <!-- Sort / Filter Chip Row -->
+    <div class="flex gap-2 overflow-x-auto px-4 pb-4 no-scrollbar">
+      <button type="button" class="shrink-0 min-h-[44px] px-4 py-2 rounded-full bg-primary-container text-on-primary-container font-label inline-flex items-center">
+        <span data-design-text-token="label-lg">All</span>
+      </button>
+      <button type="button" class="shrink-0 min-h-[44px] px-4 py-2 rounded-full bg-surface-container-high text-on-surface-variant font-label inline-flex items-center">
+        <span data-design-text-token="label-lg">Recently added</span>
+      </button>
+      <button type="button" class="shrink-0 min-h-[44px] px-4 py-2 rounded-full bg-surface-container-high text-on-surface-variant font-label inline-flex items-center">
+        <span data-design-text-token="label-lg">4K HDR</span>
+      </button>
+      <button type="button" class="shrink-0 min-h-[44px] px-4 py-2 rounded-full bg-surface-container-high text-on-surface-variant font-label inline-flex items-center">
+        <span data-design-text-token="label-lg">Unwatched</span>
+      </button>
+    </div>
+
+    <!-- 2-Column Portrait Thumbnail Grid -->
+    <main class="px-4 grid grid-cols-2 gap-4">
+      <article class="flex flex-col gap-2">
+        <div class="relative w-full aspect-[160/225] rounded-lg overflow-hidden bg-surface-container">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrAMI-Y1q9bkRRSRsRvX6KzdxebWcXY-v5zWEZD_LGcL0ETYOArtkuhJD-VVa0dNFBM3_giCx-AKD00fYJOb2orPf1hkyAoMovPJ2Bme8OvtccAoHOVJL0Ljpv_-U4nAu_9_qSO9r3WB2RSH3GMfT_3Oiu7nnIMPTTlwcgdLyFHb91KTpUQGyyVtVl_Zx3AeTVVmtvcUxhw2X4tTCNJDG-XE91Vqekgz24wnhABOX1x7cNltl1ep_IuiCjBiglvu" alt="Neon Protocol poster" class="w-full h-full object-cover">
+          <button type="button" aria-label="More options for Neon Protocol" class="absolute top-1.5 right-1.5 min-w-[44px] min-h-[44px] rounded-full glass-surface inline-flex items-center justify-center text-on-surface">
+            <span class="material-symbols-outlined text-[20px]">more_vert</span>
+          </button>
+        </div>
+        <div class="flex flex-col gap-0.5">
+          <h2 class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Neon Protocol</h2>
+          <p class="font-label text-label-sm text-outline tabular-nums" data-design-text-token="label-sm">2h 14m · 1080p</p>
+        </div>
+      </article>
+
+      <article class="flex flex-col gap-2">
+        <div class="relative w-full aspect-[160/225] rounded-lg overflow-hidden bg-surface-container">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrD_ck9nAfjpglghaGwCXOQETXel4iuJ374q43_EcFLDxc03mNBCrakF_fnetRvzNENAJ2psJpcbl_7vNXBB-TQY01KKzk4Lb-Pt3tifmu2SHrWUoGAcxgCX-qelCl3weaXQlEQD9fQk3mHyc3hfmKq5cFN7XBD3uCXRA8sD54RRWtGXacGXpsozA97HIvgIB9Wg8TYoJgYXYYa96-Q2_OURJrsb33TDq1piXQLN171NNOTRJMxVwNYlI8EA-t69dA" alt="Iron Meridian poster" class="w-full h-full object-cover">
+          <button type="button" aria-label="More options for Iron Meridian" class="absolute top-1.5 right-1.5 min-w-[44px] min-h-[44px] rounded-full glass-surface inline-flex items-center justify-center text-on-surface">
+            <span class="material-symbols-outlined text-[20px]">more_vert</span>
+          </button>
+        </div>
+        <div class="flex flex-col gap-0.5">
+          <h2 class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Iron Meridian</h2>
+          <p class="font-label text-label-sm text-outline tabular-nums" data-design-text-token="label-sm">1h 58m · 4K</p>
+        </div>
+      </article>
+
+      <article class="flex flex-col gap-2">
+        <div class="relative w-full aspect-[160/225] rounded-lg overflow-hidden bg-surface-container">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrC2J_wrDX2E8qknXbuTiIbHWCfHmJ8RMB1GaRfBUY0dl4Nky4IiJIW2wNqmBQkRtC9vkcVi-7Y9fAtmIG2KsR4DnndtBGAnPkcmOVI2NjZCRcC4yIZVZXg1eMc_DzgVboCnA9Oe4wBHnAGWPPBOh2pZBV5C2RV7klrxht5cqrwxP4nURWTZF6urxSAJkBVosdAp7tlHijryDscjl0K19DeJDVtbio-VVfVj0EQmzdhrUiEfVO824iZk3D-WkVm_gw" alt="Crimson Alley poster" class="w-full h-full object-cover">
+          <button type="button" aria-label="More options for Crimson Alley" class="absolute top-1.5 right-1.5 min-w-[44px] min-h-[44px] rounded-full glass-surface inline-flex items-center justify-center text-on-surface">
+            <span class="material-symbols-outlined text-[20px]">more_vert</span>
+          </button>
+        </div>
+        <div class="flex flex-col gap-0.5">
+          <h2 class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Crimson Alley</h2>
+          <p class="font-label text-label-sm text-outline tabular-nums" data-design-text-token="label-sm">2h 06m · 1080p</p>
+        </div>
+      </article>
+
+      <article class="flex flex-col gap-2">
+        <div class="relative w-full aspect-[160/225] rounded-lg overflow-hidden bg-surface-container">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrAYlc8NJ5YgJtHY8IjvlWoXx1KSE-qtAzcNsTeKYvnYveADghVXabieJjCx_sk8_fB6IEPc-PNyfTnYT14Ajubv-_dDl5tJy60t7I6zoy9nNl8gIOT2PMr1bYA6rWauYZS3UJ34MMuleDb_rbH67HYbs3wPSiASIlkIAJNPfQwNod3i-hc3GQ7_LBs_GCFsI3jkKKEjMPYQc1BJQ5S3rvmgfaIG3m4jWZpm8HyXVpfUbFX92AkGs0WyVx7o0-VO" alt="Velvet Heist poster" class="w-full h-full object-cover">
+          <button type="button" aria-label="More options for Velvet Heist" class="absolute top-1.5 right-1.5 min-w-[44px] min-h-[44px] rounded-full glass-surface inline-flex items-center justify-center text-on-surface">
+            <span class="material-symbols-outlined text-[20px]">more_vert</span>
+          </button>
+        </div>
+        <div class="flex flex-col gap-0.5">
+          <h2 class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Velvet Heist</h2>
+          <p class="font-label text-label-sm text-outline tabular-nums" data-design-text-token="label-sm">1h 52m · 1080p</p>
+        </div>
+      </article>
+    </main>
+  </div>
+
+  <!-- Floating Glassmorphic Mini-Player + Bottom Nav -->
+  <div class="fixed bottom-0 inset-x-0 max-w-[390px] mx-auto z-40 flex flex-col">
+    <div class="px-3 pb-2">
+      <div class="glass-surface ambient-shadow rounded-lg border border-on-surface/10 overflow-hidden">
+        <div class="px-3 py-2 flex items-center gap-3">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrASyEMxPdHrRMdqsHYnh3_p2rHw5fw007V1buPVpgbW5Ynu0iur64s179pzZ6Qk4jlHisCx5h5WZVIGmn8s4mi2FQXLiXX3OjWxuigwQpLTMUZF-N1B-VIMhp8fV6xXMRggu3Ct3c2r8rfxnbjLCMKybM_wPoP7UYdM5fC6D94gOuTyEpeiYGa9FFjLOis3B2LbbRkNINsB3YVLA9WOJLKl0W3pAnBwhkwBKQV0FdJlFYmmRiVtfqOnSyf3dvzY3A" alt="Now playing thumbnail" class="w-12 h-8 rounded object-cover shrink-0">
+          <div class="flex-1 min-w-0">
+            <p class="font-title text-title-sm text-on-surface truncate" data-design-text-token="title-sm">Eclipse Horizon</p>
+            <p class="font-label text-label-sm text-outline tabular-nums" data-design-text-token="label-sm">01:14:22 · 4K HDR</p>
+          </div>
+          <button type="button" aria-label="Pause video" class="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-on-surface hover:bg-surface-container-high">
+            <span class="material-symbols-outlined text-[24px]" style="font-variation-settings: &#39;FILL&#39; 1;">pause</span>
+          </button>
+          <button type="button" aria-label="Close mini-player" class="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-outline hover:text-on-surface">
+            <span class="material-symbols-outlined text-[20px]">close</span>
+          </button>
+        </div>
+        <div class="h-0.5 w-full bg-surface-container-highest">
+          <div class="h-full bg-secondary w-[54%]"></div>
+        </div>
+      </div>
+    </div>
+
+    <nav aria-label="Movies navigation" class="w-full glass-surface border-t border-on-surface/10 px-2 py-2 grid grid-cols-5 items-center">
+      <button type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+        <span class="material-symbols-outlined text-[22px]">home</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
+      </button>
+      <button type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-primary">
+        <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;">explore</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Browse</span>
+      </button>
+      <button type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+        <span class="material-symbols-outlined text-[22px]">video_library</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">My Library</span>
+      </button>
+      <button type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+        <span class="material-symbols-outlined text-[22px]">bookmark</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Watchlist</span>
+      </button>
+      <button type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+        <span class="material-symbols-outlined text-[22px]">settings</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Settings</span>
+      </button>
+    </nav>
+  </div>
+
+
+</body></html>

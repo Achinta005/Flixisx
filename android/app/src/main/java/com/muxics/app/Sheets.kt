@@ -1,0 +1,257 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.muxics.app
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+/** Every sheet / dialog the app can show, requested from anywhere via LocalUi. */
+sealed interface Req {
+    data class TrackMenu(val t: Track, val inPlaylist: Playlist? = null, val onRemoved: () -> Unit = {}) : Req
+    data class AddToPlaylist(val tracks: List<Track>, val done: () -> Unit = {}) : Req
+    data class CreatePlaylist(val thenAdd: List<Track> = emptyList(), val done: () -> Unit = {}) : Req
+    data class EditTrack(val t: Track) : Req
+    data class SetSound(val t: Track) : Req
+    data class MoveTrack(val t: Track) : Req
+    data class DeleteTracks(val tracks: List<Track>, val done: () -> Unit = {}) : Req
+    data class PlaylistMenu(val p: Playlist, val onDeleted: () -> Unit = {}) : Req
+    data class RenamePlaylist(val p: Playlist) : Req
+    data class DeletePlaylist(val p: Playlist, val done: () -> Unit = {}) : Req
+    data class AddSongsPicker(val p: Playlist) : Req
+    data object CreateFolder : Req
+    data class DeleteFolder(val f: Folder, val done: () -> Unit = {}) : Req
+}
+class Ui(val open: (Req) -> Unit)
+val LocalUi = staticCompositionLocalOf { Ui {} }
+
+@Composable
+fun SheetHost(req: Req?, close: () -> Unit) {
+    val vm = LocalVm.current; val pb = vm.playback
+    when (req) {
+        null -> {}
+        is Req.TrackMenu -> {
+            val ui = LocalUi.current; val t = req.t
+            Sheet(close) {
+                Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Cover(t, 56.dp, 12.dp); Spacer(Modifier.width(14.dp))
+                    Column { Text(t.title, style = Ty.headlineSm, color = M.onSurface, maxLines = 1); Text("${t.artist} · ${t.album}", style = Ty.labelMd, color = M.onVariant, maxLines = 1)
+                        Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { Badge(fmtSize(t.size), M.outline) } }
+                }
+                SheetAction(Icons.Outlined.PlaylistPlay, "Play next", "Top of queue") { pb.playNext(t); vm.say("Playing next", "success"); close() }
+                SheetAction(Icons.Outlined.QueueMusic, "Add to queue", "End of queue") { pb.enqueue(t); vm.say("Added to queue", "success"); close() }
+                SheetAction(Icons.Outlined.PlaylistAdd, "Add to playlist") { close(); ui.open(Req.AddToPlaylist(listOf(t))) }
+                if (req.inPlaylist != null) SheetAction(Icons.Outlined.RemoveCircleOutline, "Remove from ${req.inPlaylist.name}") { vm.removeFromPlaylist(req.inPlaylist, t.id, req.onRemoved); close() }
+                SheetAction(Icons.Outlined.DriveFileMove, "Move to folder") { close(); ui.open(Req.MoveTrack(t)) }
+                SheetAction(Icons.Outlined.Edit, "Edit info", "Title, artist, album") { close(); ui.open(Req.EditTrack(t)) }
+                if (RingtoneMaker.supported && t.kind != "video") SheetAction(Icons.Outlined.Notifications, "Set as ringtone", "Ringtone, notification or alarm") { close(); ui.open(Req.SetSound(t)) }
+                Spacer(Modifier.height(6.dp))
+                SheetAction(Icons.Outlined.DeleteOutline, "Delete track", "Removes the file from your storage", danger = true) { close(); ui.open(Req.DeleteTracks(listOf(t))) }
+            }
+        }
+        is Req.AddToPlaylist -> {
+            val ui = LocalUi.current
+            Sheet(close) {
+                Text("Add to playlist", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 8.dp))
+                Text(if (req.tracks.size == 1) req.tracks[0].title else "${req.tracks.size} tracks", style = Ty.labelMd, color = M.onVariant, modifier = Modifier.padding(bottom = 10.dp))
+                SheetAction(Icons.Filled.Add, "New playlist") { close(); ui.open(Req.CreatePlaylist(req.tracks, req.done)) }
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    items(vm.playlists, key = { it.id }) { p ->
+                        Row(Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(14.dp)).clickable { vm.addToPlaylist(p, req.tracks.map { it.id }, req.done); close() }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Mosaic(p.coverTrackIds, Modifier.size(44.dp), 10.dp); Spacer(Modifier.width(14.dp))
+                            Column { Text(p.name, style = Ty.title, color = M.onSurface, maxLines = 1); Text("${p.trackCount} tracks", style = Ty.labelMd, color = M.outline) }
+                        }
+                    }
+                }
+                if (vm.playlists.isEmpty()) Text("No playlists yet — create one above.", style = Ty.bodyMd, color = M.outline, modifier = Modifier.padding(vertical = 12.dp))
+            }
+        }
+        is Req.CreatePlaylist -> {
+            var name by remember { mutableStateOf("") }; var desc by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
+            Sheet(close) {
+                Text("Create playlist", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 14.dp))
+                if (req.thenAdd.isNotEmpty()) Text("${req.thenAdd.size} track(s) will be added", style = Ty.labelMd, color = M.secondary, modifier = Modifier.padding(bottom = 10.dp))
+                Field(name, { name = it }, "Playlist name"); Spacer(Modifier.height(10.dp))
+                Field(desc, { desc = it }, "Description (optional)", singleLine = false, minLines = 2); Spacer(Modifier.height(16.dp))
+                GradientButton(if (busy) "Creating…" else "Create playlist", Icons.Filled.Add, Modifier.fillMaxWidth(), enabled = name.isNotBlank() && !busy) {
+                    busy = true; vm.createPlaylist(name.trim(), desc.trim(), req.thenAdd.map { it.id }) { ok -> busy = false; if (ok != null) { req.done(); close() } }
+                }
+            }
+        }
+        is Req.EditTrack -> {
+            var title by remember { mutableStateOf(req.t.title) }; var artist by remember { mutableStateOf(req.t.artist) }; var album by remember { mutableStateOf(req.t.album) }
+            Sheet(close) {
+                Text("Edit info", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 14.dp))
+                Row(Modifier.padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Cover(req.t, 72.dp, 14.dp); Spacer(Modifier.width(14.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { Text("${fmtTime(req.t.duration.toLong())} · ${fmtSize(req.t.size)}", style = Ty.labelMd, color = M.onVariant) }
+                }
+                Field(title, { title = it }, "Title"); Spacer(Modifier.height(10.dp))
+                Field(artist, { artist = it }, "Artist"); Spacer(Modifier.height(10.dp))
+                Field(album, { album = it }, "Album"); Spacer(Modifier.height(16.dp))
+                GradientButton("Save changes", Icons.Filled.Check, Modifier.fillMaxWidth(), enabled = title.isNotBlank()) { vm.editTrack(req.t, title.trim(), artist.trim().ifBlank { req.t.artist }, album.trim().ifBlank { req.t.album }) { close() } }
+            }
+        }
+        is Req.SetSound -> RingtoneSheet(req.t, close)
+        is Req.MoveTrack -> Sheet(close) {
+            Text("Move to folder", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 10.dp))
+            vm.folders.filter { it.id != req.t.folderId }.forEach { f -> SheetAction(Icons.Outlined.Folder, f.name, "${f.trackCount} tracks") { vm.moveTrack(req.t, f); close() } }
+            if (vm.folders.size <= 1) Text("No other folders. Create one in Library → Folders.", style = Ty.bodyMd, color = M.outline)
+        }
+        is Req.DeleteTracks -> Confirm(
+            if (req.tracks.size == 1) "Delete \"${req.tracks[0].title}\"?" else "Delete ${req.tracks.size} tracks?",
+            "This removes the file from your storage and from all playlists. You'll have a few seconds to undo.", "Delete",
+            { req.tracks.forEach(vm::deleteTrack); req.done() }, close,
+        )
+        is Req.PlaylistMenu -> {
+            val ui = LocalUi.current
+            Sheet(close) {
+                Text(req.p.name, style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 10.dp))
+                SheetAction(Icons.Outlined.Edit, "Rename") { close(); ui.open(Req.RenamePlaylist(req.p)) }
+                SheetAction(Icons.Outlined.DeleteOutline, "Delete playlist", "Songs stay in your library", danger = true) { close(); ui.open(Req.DeletePlaylist(req.p, req.onDeleted)) }
+            }
+        }
+        is Req.RenamePlaylist -> {
+            var name by remember { mutableStateOf(req.p.name) }
+            Sheet(close) {
+                Text("Rename playlist", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 14.dp))
+                Field(name, { name = it }, "Playlist name"); Spacer(Modifier.height(16.dp))
+                GradientButton("Save", Icons.Filled.Check, Modifier.fillMaxWidth(), enabled = name.isNotBlank()) { vm.renamePlaylist(req.p, name.trim()); close() }
+            }
+        }
+        is Req.DeletePlaylist -> Confirm("Delete \"${req.p.name}\"?", "This can't be undone. The songs themselves stay in your library.", "Delete playlist", { vm.deletePlaylist(req.p, req.done) }, close)
+        is Req.AddSongsPicker -> {
+            val chosen = remember { mutableStateListOf<String>() }
+            val inPl = remember { mutableStateOf<Set<String>>(emptySet()) }
+            LaunchedEffect(Unit) { vm.playlistDetail(req.p.id).onSuccess { d -> inPl.value = d.tracks.map { it.id }.toSet() } }
+            Sheet(close) {
+                Text("Add songs to ${req.p.name}", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 10.dp))
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(vm.visibleTracks.filter { it.id !in inPl.value }, key = { it.id }) { t ->
+                        TrackRow(t, selectMode = true, selected = t.id in chosen, onClick = { if (t.id in chosen) chosen.remove(t.id) else chosen.add(t.id) })
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                GradientButton(if (chosen.isEmpty()) "Select songs" else "Add ${chosen.size} song(s)", Icons.Filled.Add, Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty()) { vm.addToPlaylist(req.p, chosen.toList()); close() }
+            }
+        }
+        Req.CreateFolder -> {
+            var name by remember { mutableStateOf("") }
+            Sheet(close) {
+                Text("New folder", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 14.dp))
+                Field(name, { name = it }, "Folder name (e.g. Chill)"); Spacer(Modifier.height(16.dp))
+                GradientButton("Create folder", Icons.Filled.CreateNewFolder, Modifier.fillMaxWidth(), enabled = name.isNotBlank()) { vm.createFolder(name.trim()); close() }
+            }
+        }
+        is Req.DeleteFolder -> Confirm("Delete folder \"${req.f.name}\"?", "All ${req.f.trackCount} tracks inside will be permanently deleted from your storage. This can't be undone.", "Delete folder", { vm.deleteFolder(req.f); req.done() }, close)
+    }
+}
+
+/** Trim + preview + "set as ringtone / notification / alarm". Works from any song (downloads it first if it isn't saved offline). */
+@Composable
+fun RingtoneSheet(t: Track, close: () -> Unit) {
+    val vm = LocalVm.current; val ctx = androidx.compose.ui.platform.LocalContext.current; val scope = rememberCoroutineScope()
+    var src by remember { mutableStateOf<java.io.File?>(null) }
+    var durMs by remember { mutableLongStateOf(0L) }
+    var err by remember { mutableStateOf<String?>(null) }
+    var startFrac by remember { mutableFloatStateOf(0f) }
+    var lenSec by remember { mutableIntStateOf(30) }
+    var kind by remember { mutableStateOf(SoundKind.RINGTONE) }
+    var busy by remember { mutableStateOf(false) }
+    var previewing by remember { mutableStateOf(false) }
+    val player = remember { arrayOfNulls<android.media.MediaPlayer>(1) }
+    val handler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    fun stopPreview() { handler.removeCallbacksAndMessages(null); runCatching { player[0]?.release() }; player[0] = null; previewing = false }
+    DisposableEffect(Unit) { onDispose { stopPreview() } }
+
+    LaunchedEffect(t.id) {
+        err = null
+        val f = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                vm.dl.localFile(t.id) ?: java.io.File(ctx.cacheDir, "ringtone_src").apply { mkdirs() }.let { d ->
+                    val f = java.io.File(d, "${t.id}.audio")
+                    if (!f.exists() || f.length() == 0L) {
+                        vm.api.http.newCall(okhttp3.Request.Builder().url(vm.api.streamUrl(t.id)).build()).execute().use { r ->
+                            check(r.isSuccessful) { "Couldn't download the song" }
+                            f.outputStream().use { o -> r.body!!.byteStream().copyTo(o) }
+                        }
+                    }
+                    f
+                }
+            }
+        }
+        f.onSuccess { file -> src = file; durMs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { RingtoneMaker.durationMs(file) }; if (durMs <= 0) err = "Couldn't read this song's length" }
+            .onFailure { err = it.message ?: "Couldn't load the song" }
+    }
+    val lenMs = minOf(lenSec * 1000L, durMs.takeIf { it > 0 } ?: Long.MAX_VALUE)
+    val startMs = (startFrac * (durMs - lenMs).coerceAtLeast(0L)).toLong()
+
+    fun preview() {
+        val f = src ?: return
+        if (previewing) { stopPreview(); return }
+        vm.playback.exo.pause()
+        runCatching {
+            val mp = android.media.MediaPlayer().apply { setDataSource(f.path); prepare(); seekTo(startMs.toInt()); start() }
+            player[0] = mp; previewing = true
+            handler.postDelayed({ stopPreview() }, lenMs)
+        }.onFailure { err = "Couldn't preview this clip" }
+    }
+
+    Sheet({ stopPreview(); close() }) {
+        Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Cover(t, 56.dp, 12.dp); Spacer(Modifier.width(14.dp))
+            Column { Text("Set as sound", style = Ty.headlineSm, color = M.onSurface); Text(t.title, style = Ty.labelMd, color = M.onVariant, maxLines = 1) }
+        }
+        if (!RingtoneMaker.supported) { Text("This needs Android 10 or newer.", style = Ty.bodyMd, color = M.error); return@Sheet }
+        when {
+            err != null -> Text(err!!, style = Ty.bodyMd, color = M.error, modifier = Modifier.padding(vertical = 12.dp))
+            src == null || durMs <= 0 -> Row(Modifier.padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(20.dp), color = M.secondary, strokeWidth = 2.dp); Spacer(Modifier.width(12.dp))
+                Text(if (vm.dl.localFile(t.id) == null) "Downloading the song…" else "Preparing…", style = Ty.bodyMd, color = M.onVariant)
+            }
+            else -> {
+                Text("Type", style = Ty.labelMd, color = M.outline, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SoundKind.values().forEach { k -> Chip(k.label, kind == k) { kind = k } } }
+                Text("Length", style = Ty.labelMd, color = M.outline, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(15, 20, 30, 40).forEach { s -> Chip("${s}s", lenSec == s) { lenSec = s; if (previewing) stopPreview() } } }
+                Text("Start at ${fmtClock(startMs / 1000)}  →  ends ${fmtClock((startMs + lenMs) / 1000)}   (song is ${fmtClock(durMs / 1000)})", style = Ty.labelMd, color = M.onVariant, modifier = Modifier.padding(top = 14.dp))
+                Slider(startFrac, { startFrac = it; if (previewing) stopPreview() }, enabled = durMs > lenMs,
+                    colors = SliderDefaults.colors(thumbColor = M.secondary, activeTrackColor = M.secondary, inactiveTrackColor = M.high))
+                SheetAction(if (previewing) Icons.Filled.Stop else Icons.Filled.PlayArrow, if (previewing) "Stop preview" else "Preview this clip", "Plays only the selected part") { preview() }
+                Spacer(Modifier.height(8.dp))
+                GradientButton(if (busy) "Saving…" else "Set as ${kind.label.lowercase()}", Icons.Filled.Check, Modifier.fillMaxWidth(), enabled = !busy) {
+                    if (!RingtoneMaker.canWriteSettings(ctx)) {
+                        vm.say("Turn on 'Modify system settings' for this app, then come back and tap Set again", "info")
+                        ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:${ctx.packageName}")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        return@GradientButton
+                    }
+                    stopPreview(); busy = true
+                    scope.launch {
+                        val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching {
+                                val out = java.io.File(ctx.cacheDir, "ringtone_clip.m4a").also { it.delete() }
+                                RingtoneMaker.clip(src!!, startMs, lenMs, out)
+                                val uri = RingtoneMaker.install(ctx, out, "${t.title.take(40)} · Flixisx", kind); out.delete()
+                                RingtoneMaker.setDefault(ctx, uri, kind)
+                            }
+                        }
+                        busy = false
+                        r.onSuccess { vm.say("${kind.label} set", "success"); close() }.onFailure { vm.say(it.message ?: "Couldn't set the ${kind.label.lowercase()}", "error") }
+                    }
+                }
+            }
+        }
+    }
+}

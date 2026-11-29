@@ -1,0 +1,310 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2. Movies Home Hub — Flixisx</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#13131a',
+        'surface-container': '#1f1f26',
+        'surface-container-high': '#2a2931',
+        'surface-container-highest': '#34343c',
+        'on-surface': '#e4e1ec',
+        'on-surface-variant': '#ccc3d7',
+        'outline': '#958da1',
+        'primary': '#d3bbff',
+        'on-primary': '#2a1252',
+        'primary-container': '#6d28d9',
+        'on-primary-container': '#ffffff',
+        'secondary': '#5de6ff',
+        'on-secondary': '#003542',
+        'magenta': '#db2777',
+        'error': '#ffb4ab',
+        'on-error': '#5c0a06',
+        'glass': '#15151f',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.56px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.36px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.27px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.24px', fontWeight: '700' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .glass-surface { background: rgba(21, 21, 31, 0.82); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+    .ambient-shadow { box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-surface flex flex-col pb-[148px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Top App Bar -->
+    <header class="px-4 pt-5 pb-3 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-primary-container to-magenta flex items-center justify-center">
+          <span class="material-symbols-outlined text-[18px] text-on-primary-container" style="font-variation-settings: &#39;FILL&#39; 1;">movie</span>
+        </div>
+        <span class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">Flixisx</span>
+      </div>
+      <div class="flex items-center gap-1">
+        <button type="button" aria-label="Search movies" class="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-on-surface hover:bg-surface-container">
+          <span class="material-symbols-outlined text-[22px]">search</span>
+        </button>
+        <button type="button" aria-label="Profile" class="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-on-surface hover:bg-surface-container">
+          <span class="w-8 h-8 rounded-full bg-surface-container-highest border border-primary/40 flex items-center justify-center font-title text-label-lg text-primary">A</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex flex-col gap-6">
+      <!-- Hero Banner (220dp tall, rounded-lg 16px, gradient overlay) -->
+      <section class="px-4">
+        <div class="relative w-full h-[220px] rounded-lg overflow-hidden ambient-shadow">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrASyEMxPdHrRMdqsHYnh3_p2rHw5fw007V1buPVpgbW5Ynu0iur64s179pzZ6Qk4jlHisCx5h5WZVIGmn8s4mi2FQXLiXX3OjWxuigwQpLTMUZF-N1B-VIMhp8fV6xXMRggu3Ct3c2r8rfxnbjLCMKybM_wPoP7UYdM5fC6D94gOuTyEpeiYGa9FFjLOis3B2LbbRkNINsB3YVLA9WOJLKl0W3pAnBwhkwBKQV0FdJlFYmmRiVtfqOnSyf3dvzY3A" alt="Eclipse Horizon featured movie" class="w-full h-full object-cover">
+          <div class="absolute inset-0 bg-gradient-to-t from-surface via-surface/55 to-transparent"></div>
+          <div class="absolute inset-x-4 bottom-4 flex items-end justify-between gap-3">
+            <div class="flex flex-col gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="px-2.5 py-0.5 rounded-full glass-surface font-label text-label-sm text-on-surface" data-design-text-token="label-sm">Sci-Fi</span>
+                <span class="px-2.5 py-0.5 rounded-full glass-surface font-label text-label-sm text-secondary" data-design-text-token="label-sm">4K HDR</span>
+              </div>
+              <h1 class="font-headline text-headline-md text-on-surface text-balance" data-design-text-token="headline-md">Eclipse Horizon</h1>
+            </div>
+            <!-- COMPONENT: button-with-icon -->
+            <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="shrink-0 min-h-[44px] px-5 py-2.5 rounded-full bg-gradient-to-br from-primary-container to-magenta text-on-primary-container font-label inline-flex items-center justify-center gap-1.5 shadow-lg">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Play</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Categories (Google Drive Folders) -->
+      <section class="flex flex-col gap-3">
+        <div class="px-4 flex items-center justify-between">
+          <h2 class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">Categories</h2>
+          <span class="font-label text-label-sm text-outline" data-design-text-token="label-sm">Google Drive</span>
+        </div>
+        <div class="flex gap-3 overflow-x-auto px-4 no-scrollbar">
+          <a href="#" class="relative shrink-0 w-[120px] h-[80px] rounded-lg overflow-hidden bg-primary-container flex items-end p-3">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCS0oWMsO0s-k5hRolN1Phi3Gw28HuvE-05hfZaVni7o3cb7vUDParA_o-v0rN9rI_ssamiZpg8hiQEo_vT5b2NO5tpQcW3JcZ4ojjca8BzyM1le_6uKMYSpM_S-BJfuvMffIXisL9VqMUePUWLtPt2__I6qDMmpgMapJq9XOefTlRT_0kCAzxCKPn-XN5dfPgeXnLrQcsVqvrULK-rpp0IHltYuuWTKn-xiuo84k6ECWwgMbM" alt="Action folder" class="absolute inset-0 w-full h-full object-cover opacity-75">
+            <div class="absolute inset-0 bg-gradient-to-tr from-primary-container/90 via-surface/40 to-transparent"></div>
+            <span class="relative font-title text-title-sm text-on-primary-container" data-design-text-token="title-sm">Action</span>
+          </a>
+          <a href="#" class="relative shrink-0 w-[120px] h-[80px] rounded-lg overflow-hidden bg-primary-container flex items-end p-3">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDw_0eUa6n7DwDapYAs_2N-U9Npwb7QGIrwx-wl_nXXhG2ks7PIrG8CHdg4MM61CAljsY5p5-R22O3CdDdbkFkcLeRxRMvDgo3zUmB-quRkXIszDUilMZ7nIHwZWhGTP-CqXrK_J1ZjHLWXYSW0dsO3PIc9FnaCoKn3-PktCTrLrLlONu4QpcMFznd58xtH4AzUVO99vssuDSX9dCjDstysq501pcsCXhIvxTg_rImgiIrjE4WJ" alt="Thriller folder" class="absolute inset-0 w-full h-full object-cover opacity-75">
+            <div class="absolute inset-0 bg-gradient-to-tr from-surface/90 via-secondary/20 to-transparent"></div>
+            <span class="relative font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Thriller</span>
+          </a>
+          <a href="#" class="relative shrink-0 w-[120px] h-[80px] rounded-lg overflow-hidden bg-primary-container flex items-end p-3">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBG39kRWR3kuphdK62wXLZ_Ce95PNN0RULcaMsB9MH-o3SZ7o5LqdIG8eNbF6tF3e1W-BIcGIZC13wdpNzfxg8eHp3J0fVJ-SZVcHRhlsBbO12StbDsRr59k7Zz0X66EV_4Rg-xlL9_6MayiaQPBo5y0MOvCRbDTG9175jqlFlXBlcbU6HYLa68NyyHKpQQ7UfO1LejUHNFb49VXTUywYco8IqAGuB-Lra3ng6lBpoNAdu1Gg" alt="Sci-Fi folder" class="absolute inset-0 w-full h-full object-cover opacity-75">
+            <div class="absolute inset-0 bg-gradient-to-tr from-primary-container/85 via-surface/40 to-transparent"></div>
+            <span class="relative font-title text-title-sm text-on-primary-container" data-design-text-token="title-sm">Sci-Fi</span>
+          </a>
+          <a href="#" class="relative shrink-0 w-[120px] h-[80px] rounded-lg overflow-hidden bg-primary-container flex items-end p-3">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCgMpu1znWbJZ4KnNBQKKH6aLS6yJJlxN9J7NH2luCdD8XU4-wzXlCJ9niX3emmmHUCy5HWOkNoMFl8OrqsD0kfrbvIbIOKereQ1LWe9t-7gL8buV5KoBbCuik060-is6lTdNJc2-4MQdkFLGp4NRvqbKsKNvP4Vjw2Xy1FcK1YbnW692-qU7LAsGv6CXLEZKIkYVpL5b8AOXrzfsLUtgirMYZjxOnVGc4YtzXZi70dROmn-4Q" alt="Comedy folder" class="absolute inset-0 w-full h-full object-cover opacity-75">
+            <div class="absolute inset-0 bg-gradient-to-tr from-magenta/75 via-surface/40 to-transparent"></div>
+            <span class="relative font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Comedy</span>
+          </a>
+          <a href="#" class="relative shrink-0 w-[120px] h-[80px] rounded-lg overflow-hidden bg-primary-container flex items-end p-3">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrB6icHTH8LDo55cXzi5-Dl9D1qZLe9hokyylybJuWUF4Emm71YQq5f4fTflxZtyKlXwaqdrxOWsBPR7-3ov_zD9R8NIIqRoXHYx8DRs0jFA7Y__ktqUqTsy3ucsTidcC3MKDZK-FxfEkTss6JoLjU43HXdM_Z4hFZ8cbvCCXS5kM2QdgZS3OsywH_8BJlfZP6an8SAVRo7Tbjexa0NrJJJVIrt1zwYYwF9VZxyD3p7uvFqk2g" alt="Drama folder" class="absolute inset-0 w-full h-full object-cover opacity-75">
+            <div class="absolute inset-0 bg-gradient-to-tr from-primary-container/90 via-surface/40 to-transparent"></div>
+            <span class="relative font-title text-title-sm text-on-primary-container" data-design-text-token="title-sm">Drama</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- Recently Added (120x168dp portrait cards) -->
+      <section class="flex flex-col gap-3">
+        <div class="px-4 flex items-center justify-between">
+          <h2 class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">Recently Added</h2>
+          <button type="button" class="min-h-[44px] px-2 font-label text-label-lg text-primary" data-design-text-token="label-lg">See all</button>
+        </div>
+        <div class="flex gap-3 overflow-x-auto px-4 no-scrollbar">
+          <article class="shrink-0 w-[120px] flex flex-col gap-2">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAMI-Y1q9bkRRSRsRvX6KzdxebWcXY-v5zWEZD_LGcL0ETYOArtkuhJD-VVa0dNFBM3_giCx-AKD00fYJOb2orPf1hkyAoMovPJ2Bme8OvtccAoHOVJL0Ljpv_-U4nAu_9_qSO9r3WB2RSH3GMfT_3Oiu7nnIMPTTlwcgdLyFHb91KTpUQGyyVtVl_Zx3AeTVVmtvcUxhw2X4tTCNJDG-XE91Vqekgz24wnhABOX1x7cNltl1ep_IuiCjBiglvu" alt="Neon Protocol poster" class="w-[120px] h-[168px] rounded-lg object-cover bg-surface-container">
+            <div class="flex flex-col gap-1">
+              <h3 class="font-title text-title-sm text-on-surface leading-tight" data-design-text-token="title-sm">Neon Protocol</h3>
+              <span class="self-start px-2 py-0.5 rounded-full bg-surface-container-high font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Action</span>
+            </div>
+          </article>
+          <article class="shrink-0 w-[120px] flex flex-col gap-2">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCHINgPUMBkWx8FyHIBPB7Axh2qlA8ZbOhFf7-uC2E2VM6W9Yvjz6t9J2fm5d7eUr4pqkC3uJ1wYhFl2P20MWTL68pCiHino2fGah6CitC7aDS1kCQCyEemWzNHNBEvpXDNmDrkbd--H_WHrCASpXSLqg8jpjCSRHFK4R1KRa2rGy2hJhjWN1jyloMKTTwNW5y4D8oEZSqaGl-bdSSxSH3s74r4Nfh_rv8Ydft1u9Z5mxSp4m5Z28PxoBpF0nLi" alt="Silent Orbit poster" class="w-[120px] h-[168px] rounded-lg object-cover bg-surface-container">
+            <div class="flex flex-col gap-1">
+              <h3 class="font-title text-title-sm text-on-surface leading-tight" data-design-text-token="title-sm">Silent Orbit</h3>
+              <span class="self-start px-2 py-0.5 rounded-full bg-surface-container-high font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Sci-Fi</span>
+            </div>
+          </article>
+          <article class="shrink-0 w-[120px] flex flex-col gap-2">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAYlc8NJ5YgJtHY8IjvlWoXx1KSE-qtAzcNsTeKYvnYveADghVXabieJjCx_sk8_fB6IEPc-PNyfTnYT14Ajubv-_dDl5tJy60t7I6zoy9nNl8gIOT2PMr1bYA6rWauYZS3UJ34MMuleDb_rbH67HYbs3wPSiASIlkIAJNPfQwNod3i-hc3GQ7_LBs_GCFsI3jkKKEjMPYQc1BJQ5S3rvmgfaIG3m4jWZpm8HyXVpfUbFX92AkGs0WyVx7o0-VO" alt="Velvet Heist poster" class="w-[120px] h-[168px] rounded-lg object-cover bg-surface-container">
+            <div class="flex flex-col gap-1">
+              <h3 class="font-title text-title-sm text-on-surface leading-tight" data-design-text-token="title-sm">Velvet Heist</h3>
+              <span class="self-start px-2 py-0.5 rounded-full bg-surface-container-high font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Thriller</span>
+            </div>
+          </article>
+          <article class="shrink-0 w-[120px] flex flex-col gap-2">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBpcvl4HVxEq_BqnM3LGuTTtA8WzNomnTSn93vcLOlV-i8wvuNwWMBkr3hyXtwKYkaUjSljw0PlNyqfxsacOH6BKVh9hWMz72OhztGIHc6pBg1DCaZmehWkq53HVwUYCElNM9rp0gOSEAr1pcUOaaOExZ1xqv0ROK1i4VBtW19WIMNH5wJQmv_WSiDOym5juar8gswyO-Re6n1qucPNYcDur2mm4pKLW00tvAfUwwDPrxhcBW23Eruz5BYzLQ5q" alt="Glass Harbor poster" class="w-[120px] h-[168px] rounded-lg object-cover bg-surface-container">
+            <div class="flex flex-col gap-1">
+              <h3 class="font-title text-title-sm text-on-surface leading-tight" data-design-text-token="title-sm">Glass Harbor</h3>
+              <span class="self-start px-2 py-0.5 rounded-full bg-surface-container-high font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Drama</span>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Continue Watching (160x90dp landscape cards with cyan #5de6ff progress bar) -->
+      <section class="flex flex-col gap-3">
+        <div class="px-4 flex items-center justify-between">
+          <h2 class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">Continue Watching</h2>
+        </div>
+        <div class="flex gap-3 overflow-x-auto px-4 no-scrollbar">
+          <article class="shrink-0 w-[160px] flex flex-col gap-1.5">
+            <div class="relative w-[160px] aspect-video rounded-lg overflow-hidden bg-surface-container">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCVa-z3GvgjHBIpzR0qpJ0J8DuDhzDaeMdnJKy9SaEZHuruG96PpNiYrj-QaCKKroTBKa31P37Pv4WOx_PIvMPRgrFBdOIBGY-eg53RQn9nbA9crzg1c-_QAoQSYRCyfetZUvGxNR4-J9mE63dxo0QCa1uVkdeH4LhpX3YvpS4M8jV448JNyoVNGj9pV3s3zYD6BdJ7ZRw2u5HkcgNszaK1cLfvihXL1MCYIU1Rq6Qnevu4gDp2u_13vr2HCy2-" alt="Desert Mirage" class="w-full h-full object-cover">
+              <div class="absolute inset-0 bg-surface/20 flex items-center justify-center">
+                <span class="w-9 h-9 rounded-full glass-surface flex items-center justify-center text-on-surface">
+                  <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+                </span>
+              </div>
+              <div class="absolute inset-x-0 bottom-0 h-1 bg-surface-container-highest">
+                <div class="h-full bg-secondary w-[68%]"></div>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-title text-title-sm text-on-surface truncate" data-design-text-token="title-sm">Desert Mirage</h3>
+              <span class="font-label text-label-sm text-outline tabular-nums shrink-0" data-design-text-token="label-sm">34m left</span>
+            </div>
+          </article>
+
+          <article class="shrink-0 w-[160px] flex flex-col gap-1.5">
+            <div class="relative w-[160px] aspect-video rounded-lg overflow-hidden bg-surface-container">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBB81Pq-04PUyGY48E7RObsNCiWBZoW1cQmq2uzzitg96aSCAh-9TJrOoBd3PvOw8BvRer6uO8UL71zTXx-Sn9H2CCdJ-Kwu4Yh0IWfmQR1dtLvxRix98m9P95XoLo-m8k825xpAxSmeToAkrgUB_vVYeo7PvB0ApvloUPMQgqMSF54pgzflpznJBYEGnWgAIAQ81w93RbK78RuVBaqbKz9-hg46EiveTpD0-M702NeCQbWN8NNk7dW_4JeRaug9gJY" alt="Midnight Express" class="w-full h-full object-cover">
+              <div class="absolute inset-0 bg-surface/20 flex items-center justify-center">
+                <span class="w-9 h-9 rounded-full glass-surface flex items-center justify-center text-on-surface">
+                  <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+                </span>
+              </div>
+              <div class="absolute inset-x-0 bottom-0 h-1 bg-surface-container-highest">
+                <div class="h-full bg-secondary w-[38%]"></div>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-title text-title-sm text-on-surface truncate" data-design-text-token="title-sm">Midnight Line</h3>
+              <span class="font-label text-label-sm text-outline tabular-nums shrink-0" data-design-text-token="label-sm">1h 08m left</span>
+            </div>
+          </article>
+
+          <article class="shrink-0 w-[160px] flex flex-col gap-1.5">
+            <div class="relative w-[160px] aspect-video rounded-lg overflow-hidden bg-surface-container">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrC2JJ_UVKWjSKow2LPykqk_JcUpIGlt0tJn0BccTfb2bY5dxbppcCxuoIYX5grKy1R2pSJoUzXKYjEVkJx_KSKZLUpFGbIacBluYFXVhrB13ZPXFu2zfuzRhjBCxw1wtmClbCa_BvaSgtaSGNGWJ6P3LwupLPWjuGWsWbwiNZUb453AWnzOGjWy1hBq23-HUcc50bac-SvLXdY3h4pmFdqMhxpTlCNTCHXLDJtil6b2Rt0hJAXYA57dFETYSgdXEQE" alt="Abyssal Station" class="w-full h-full object-cover">
+              <div class="absolute inset-x-0 bottom-0 h-1 bg-surface-container-highest">
+                <div class="h-full bg-secondary w-[82%]"></div>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-title text-title-sm text-on-surface truncate" data-design-text-token="title-sm">Abyssal 09</h3>
+              <span class="font-label text-label-sm text-outline tabular-nums shrink-0" data-design-text-token="label-sm">18m left</span>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Anchored Floating Mode Toggle + Movies Bottom Navigation -->
+  <div class="fixed bottom-0 inset-x-0 max-w-[390px] mx-auto z-40 flex flex-col items-center pointer-events-none">
+    <div class="mb-3 pointer-events-auto">
+      <div class="glass-surface ambient-shadow inline-flex p-1 rounded-full border border-on-surface/10 gap-1">
+        <button type="button" class="min-h-[44px] px-4 py-2 rounded-full text-on-surface-variant font-label inline-flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[18px]">music_note</span>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Music</span>
+        </button>
+        <button type="button" class="min-h-[44px] px-4 py-2 rounded-full bg-gradient-to-br from-primary-container to-magenta text-on-primary-container font-label inline-flex items-center gap-1.5">
+          <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;">movie</span>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Movies</span>
+        </button>
+      </div>
+    </div>
+
+    <nav aria-label="Movies navigation" class="w-full glass-surface border-t border-on-surface/10 px-2 py-2 grid grid-cols-5 items-center pointer-events-auto">
+      <button type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-primary">
+        <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;">home</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
+      </button>
+      <button type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+        <span class="material-symbols-outlined text-[22px]">explore</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Browse</span>
+      </button>
+      <button type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+        <span class="material-symbols-outlined text-[22px]">video_library</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">My Library</span>
+      </button>
+      <button type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+        <span class="material-symbols-outlined text-[22px]">bookmark</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Watchlist</span>
+      </button>
+      <button type="button" class="min-h-[44px] flex flex-col items-center justify-center gap-1 text-outline">
+        <span class="material-symbols-outlined text-[22px]">settings</span>
+        <span class="font-label text-label-sm" data-design-text-token="label-sm">Settings</span>
+      </button>
+    </nav>
+  </div>
+
+
+</body></html>

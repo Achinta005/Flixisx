@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"secondary-container":"#00cbe6","surface-bright":"#393841","surface-container-high":"#1E1E2B","secondary":"#22D3EE","on-primary-fixed-variant":"#5b00c5","tertiary-container":"#ae0059","surface-container-lowest":"#08080D","surface-variant":"#252536","on-secondary":"#00363e","on-tertiary":"#650031","tertiary-fixed":"#ffd9e2","on-surface-variant":"#94A3B8","on-primary":"#ffffff","on-secondary-container":"#00515d","background":"#0B0B12","on-primary-fixed":"#250059","error-container":"#93000a","tertiary-fixed-dim":"#ffb1c7","on-primary-container":"#dac5ff","secondary-fixed":"#a2eeff","error":"#ffb4ab","on-error-container":"#ffdad6","outline":"#475569","inverse-surface":"#e4e1ec","tertiary":"#F43F5E","surface-tint":"#d3bbff","on-tertiary-container":"#ffbdce","inverse-primary":"#7331df","primary":"#C084FC","primary-fixed-dim":"#d3bbff","surface":"#0B0B12","on-secondary-fixed":"#001f25","primary-fixed":"#ebddff","surface-dim":"#0B0B12","on-surface":"#F1F5F9","on-error":"#690005","on-secondary-fixed-variant":"#004e5a","outline-variant":"#334155","surface-container-highest":"#2A2A3E","on-background":"#F1F5F9","inverse-on-surface":"#303038","on-tertiary-fixed":"#3f001c","surface-container":"#15151F","secondary-fixed-dim":"#2fd9f4","on-tertiary-fixed-variant":"#8e0048","surface-container-low":"#101018","primary-container":"#7C3AED"},"borderRadius":{"DEFAULT":"0.25rem","lg":"0.625rem","xl":"0.875rem","2xl":"1rem","full":"9999px"},"spacing":{"space-md":"1rem","space-xs":"0.25rem","gutter":"1rem","space-xl":"2rem","margin":"1rem","space-sm":"0.5rem","space-lg":"1.5rem"},"fontFamily":{"label-lg":["Inter"],"headline-sm":["Plus Jakarta Sans"],"body-md":["Inter"],"label-sm":["Inter"],"label-md":["Inter"],"headline-md":["Plus Jakarta Sans"],"headline-lg":["Plus Jakarta Sans"],"display-lg-mobile":["Plus Jakarta Sans"],"body-lg":["Inter"],"headline-lg-mobile":["Plus Jakarta Sans"],"display-lg":["Plus Jakarta Sans"]},"fontSize":{"label-lg":["14px",{"lineHeight":"20px","letterSpacing":"0.01em","fontWeight":"600"}],"headline-sm":["20px",{"lineHeight":"28px","letterSpacing":"-0.01em","fontWeight":"700"}],"body-md":["14px",{"lineHeight":"20px","fontWeight":"400"}],"label-sm":["11px",{"lineHeight":"15px","letterSpacing":"0.03em","fontWeight":"500"}],"label-md":["12px",{"lineHeight":"16px","letterSpacing":"0.02em","fontWeight":"500"}],"headline-md":["24px",{"lineHeight":"32px","letterSpacing":"-0.01em","fontWeight":"700"}],"headline-lg":["28px",{"lineHeight":"36px","letterSpacing":"-0.015em","fontWeight":"700"}],"display-lg-mobile":["28px",{"lineHeight":"36px","letterSpacing":"-0.02em","fontWeight":"700"}],"body-lg":["16px",{"lineHeight":"24px","fontWeight":"400"}],"headline-lg-mobile":["24px",{"lineHeight":"32px","letterSpacing":"-0.015em","fontWeight":"700"}],"display-lg":["40px",{"lineHeight":"48px","letterSpacing":"-0.02em","fontWeight":"700"}]}}}};</script><style>
+    @layer base {
+      html, body {
+        width: 100vw;
+        margin: 0;
+        padding: 0;
+        background-color: #0B0B12;
+      }
+      body {
+        overscroll-behavior: none;
+      }
+      .pb-safe {
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      .pt-safe {
+        padding-top: env(safe-area-inset-top, 0px);
+      }
+    }
+    ::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Equalizer wave animation */
+    @keyframes eqBounce1 {
+      0%, 100% { height: 4px; }
+      50% { height: 16px; }
+    }
+    @keyframes eqBounce2 {
+      0%, 100% { height: 14px; }
+      50% { height: 6px; }
+    }
+    @keyframes eqBounce3 {
+      0%, 100% { height: 7px; }
+      50% { height: 18px; }
+    }
+    @keyframes eqBounce4 {
+      0%, 100% { height: 16px; }
+      50% { height: 5px; }
+    }
+    .eq-bar-1 { animation: eqBounce1 0.8s ease-in-out infinite; }
+    .eq-bar-2 { animation: eqBounce2 0.7s ease-in-out infinite 0.15s; }
+    .eq-bar-3 { animation: eqBounce3 0.9s ease-in-out infinite 0.3s; }
+    .eq-bar-4 { animation: eqBounce4 0.75s ease-in-out infinite 0.1s; }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+</head><body class="bg-surface text-on-surface font-body-md flex flex-col min-h-screen antialiased select-none selection:bg-secondary/30 selection:text-secondary"><header class="fixed top-0 w-full z-40 bg-[#0B0B12]/90 backdrop-blur-xl pt-safe border-b border-white/[0.04]"><div class="h-14 px-margin flex items-center justify-between"><div class="flex items-center gap-2"><div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-primary-container to-[#ec4899] flex items-center justify-center p-[1.5px] shadow-[0_2px_10px_rgba(124,58,237,0.4)]"><div class="w-full h-full bg-[#0B0B12] rounded-[7px] flex items-center justify-center"><span class="material-symbols-outlined text-[19px] text-secondary">graphic_eq</span></div></div><h1 class="font-headline-lg text-[22px] tracking-tight text-white font-bold font-['Plus_Jakarta_Sans']">Library</h1></div><div class="flex items-center gap-1"><button aria-label="Search" class="w-10 h-10 flex items-center justify-center rounded-full text-on-surface-variant hover:text-white hover:bg-surface-container active:scale-95 transition-all" id="header-search-btn" type="button"><span class="material-symbols-outlined text-[22px]">search</span></button><div class="relative"><button aria-label="Sort options" class="flex items-center gap-1 px-2.5 h-9 rounded-full bg-surface-container border border-white/[0.06] text-on-surface-variant hover:text-secondary text-label-md active:scale-95 transition-all" id="sort-popover-btn" type="button"><span class="material-symbols-outlined text-[17px] text-secondary">swap_vert</span><span class="font-medium text-[12px] text-on-surface" id="current-sort-text">A–Z</span><span class="material-symbols-outlined text-[14px]">expand_more</span></button><div class="hidden absolute right-0 mt-2 w-44 rounded-xl bg-surface-container-high/95 backdrop-blur-xl border border-white/[0.08] shadow-2xl py-1 z-50 text-left" id="sort-dropdown"><button class="w-full px-3 py-2 text-left text-xs font-semibold text-secondary flex items-center justify-between hover:bg-white/[0.04]" data-sort="A–Z"><span>A–Z Alphabetical</span><span class="material-symbols-outlined text-[14px]">check</span></button><button class="w-full px-3 py-2 text-left text-xs text-on-surface-variant flex items-center justify-between hover:bg-white/[0.04]" data-sort="Recently added"><span>Recently added</span></button><button class="w-full px-3 py-2 text-left text-xs text-on-surface-variant flex items-center justify-between hover:bg-white/[0.04]" data-sort="Duration"><span>Duration</span></button></div></div></div></div></header><main class="flex flex-col relative w-full px-margin pt-[76px] pb-36 bg-[#0B0B12] flex-1"><div class="flex flex-col w-full pb-8">
+<!-- Sheet Handle & Ambient Aura -->
+<div class="flex flex-col items-center justify-center pt-1 pb-3 relative">
+<div class="w-12 h-1 rounded-full bg-surface-variant"></div>
+<div class="absolute -top-12 left-1/2 -translate-x-1/2 w-48 h-12 bg-primary/20 blur-2xl pointer-events-none"></div>
+</div>
+<!-- Header Navigation Row -->
+<div class="flex items-center justify-between py-2 mb-4">
+<button class="px-2 py-1 text-on-surface-variant hover:text-on-surface transition-colors font-label-lg text-label-lg active:scale-95" id="cancel-meta-btn" type="button">
+      Cancel
+    </button>
+<div class="flex flex-col items-center">
+<span class="font-headline-sm text-headline-sm text-on-surface font-bold">Edit Metadata</span>
+<span class="font-label-sm text-label-sm text-secondary flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">tag</span>
+        ID3v2.4 &amp; Vorbis Comment
+      </span>
+</div>
+<button class="px-4 py-2 rounded-full bg-gradient-to-r from-primary-container to-tertiary-container text-white font-label-lg text-label-lg shadow-lg shadow-primary-container/30 active:scale-95 transition-transform" id="header-save-btn" type="button">
+      Save
+    </button>
+</div>
+<!-- Smart Autofill Pill Banner -->
+<div class="mb-5 p-3 rounded-2xl bg-surface-container flex items-center justify-between shadow-md">
+<div class="flex items-center gap-2.5 min-w-0">
+<div class="w-8 h-8 rounded-xl bg-secondary/15 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-secondary text-[18px]">auto_awesome</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-label-md text-label-md text-on-surface font-semibold truncate">Auto-enrich tags</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant truncate">MusicBrainz &amp; Discogs matched (99%)</span>
+</div>
+</div>
+<button class="shrink-0 px-3 py-1.5 rounded-full bg-surface-container-high hover:bg-surface-variant text-secondary font-label-sm text-label-sm flex items-center gap-1 active:scale-95 transition-all" id="magic-fetch-btn" type="button">
+<span>Auto-fill</span>
+<span class="material-symbols-outlined text-[14px]">bolt</span>
+</button>
+</div>
+<!-- Artwork & Audio Diagnostics Card -->
+<div class="mb-6 p-4 rounded-2xl bg-surface-container flex gap-4 items-center shadow-lg relative overflow-hidden">
+<!-- Ambient back glow for album cover -->
+<div class="absolute -left-6 -top-6 w-32 h-32 bg-primary-container/25 rounded-full blur-2xl pointer-events-none"></div>
+<!-- Album Art Box -->
+<div class="relative w-[110px] h-[110px] shrink-0 rounded-xl overflow-hidden shadow-xl bg-surface-container-lowest group cursor-pointer" id="artwork-picker-trigger">
+<img class="w-full h-full object-cover" data-alt="Album cover artwork for synthwave track titled Midnight Echoes featuring a retro-futuristic chrome sports car driving along a glowing violet and cyan grid horizon under a massive neon fuchsia sun and star-dusted velvet dark sky, cinematic 80s aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCq4OtrQICxeH7fmJwHWmhLj_fVN8ETiyFg0Hnrz3ksFBPQwH0REwhCzrhBAvmgcgMG5zza5mO6rbtaZTzTNeL6q9rPjZ9Z4vsV8jYNbD0vvO2saHBWUozgpVFlhtu6CbZkDetTTqdjJvoQNfcZQmkIic2dZAQ8xH_xDMa7JMkODQrIZ0l-QZoUTnRDa4LBTJ6e_GhZ1ARViZLgtZZnQIefFsRfUPhbFwOrBbcoBhzF"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/80 via-transparent to-black/30 flex flex-col items-center justify-end p-2 transition-opacity">
+<div class="w-7 h-7 rounded-full bg-surface-container-high/90 backdrop-blur-md flex items-center justify-center text-secondary mb-1 shadow-md">
+<span class="material-symbols-outlined text-[16px]">photo_camera</span>
+</div>
+<span class="font-label-sm text-[10px] text-white font-medium tracking-tight">Replace</span>
+</div>
+</div>
+<!-- Technical Specs & Tag Pill Details -->
+<div class="flex flex-col min-w-0 flex-1 justify-center gap-1.5">
+<div class="flex items-center gap-1.5">
+<span class="px-2 py-0.5 rounded-full bg-secondary/15 text-secondary font-label-sm text-[10px] font-semibold tracking-wide uppercase">
+          Lossless 24-bit/96kHz
+        </span>
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+</div>
+<span class="font-label-lg text-label-lg text-on-surface font-semibold truncate">audio/flac • 48.6 MB</span>
+<div class="flex items-center gap-1 text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[15px] text-secondary">verified</span>
+<span class="truncate">Bit-perfect checksum verified</span>
+</div>
+<div class="flex items-center gap-2 mt-0.5">
+<button class="text-on-surface-variant hover:text-secondary font-label-sm text-[11px] underline underline-offset-2 flex items-center gap-0.5" type="button">
+<span class="material-symbols-outlined text-[12px]">crop</span>
+          Square Crop
+        </button>
+<span class="text-surface-variant text-[10px]">•</span>
+<button class="text-on-surface-variant hover:text-tertiary font-label-sm text-[11px] flex items-center gap-0.5" type="button">
+<span class="material-symbols-outlined text-[12px]">delete</span>
+          Remove Art
+        </button>
+</div>
+</div>
+</div>
+<!-- Form Fields Grid -->
+<form class="flex flex-col gap-4" id="metadata-form">
+<!-- Track Title -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface-variant font-medium flex items-center justify-between" for="track-title">
+<span>Track Title</span>
+<span class="font-label-sm text-[11px] text-secondary">ID3: TIT2</span>
+</label>
+<div class="relative flex items-center">
+<input class="w-full h-11 px-3.5 rounded-xl bg-surface-container text-on-surface font-body-md text-body-md focus:bg-surface-container-high focus:outline-none focus:text-white transition-all shadow-inner" id="track-title" type="text" value="Midnight Echoes"/>
+<button class="absolute right-3 text-on-surface-variant hover:text-on-surface" onclick="document.getElementById('track-title').value=''" type="button">
+<span class="material-symbols-outlined text-[16px]">close</span>
+</button>
+</div>
+</div>
+<!-- Artist Name -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface-variant font-medium flex items-center justify-between" for="artist-name">
+<span>Artist / Lead Performer</span>
+<span class="font-label-sm text-[11px] text-secondary">ID3: TPE1</span>
+</label>
+<div class="relative flex items-center">
+<input class="w-full h-11 px-3.5 rounded-xl bg-surface-container text-on-surface font-body-md text-body-md focus:bg-surface-container-high focus:outline-none focus:text-white transition-all shadow-inner" id="artist-name" type="text" value="Kairo &amp; The Velvets"/>
+</div>
+</div>
+<!-- Album Title -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface-variant font-medium flex items-center justify-between" for="album-title">
+<span>Album Title</span>
+<span class="font-label-sm text-[11px] text-secondary">ID3: TALB</span>
+</label>
+<div class="relative flex items-center">
+<input class="w-full h-11 px-3.5 rounded-xl bg-surface-container text-on-surface font-body-md text-body-md focus:bg-surface-container-high focus:outline-none focus:text-white transition-all shadow-inner" id="album-title" type="text" value="Neon Horizons"/>
+</div>
+</div>
+<!-- Two-column: Track # & Disc # -->
+<div class="grid grid-cols-2 gap-3">
+<!-- Track Number -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface-variant font-medium">Track Position</label>
+<div class="flex items-center gap-1.5">
+<input class="w-full h-11 px-3 rounded-xl bg-surface-container text-on-surface text-center font-body-md text-body-md focus:bg-surface-container-high focus:outline-none shadow-inner" id="track-number" type="text" value="04"/>
+<span class="text-on-surface-variant font-label-md">/</span>
+<input class="w-full h-11 px-3 rounded-xl bg-surface-container text-on-surface-variant text-center font-body-md text-body-md focus:bg-surface-container-high focus:outline-none shadow-inner" id="track-total" type="text" value="12"/>
+</div>
+</div>
+<!-- Disc Number -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface-variant font-medium">Disc Index</label>
+<div class="flex items-center gap-1.5">
+<input class="w-full h-11 px-3 rounded-xl bg-surface-container text-on-surface text-center font-body-md text-body-md focus:bg-surface-container-high focus:outline-none shadow-inner" id="disc-number" type="text" value="1"/>
+<span class="text-on-surface-variant font-label-md">/</span>
+<input class="w-full h-11 px-3 rounded-xl bg-surface-container text-on-surface-variant text-center font-body-md text-body-md focus:bg-surface-container-high focus:outline-none shadow-inner" id="disc-total" type="text" value="1"/>
+</div>
+</div>
+</div>
+<!-- Two-column: Year & Genre -->
+<div class="grid grid-cols-2 gap-3">
+<!-- Release Year -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface-variant font-medium" for="release-year">Year</label>
+<input class="w-full h-11 px-3.5 rounded-xl bg-surface-container text-on-surface font-body-md text-body-md focus:bg-surface-container-high focus:outline-none shadow-inner" id="release-year" type="text" value="2024"/>
+</div>
+<!-- Genre Dropdown/Input -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface-variant font-medium" for="genre">Genre</label>
+<div class="relative flex items-center">
+<input class="w-full h-11 px-3.5 pr-8 rounded-xl bg-surface-container text-on-surface font-body-md text-body-md focus:bg-surface-container-high focus:outline-none shadow-inner" id="genre" type="text" value="Synthwave / Chill"/>
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant absolute right-2.5 pointer-events-none">expand_more</span>
+</div>
+</div>
+</div>
+<!-- Composer & Producer -->
+<div class="flex flex-col gap-1.5">
+<label class="font-label-md text-label-md text-on-surface-variant font-medium flex items-center justify-between" for="composer">
+<span>Composer / Arranger</span>
+<span class="font-label-sm text-[11px] text-on-surface-variant">TCOM</span>
+</label>
+<input class="w-full h-11 px-3.5 rounded-xl bg-surface-container text-on-surface font-body-md text-body-md focus:bg-surface-container-high focus:outline-none shadow-inner" id="composer" type="text" value="Kairo Vance"/>
+</div>
+<!-- Lyrics & Embedded Comments Accordion -->
+<div class="rounded-xl bg-surface-container overflow-hidden">
+<button class="w-full px-3.5 py-3 flex items-center justify-between text-left text-on-surface font-label-md text-label-md hover:bg-surface-container-high transition-colors" id="lyrics-toggle-btn" type="button">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-primary">notes</span>
+<span>Synchronized Lyrics &amp; Commentary</span>
+</div>
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant transition-transform" id="lyrics-chevron">expand_more</span>
+</button>
+<div class="hidden px-3.5 pb-3.5 flex flex-col gap-2" id="lyrics-panel">
+<textarea class="w-full p-2.5 rounded-lg bg-surface-container-lowest text-on-surface font-body-md text-body-md focus:outline-none resize-none" placeholder="Paste USLT synchronized LRC or plain text lyrics..." rows="3">[00:14.20] Coasting through the violet midnight glare...
+[00:20.50] Neon pulses breathing electric air...</textarea>
+<span class="font-label-sm text-label-sm text-on-surface-variant">LRC timestamps preserved during rewrite.</span>
+</div>
+</div>
+<!-- Cloud Auto-Sync Setting Switch -->
+<div class="mt-1 p-3.5 rounded-2xl bg-surface-container flex items-center justify-between shadow-sm">
+<div class="flex items-center gap-3 min-w-0 pr-2">
+<div class="w-9 h-9 rounded-xl bg-secondary/15 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-secondary text-[20px]">cloud_sync</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-label-lg text-label-lg text-on-surface font-medium truncate">Muxics Cloud &amp; Drive Sync</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Propagate tag changes across connected peers</span>
+</div>
+</div>
+<!-- Custom Toggle -->
+<button aria-checked="true" class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full bg-gradient-to-r from-primary-container to-secondary p-0.5 transition-colors duration-200 ease-in-out focus:outline-none" id="sync-switch" role="switch" type="button">
+<span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out translate-x-5" id="sync-knob"></span>
+</button>
+</div>
+<!-- Bottom Action CTAs -->
+<div class="flex flex-col gap-2.5 mt-4">
+<button class="w-full h-12 rounded-full bg-gradient-to-r from-primary-container via-[#9333ea] to-tertiary-container text-white font-headline-sm text-[15px] font-bold tracking-tight shadow-xl shadow-primary-container/25 flex items-center justify-center gap-2 active:scale-[0.98] transition-transform" id="save-main-cta" type="button">
+<span class="material-symbols-outlined text-[19px]">save</span>
+<span>Save Tags to File &amp; Cloud</span>
+</button>
+<button class="w-full h-11 rounded-full bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface font-label-lg text-label-lg flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all" id="revert-btn" type="button">
+<span class="material-symbols-outlined text-[17px]">history</span>
+<span>Revert to Original Audio Headers</span>
+</button>
+</div>
+</form>
+<!-- Interactive Feedback Toast (Hidden initially) -->
+<div class="fixed bottom-24 left-1/2 -translate-x-1/2 px-4 py-2.5 rounded-full bg-surface-container-highest text-secondary shadow-2xl flex items-center gap-2 font-label-md text-label-md opacity-0 pointer-events-none transition-all duration-300 z-50" id="save-toast">
+<span class="material-symbols-outlined text-secondary text-[18px]">task_alt</span>
+<span>ID3 tags written successfully!</span>
+</div>
+</div>
+<script>
+  (function () {
+    // Accordion for lyrics
+    const lyricsBtn = document.getElementById('lyrics-toggle-btn');
+    const lyricsPanel = document.getElementById('lyrics-panel');
+    const lyricsChevron = document.getElementById('lyrics-chevron');
+    if (lyricsBtn && lyricsPanel && lyricsChevron) {
+      lyricsBtn.addEventListener('click', () => {
+        const isHidden = lyricsPanel.classList.toggle('hidden');
+        lyricsChevron.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
+      });
+    }
+
+    // Toggle switch logic
+    const syncSwitch = document.getElementById('sync-switch');
+    const syncKnob = document.getElementById('sync-knob');
+    let isSynced = true;
+    if (syncSwitch && syncKnob) {
+      syncSwitch.addEventListener('click', () => {
+        isSynced = !isSynced;
+        syncSwitch.setAttribute('aria-checked', isSynced.toString());
+        if (isSynced) {
+          syncSwitch.className = 'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full bg-gradient-to-r from-primary-container to-secondary p-0.5 transition-colors duration-200 ease-in-out focus:outline-none';
+          syncKnob.className = 'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out translate-x-5';
+        } else {
+          syncSwitch.className = 'relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full bg-surface-variant p-0.5 transition-colors duration-200 ease-in-out focus:outline-none';
+          syncKnob.className = 'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-on-surface-variant shadow-lg ring-0 transition duration-200 ease-in-out translate-x-0';
+        }
+      });
+    }
+
+    // Magic autofill pulse micro-interaction
+    const magicBtn = document.getElementById('magic-fetch-btn');
+    if (magicBtn) {
+      magicBtn.addEventListener('click', () => {
+        magicBtn.innerHTML = '<span class="material-symbols-outlined text-[14px] animate-spin">progress_activity</span><span>Fetching...</span>';
+        setTimeout(() => {
+          document.getElementById('track-title').value = 'Midnight Echoes (Extended Synth Mix)';
+          document.getElementById('genre').value = 'Synthwave / Retrowave';
+          document.getElementById('composer').value = 'Kairo Vance, M. Sterling';
+          magicBtn.innerHTML = '<span class="material-symbols-outlined text-[14px]">check</span><span>Matched</span>';
+          magicBtn.classList.add('text-primary');
+        }, 650);
+      });
+    }
+
+    // Save Toast trigger
+    const toast = document.getElementById('save-toast');
+    const triggerSave = () => {
+      if (!toast) return;
+      toast.classList.remove('opacity-0', 'pointer-events-none');
+      toast.classList.add('opacity-100');
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'pointer-events-none');
+        toast.classList.remove('opacity-100');
+      }, 2400);
+    };
+
+    const mainSave = document.getElementById('save-main-cta');
+    const headerSave = document.getElementById('header-save-btn');
+    if (mainSave) mainSave.addEventListener('click', triggerSave);
+    if (headerSave) headerSave.addEventListener('click', triggerSave);
+
+    // Revert button reset
+    const revertBtn = document.getElementById('revert-btn');
+    if (revertBtn) {
+      revertBtn.addEventListener('click', () => {
+        document.getElementById('track-title').value = 'Midnight Echoes';
+        document.getElementById('artist-name').value = 'Kairo & The Velvets';
+        document.getElementById('album-title').value = 'Neon Horizons';
+        document.getElementById('track-number').value = '04';
+        document.getElementById('release-year').value = '2024';
+        document.getElementById('genre').value = 'Synthwave / Chillwave';
+        document.getElementById('composer').value = 'Kairo Vance';
+      });
+    }
+  })();
+</script></main><div class="fixed bottom-0 w-full z-50 pb-safe bg-[#0B0B12]/80 backdrop-blur-2xl border-t border-white/[0.06]"><div class="relative px-margin py-2.5 flex items-center justify-between bg-[#15151F]/90 backdrop-blur-xl border-b border-white/[0.04]"><div class="flex items-center gap-3 min-w-0"><div class="relative w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-secondary/30"><img alt="Playing artwork" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDQSq-4lUj31UEDeJgZV0-ayoRdSKS2XQ4OTjnKibAWE1knAi6NbVP4v9z7Edmzhk0IUfrpWdMPL2fvrhBStLSmhZFuLMUwUjMpY-Z_XmF_3Q21pWlgKsprLvHh5YceZVc-DRTrP1k1gSOIIkALNMLMXLBJohV_TB346l9HXZK6mTjdgyCgE0TmLISgfTr_2lKBD7wPBImX9CNmPIxWe4SwqUbwblfNASqiGRlZWs4j"/><div class="absolute inset-0 bg-black/40 flex items-center justify-center"><span class="w-1.5 h-1.5 rounded-full bg-secondary animate-ping"></span></div></div><div class="flex flex-col min-w-0"><span class="font-headline-sm text-[13px] text-white font-semibold truncate">Midnight Resonance</span><span class="font-body-md text-[11px] text-secondary/90 truncate flex items-center gap-1"><span class="material-symbols-outlined text-[12px]">cloud</span> Muxics Cloud</span></div></div><div class="flex items-center gap-1 shrink-0"><button aria-label="Favorite track" class="w-9 h-9 flex items-center justify-center rounded-full text-on-surface-variant hover:text-secondary active:scale-90 transition-all"><span class="material-symbols-outlined text-[20px]">favorite</span></button><button aria-label="Play/Pause" class="w-9 h-9 flex items-center justify-center rounded-full bg-secondary text-[#0B0B12] shadow-[0_2px_12px_rgba(34,211,238,0.4)] active:scale-95 transition-transform"><span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">pause</span></button><button aria-label="Next track" class="w-9 h-9 flex items-center justify-center rounded-full text-on-surface-variant hover:text-white active:scale-90 transition-all"><span class="material-symbols-outlined text-[20px]">skip_next</span></button></div><div class="absolute bottom-0 left-0 right-0 h-[2px] bg-white/[0.06]"><div class="h-full w-2/5 bg-gradient-to-r from-primary to-secondary shadow-[0_0_8px_rgba(34,211,238,0.8)]"></div></div></div><nav class="w-full" data-active-classes="text-secondary"><div class="flex justify-around items-center h-16 px-space-sm"><a class="flex flex-col items-center justify-center gap-1 min-w-[48px] min-h-[44px] text-on-surface-variant hover:text-white transition-colors" data-path="home" href="#"><span class="material-symbols-outlined text-[22px]">home</span><span class="font-label-sm text-[10px] font-medium tracking-wide">Home</span></a><a class="flex flex-col items-center justify-center gap-1 min-w-[48px] min-h-[44px] text-on-surface-variant hover:text-white transition-colors" data-path="library" href="#"><span class="material-symbols-outlined text-[22px]" style="font-variation-settings: 'FILL' 1;">library_music</span><span class="font-label-sm text-[10px] text-secondary font-bold tracking-wide">Library</span></a><div class="relative -mt-5 flex items-center justify-center"><a aria-label="Upload" class="flex items-center justify-center w-12 h-12 rounded-full bg-gradient-to-tr from-primary-container via-[#a855f7] to-[#ec4899] text-white shadow-[0_4px_20px_rgba(168,85,247,0.5)] hover:scale-105 active:scale-95 transition-transform border border-white/20" data-path="upload" href="#"><span class="material-symbols-outlined text-[26px]">add</span></a></div><a class="flex flex-col items-center justify-center gap-1 min-w-[48px] min-h-[44px] text-on-surface-variant hover:text-white transition-colors" data-path="playlists" href="#"><span class="material-symbols-outlined text-[22px]">queue_music</span><span class="font-label-sm text-[10px] font-medium tracking-wide">Playlists</span></a><a class="flex flex-col items-center justify-center gap-1 min-w-[48px] min-h-[44px] text-on-surface-variant hover:text-white transition-colors" data-path="settings" href="#"><span class="material-symbols-outlined text-[22px]">settings</span><span class="font-label-sm text-[10px] font-medium tracking-wide">Settings</span></a></div></nav></div><script>
+  (function () {
+    // Segmented tabs switcher
+    const tabBtns = document.querySelectorAll('.tab-item');
+    tabBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        tabBtns.forEach((b) => {
+          b.classList.remove('bg-gradient-to-r', 'from-primary-container/25', 'to-[#F43F5E]/20', 'text-white', 'shadow-inner');
+          b.classList.add('text-on-surface-variant');
+          const txt = b.querySelector('span');
+          if (txt) {
+            txt.classList.remove('text-transparent', 'bg-clip-text', 'bg-gradient-to-r', 'from-white', 'via-white', 'to-secondary');
+          }
+          const ind = b.querySelector('.tab-indicator');
+          if (ind) ind.classList.add('hidden');
+        });
+        btn.classList.add('bg-gradient-to-r', 'from-primary-container/25', 'to-[#F43F5E]/20', 'text-white', 'shadow-inner');
+        btn.classList.remove('text-on-surface-variant');
+        const activeTxt = btn.querySelector('span');
+        if (activeTxt) {
+          activeTxt.classList.add('text-transparent', 'bg-clip-text', 'bg-gradient-to-r', 'from-white', 'via-white', 'to-secondary');
+        }
+        const activeInd = btn.querySelector('.tab-indicator');
+        if (activeInd) activeInd.classList.remove('hidden');
+      });
+    });
+
+    // Filter chips
+    const chipBtns = document.querySelectorAll('.chip-filter');
+    const trackCards = document.querySelectorAll('.track-card');
+    chipBtns.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        chipBtns.forEach(c => {
+          c.classList.remove('bg-gradient-to-r', 'from-primary-container', 'to-[#ec4899]', 'text-white', 'shadow-[0_2px_8px_rgba(124,58,237,0.3)]');
+          c.classList.add('bg-surface-container', 'text-on-surface-variant', 'border', 'border-white/[0.04]');
+        });
+        chip.classList.add('bg-gradient-to-r', 'from-primary-container', 'to-[#ec4899]', 'text-white', 'shadow-[0_2px_8px_rgba(124,58,237,0.3)]');
+        chip.classList.remove('bg-surface-container', 'text-on-surface-variant', 'border', 'border-white/[0.04]');
+
+        const filterVal = chip.getAttribute('data-filter');
+        trackCards.forEach(card => {
+          if (filterVal === 'all') {
+            card.classList.remove('hidden');
+          } else {
+            const cardType = card.getAttribute('data-type');
+            if (cardType === filterVal) {
+              card.classList.remove('hidden');
+            } else {
+              card.classList.add('hidden');
+            }
+          }
+        });
+      });
+    });
+
+    // Sort Dropdown
+    const sortBtn = document.getElementById('sort-popover-btn');
+    const sortDropdown = document.getElementById('sort-dropdown');
+    const sortText = document.getElementById('current-sort-text');
+    if (sortBtn && sortDropdown) {
+      sortBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        sortDropdown.classList.toggle('hidden');
+      });
+      document.addEventListener('click', () => {
+        if (!sortDropdown.classList.contains('hidden')) {
+          sortDropdown.classList.add('hidden');
+        }
+      });
+      sortDropdown.querySelectorAll('button').forEach(item => {
+        item.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const val = item.getAttribute('data-sort');
+          sortText.textContent = val;
+          sortDropdown.querySelectorAll('button').forEach(b => {
+            b.classList.remove('text-secondary', 'font-semibold');
+            b.classList.add('text-on-surface-variant');
+            const check = b.querySelector('.material-symbols-outlined');
+            if (check) check.remove();
+          });
+          item.classList.add('text-secondary', 'font-semibold');
+          item.classList.remove('text-on-surface-variant');
+          item.innerHTML = `<span>${item.textContent.trim()}</span><span class="material-symbols-outlined text-[14px]">check</span>`;
+          sortDropdown.classList.add('hidden');
+        });
+      });
+    }
+
+    // View toggle buttons
+    const btnList = document.getElementById('btn-view-list');
+    const btnGrid = document.getElementById('btn-view-grid');
+    if (btnList && btnGrid) {
+      btnList.addEventListener('click', () => {
+        btnList.classList.add('bg-surface-container-high', 'text-secondary');
+        btnList.classList.remove('text-on-surface-variant');
+        btnGrid.classList.remove('bg-surface-container-high', 'text-secondary');
+        btnGrid.classList.add('text-on-surface-variant');
+      });
+      btnGrid.addEventListener('click', () => {
+        btnGrid.classList.add('bg-surface-container-high', 'text-secondary');
+        btnGrid.classList.remove('text-on-surface-variant');
+        btnList.classList.remove('bg-surface-container-high', 'text-secondary');
+        btnList.classList.add('text-on-surface-variant');
+      });
+    }
+  })();
+</script></body></html>

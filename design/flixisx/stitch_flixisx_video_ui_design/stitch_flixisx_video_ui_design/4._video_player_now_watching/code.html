@@ -1,0 +1,254 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>4. Video Player / Now Watching — Flixisx</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#13131a',
+        'surface-container': '#1f1f26',
+        'surface-container-high': '#2a2931',
+        'surface-container-highest': '#34343c',
+        'on-surface': '#e4e1ec',
+        'on-surface-variant': '#ccc3d7',
+        'outline': '#958da1',
+        'primary': '#d3bbff',
+        'on-primary': '#2a1252',
+        'primary-container': '#6d28d9',
+        'on-primary-container': '#ffffff',
+        'secondary': '#5de6ff',
+        'on-secondary': '#003542',
+        'magenta': '#db2777',
+        'error': '#ffb4ab',
+        'on-error': '#5c0a06',
+        'glass': '#15151f',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'headline-lg': ['28px', { lineHeight: '34px', letterSpacing: '-0.56px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.36px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.27px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.24px', fontWeight: '700' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '250ms',
+        'surface-exit': '180ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .glass-surface { background: rgba(21, 21, 31, 0.82); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+    .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-surface flex flex-col pb-8" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Full-width 16:9 Landscape Video Viewport with Overlay Controls -->
+    <section class="relative w-full aspect-video bg-surface-container overflow-hidden select-none">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrASyEMxPdHrRMdqsHYnh3_p2rHw5fw007V1buPVpgbW5Ynu0iur64s179pzZ6Qk4jlHisCx5h5WZVIGmn8s4mi2FQXLiXX3OjWxuigwQpLTMUZF-N1B-VIMhp8fV6xXMRggu3Ct3c2r8rfxnbjLCMKybM_wPoP7UYdM5fC6D94gOuTyEpeiYGa9FFjLOis3B2LbbRkNINsB3YVLA9WOJLKl0W3pAnBwhkwBKQV0FdJlFYmmRiVtfqOnSyf3dvzY3A" alt="Eclipse Horizon video playback" class="w-full h-full object-cover">
+      <!-- Scrim for legible overlay controls -->
+      <div id="player-overlay" class="absolute inset-0 bg-gradient-to-b from-surface/80 via-surface/30 to-surface/90 flex flex-col justify-between p-2">
+        <!-- Top Overlay Bar -->
+        <div class="flex items-center justify-between gap-2">
+          <button type="button" aria-label="Close player" class="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-on-surface hover:bg-surface-container/60">
+            <span class="material-symbols-outlined text-[22px]">close</span>
+          </button>
+          <span class="font-title text-title-sm text-on-surface truncate" data-design-text-token="title-sm">Eclipse Horizon</span>
+          <div class="flex items-center">
+            <button type="button" aria-label="Cast to device" class="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-on-surface hover:bg-surface-container/60">
+              <span class="material-symbols-outlined text-[20px]">cast</span>
+            </button>
+            <button type="button" aria-label="More playback options" class="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-on-surface hover:bg-surface-container/60">
+              <span class="material-symbols-outlined text-[20px]">more_vert</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Center Transport Controls (Rewind 10s | 64dp Play/Pause | Forward 10s) -->
+        <div class="flex items-center justify-center gap-6">
+          <button type="button" aria-label="Rewind 10 seconds" class="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-on-surface hover:bg-surface-container/60">
+            <span class="material-symbols-outlined text-[28px]">replay_10</span>
+          </button>
+          <button id="play-toggle" type="button" aria-label="Pause video" onclick="togglePlay()" class="w-16 h-16 rounded-full bg-gradient-to-br from-primary-container to-magenta text-on-primary-container inline-flex items-center justify-center shadow-xl">
+            <span id="play-icon" class="material-symbols-outlined text-[34px]" style="font-variation-settings: &#39;FILL&#39; 1;">pause</span>
+          </button>
+          <button type="button" aria-label="Forward 10 seconds" class="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-on-surface hover:bg-surface-container/60">
+            <span class="material-symbols-outlined text-[28px]">forward_10</span>
+          </button>
+        </div>
+
+        <!-- Bottom Scrubber & Controls -->
+        <div class="flex flex-col gap-1 px-1">
+          <!-- Full-width Cyan Scrubber -->
+          <div class="relative w-full h-3 flex items-center cursor-pointer">
+            <div class="w-full h-1 rounded-full bg-on-surface/25 overflow-hidden">
+              <div class="h-full bg-secondary w-[54%]"></div>
+            </div>
+            <div class="absolute left-[54%] -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-secondary shadow"></div>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-label text-label-sm text-on-surface tabular-nums" data-design-text-token="label-sm">01:14:22 / 02:18:00</span>
+            <div class="flex items-center gap-1">
+              <button type="button" aria-label="Subtitles" class="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-on-surface">
+                <span class="material-symbols-outlined text-[20px]">closed_caption</span>
+              </button>
+              <button type="button" class="min-h-[44px] px-2.5 rounded-full font-label text-label-sm text-secondary" data-design-text-token="label-sm">4K</button>
+              <button type="button" aria-label="Fullscreen" class="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center text-on-surface">
+                <span class="material-symbols-outlined text-[20px]">fullscreen</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Below-Video Detail View -->
+    <main class="px-4 pt-5 flex flex-col gap-5">
+      <!-- Title & Metadata -->
+      <section class="flex flex-col gap-2">
+        <h1 class="font-headline text-headline-md text-on-surface text-balance" data-design-text-token="headline-md">Eclipse Horizon</h1>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="font-label text-label-lg text-on-surface-variant tabular-nums" data-design-text-token="label-lg">2026 · 2h 18m</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-surface-container-high font-label text-label-sm text-secondary" data-design-text-token="label-sm">4K HDR</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-surface-container-high font-label text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Sci-Fi Thriller</span>
+        </div>
+      </section>
+
+      <!-- Expandable 2-Line Description -->
+      <section class="flex flex-col items-start gap-1">
+        <p id="movie-desc" class="font-body text-body-md text-on-surface-variant text-pretty line-clamp-2" data-design-text-token="body-md">
+          When an orbital relay station goes dark above Neo-Veridia, a disgraced systems archivist uncovers a buried signal that rewrites the city&#39;s timeline—and has six hours before the eclipse locks the grid permanently.
+        </p>
+        <button id="desc-btn" type="button" onclick="toggleDesc()" class="min-h-[44px] font-label text-label-lg text-primary" data-design-text-token="label-lg">
+          Read more
+        </button>
+      </section>
+
+      <!-- Tabs: More Like This | Details -->
+      <section data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal" class="w-full">
+        <div role="tablist" aria-label="Movie sections" class="flex border-b border-surface-container-highest gap-2">
+          <button role="tab" id="tab-more" aria-selected="true" aria-controls="panel-more" tabindex="0" onclick="switchPlayerTab(&#39;more&#39;)" class="min-h-[44px] flex-1 px-4 py-2.5 font-label text-on-surface border-b-2 border-primary">
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">More Like This</span>
+          </button>
+          <button role="tab" id="tab-details" aria-selected="false" aria-controls="panel-details" tabindex="-1" onclick="switchPlayerTab(&#39;details&#39;)" class="min-h-[44px] flex-1 px-4 py-2.5 font-label text-outline border-b-2 border-transparent">
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Details</span>
+          </button>
+        </div>
+
+        <!-- Panel: More Like This -->
+        <div role="tabpanel" id="panel-more" aria-labelledby="tab-more" class="pt-4 grid grid-cols-3 gap-3">
+          <article class="flex flex-col gap-1.5">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCHINgPUMBkWx8FyHIBPB7Axh2qlA8ZbOhFf7-uC2E2VM6W9Yvjz6t9J2fm5d7eUr4pqkC3uJ1wYhFl2P20MWTL68pCiHino2fGah6CitC7aDS1kCQCyEemWzNHNBEvpXDNmDrkbd--H_WHrCASpXSLqg8jpjCSRHFK4R1KRa2rGy2hJhjWN1jyloMKTTwNW5y4D8oEZSqaGl-bdSSxSH3s74r4Nfh_rv8Ydft1u9Z5mxSp4m5Z28PxoBpF0nLi" alt="Silent Orbit" class="w-full aspect-[2/3] rounded-lg object-cover bg-surface-container">
+            <h2 class="font-title text-title-sm text-on-surface truncate" data-design-text-token="title-sm">Silent Orbit</h2>
+          </article>
+          <article class="flex flex-col gap-1.5">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAMI-Y1q9bkRRSRsRvX6KzdxebWcXY-v5zWEZD_LGcL0ETYOArtkuhJD-VVa0dNFBM3_giCx-AKD00fYJOb2orPf1hkyAoMovPJ2Bme8OvtccAoHOVJL0Ljpv_-U4nAu_9_qSO9r3WB2RSH3GMfT_3Oiu7nnIMPTTlwcgdLyFHb91KTpUQGyyVtVl_Zx3AeTVVmtvcUxhw2X4tTCNJDG-XE91Vqekgz24wnhABOX1x7cNltl1ep_IuiCjBiglvu" alt="Neon Protocol" class="w-full aspect-[2/3] rounded-lg object-cover bg-surface-container">
+            <h2 class="font-title text-title-sm text-on-surface truncate" data-design-text-token="title-sm">Neon Protocol</h2>
+          </article>
+          <article class="flex flex-col gap-1.5">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrD_ck9nAfjpglghaGwCXOQETXel4iuJ374q43_EcFLDxc03mNBCrakF_fnetRvzNENAJ2psJpcbl_7vNXBB-TQY01KKzk4Lb-Pt3tifmu2SHrWUoGAcxgCX-qelCl3weaXQlEQD9fQk3mHyc3hfmKq5cFN7XBD3uCXRA8sD54RRWtGXacGXpsozA97HIvgIB9Wg8TYoJgYXYYa96-Q2_OURJrsb33TDq1piXQLN171NNOTRJMxVwNYlI8EA-t69dA" alt="Iron Meridian" class="w-full aspect-[2/3] rounded-lg object-cover bg-surface-container">
+            <h2 class="font-title text-title-sm text-on-surface truncate" data-design-text-token="title-sm">Iron Meridian</h2>
+          </article>
+        </div>
+
+        <!-- Panel: Details -->
+        <div role="tabpanel" id="panel-details" aria-labelledby="tab-details" hidden class="pt-4 flex flex-col gap-3">
+          <div class="rounded-lg bg-surface-container p-4 flex flex-col gap-3">
+            <div class="flex justify-between gap-4">
+              <span class="font-label text-label-sm text-outline" data-design-text-token="label-sm">Source</span>
+              <span class="font-body text-body-md text-on-surface text-right" data-design-text-token="body-md">Google Drive / Sci-Fi</span>
+            </div>
+            <div class="flex justify-between gap-4">
+              <span class="font-label text-label-sm text-outline" data-design-text-token="label-sm">Video Codec</span>
+              <span class="font-body text-body-md text-on-surface tabular-nums text-right" data-design-text-token="body-md">HEVC 10-bit · 24 fps</span>
+            </div>
+            <div class="flex justify-between gap-4">
+              <span class="font-label text-label-sm text-outline" data-design-text-token="label-sm">Audio Track</span>
+              <span class="font-body text-body-md text-on-surface text-right" data-design-text-token="body-md">English · EAC3 5.1</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    let playing = true;
+    function togglePlay() {
+      playing = !playing;
+      document.getElementById('play-icon').textContent = playing ? 'pause' : 'play_arrow';
+    }
+    let expanded = false;
+    function toggleDesc() {
+      expanded = !expanded;
+      const desc = document.getElementById('movie-desc');
+      const btn = document.getElementById('desc-btn');
+      desc.classList.toggle('line-clamp-2', !expanded);
+      btn.textContent = expanded ? 'Show less' : 'Read more';
+    }
+    function switchPlayerTab(tab) {
+      const isMore = tab === 'more';
+      document.getElementById('tab-more').setAttribute('aria-selected', String(isMore));
+      document.getElementById('tab-details').setAttribute('aria-selected', String(!isMore));
+      document.getElementById('tab-more').className = isMore
+        ? 'min-h-[44px] flex-1 px-4 py-2.5 font-label text-on-surface border-b-2 border-primary'
+        : 'min-h-[44px] flex-1 px-4 py-2.5 font-label text-outline border-b-2 border-transparent';
+      document.getElementById('tab-details').className = !isMore
+        ? 'min-h-[44px] flex-1 px-4 py-2.5 font-label text-on-surface border-b-2 border-primary'
+        : 'min-h-[44px] flex-1 px-4 py-2.5 font-label text-outline border-b-2 border-transparent';
+      document.getElementById('panel-more').hidden = !isMore;
+      document.getElementById('panel-details').hidden = isMore;
+    }
+  </script>
+
+
+</body></html>

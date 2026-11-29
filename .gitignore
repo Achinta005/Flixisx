@@ -1,0 +1,15 @@
+# Built artifacts: ship APKs through GitHub Releases, not the repo
+*.apk
+*.aab
+# Design exports (large, regenerable) — zips only
+*.zip
+# Secrets
+*.jks
+keystore.properties
+local.properties
+# Build output / caches
+build/
+.gradle/
+.kotlin/
+.idea/
+__pycache__/

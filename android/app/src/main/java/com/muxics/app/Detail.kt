@@ -1,0 +1,159 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.muxics.app
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+
+/** Vertical list whose rows can be dragged by a handle. Rows have a fixed height so neighbours can shift smoothly. */
+@Composable
+fun <T> ReorderList(
+    items: List<T>, key: (T) -> Any, rowHeight: Dp, modifier: Modifier = Modifier, contentPadding: PaddingValues = PaddingValues(0.dp),
+    header: (@Composable () -> Unit)? = null, onMove: (from: Int, to: Int) -> Unit, row: @Composable (item: T, index: Int, handle: @Composable () -> Unit) -> Unit,
+) {
+    var dragIdx by remember { mutableIntStateOf(-1) }; var dy by remember { mutableFloatStateOf(0f) }
+    val rowPx = with(LocalDensity.current) { rowHeight.toPx() }
+    val target = if (dragIdx >= 0) (dragIdx + (dy / rowPx).roundToInt()).coerceIn(0, (items.size - 1).coerceAtLeast(0)) else -1
+    LazyColumn(modifier, contentPadding = contentPadding) {
+        if (header != null) item { header() }
+        itemsIndexed(items, key = { _, it -> key(it) }) { i, item ->
+            val shift = when { dragIdx < 0 || i == dragIdx -> 0f; dragIdx < target && i in (dragIdx + 1)..target -> -rowPx; dragIdx > target && i in target until dragIdx -> rowPx; else -> 0f }
+            Box(Modifier.height(rowHeight).zIndex(if (i == dragIdx) 1f else 0f).graphicsLayer { translationY = if (i == dragIdx) dy else shift; if (i == dragIdx) { scaleX = 1.02f; scaleY = 1.02f; shadowElevation = 24f } }) {
+                row(item, i) {
+                    Icon(Icons.Filled.DragIndicator, "Reorder", tint = M.outline, modifier = Modifier.size(32.dp).padding(end = 8.dp).pointerInput(i, items.size) {
+                        detectDragGestures(
+                            onDragStart = { dragIdx = i; dy = 0f },
+                            onDrag = { c, d -> c.consume(); dy += d.y },
+                            onDragEnd = { val to = target; val from = dragIdx; dragIdx = -1; dy = 0f; if (to >= 0 && to != from) onMove(from, to) },
+                            onDragCancel = { dragIdx = -1; dy = 0f },
+                        )
+                    })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroHeader(cover: @Composable () -> Unit, kind: String, title: String, sub: String, desc: String? = null, actions: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp).clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .65f), M.container))).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        cover()
+        Spacer(Modifier.height(8.dp))
+        Text(kind, style = Ty.labelSm, color = M.onSurface, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .14f)).padding(horizontal = 10.dp, vertical = 3.dp))
+        Text(title, style = Ty.headlineMd, color = M.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(sub, style = Ty.labelMd, color = M.onVariant)
+        if (!desc.isNullOrBlank()) Text(desc, style = Ty.bodyMd, color = M.onVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Spacer(Modifier.height(10.dp))
+        actions()
+    }
+}
+
+@Composable
+private fun PlayShuffle(tracks: List<Track>, label: String) {
+    val pb = LocalVm.current.playback
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        GradientButton("Play", Icons.Filled.PlayArrow, Modifier.weight(1f), enabled = tracks.isNotEmpty()) { pb.play(tracks, label = label) }
+        SoftButton("Shuffle", Icons.Filled.Shuffle, Modifier.weight(1f)) { if (tracks.isNotEmpty()) pb.play(tracks, label = label, shuffled = true) }
+    }
+}
+
+// ── Playlist detail ───────────────────────────────────────────────────────
+@Composable
+fun PlaylistDetailScreen(id: String, nav: Nav) {
+    val vm = LocalVm.current; val pb = vm.playback; val ui = LocalUi.current
+    val summary = vm.playlists.firstOrNull { it.id == id }
+    var tracks by remember { mutableStateOf<List<Track>?>(null) }; var err by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    // reload whenever the library/playlists refresh (add/remove/delete elsewhere)
+    LaunchedEffect(id, vm.playlists, vm.tracks) { vm.playlistDetail(id).onSuccess { d -> tracks = d.tracks.filter { t -> vm.visibleTracks.any { it.id == t.id } }; err = null }.onFailure { err = it.friendly() } }
+    if (summary == null && vm.loaded) { LaunchedEffect(Unit) { nav.back() }; return }
+    val p = summary ?: return
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Playlist", { nav.back() }) { IconBtn(Icons.Filled.MoreVert, "More") { ui.open(Req.PlaylistMenu(p) { nav.back() }) } }
+        val list = tracks
+        when {
+            list == null && err != null -> EmptyState(Icons.Outlined.CloudOff, "Couldn't load playlist", err!!)
+            list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = M.secondary) }
+            else -> ReorderList(
+                list, { it.id }, 64.dp, Modifier.fillMaxSize(), PaddingValues(16.dp, 0.dp, 16.dp, 190.dp),
+                header = {
+                    HeroHeader({ Mosaic(p.coverTrackIds, Modifier.size(180.dp), 22.dp) }, "PLAYLIST", p.name, "${tracksLabel(list.size)}${if (p.totalDuration > 0) " · ${fmtTotal(p.totalDuration)}" else ""}", p.description) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            PlayShuffle(list, p.name)
+                            SoftButton("Add songs", Icons.Filled.Add, Modifier.fillMaxWidth()) { ui.open(Req.AddSongsPicker(p)) }
+                            if (list.isNotEmpty()) Text("Drag ⋮⋮ to reorder", style = Ty.labelSm, color = M.onVariant)
+                        }
+                    }
+                    if (list.isEmpty()) EmptyState(Icons.Outlined.QueueMusic, "This playlist is empty", "Add songs from your library.", "Add songs") { ui.open(Req.AddSongsPicker(p)) }
+                },
+                onMove = { from, to -> val m = list.toMutableList(); m.add(to, m.removeAt(from)); tracks = m; scope.launch { vm.reorder(p, m.map { it.id }) } },
+            ) { t, _, handle ->
+                TrackRow(t, playing = pb.current?.id == t.id && pb.isPlaying, dragHandle = handle, onClick = { pb.playFrom(list, t, p.name) }, onMore = { ui.open(Req.TrackMenu(t, inPlaylist = p) { }) })
+            }
+        }
+    }
+}
+
+
+// ── Folder detail ─────────────────────────────────────────────────────────
+@Composable
+fun FolderDetailScreen(id: String, nav: Nav) {
+    val vm = LocalVm.current; val pb = vm.playback; val ui = LocalUi.current
+    val f = vm.folders.firstOrNull { it.id == id }
+    if (f == null && vm.loaded) { LaunchedEffect(Unit) { nav.back() }; return }
+    if (f == null) return
+    val tracks = vm.visibleTracks.filter { it.folderId == id }
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Folder", { nav.back() }) { IconBtn(Icons.Outlined.DeleteOutline, "Delete folder", M.outline) { ui.open(Req.DeleteFolder(f) { nav.back() }) } }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 190.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            item {
+                HeroHeader({ Box(Modifier.size(120.dp).clip(RoundedCornerShape(30.dp)).background(Brush.linearGradient(listOf(Color(android.graphics.Color.parseColor(f.color.takeIf { it.startsWith("#") } ?: "#6D28D9")), M.tertiaryContainer))), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Folder, null, tint = Color.White, modifier = Modifier.size(52.dp)) } },
+                    "FOLDER", f.name, tracksLabel(tracks.size)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) { PlayShuffle(tracks, f.name); SoftButton("Upload to this folder", Icons.Outlined.CloudUpload, Modifier.fillMaxWidth()) { nav.go(Route.Upload) } }
+                }
+            }
+            if (tracks.isEmpty()) item { EmptyState(Icons.Outlined.LibraryMusic, "Empty folder", "Upload tracks into ${f.name}.", "Upload music") { nav.go(Route.Upload) } }
+            itemsIndexed(tracks, key = { _, t -> t.id }) { _, t -> TrackRow(t, playing = pb.current?.id == t.id && pb.isPlaying, card = true, onClick = { pb.playFrom(tracks, t, f.name) }, onMore = { ui.open(Req.TrackMenu(t)) }) }
+        }
+    }
+}
+
+// ── Artist / album detail ─────────────────────────────────────────────────
+@Composable
+fun GroupDetailScreen(kind: String, key: String, nav: Nav) {
+    val vm = LocalVm.current; val pb = vm.playback; val ui = LocalUi.current
+    val tracks = vm.visibleTracks.filter { (if (kind == "artist") it.artist else it.album) == key }
+    Column(Modifier.fillMaxSize()) {
+        TopBar(if (kind == "artist") "Artist" else "Album", { nav.back() })
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 190.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            item { HeroHeader({ Cover(tracks.firstOrNull(), 160.dp, if (kind == "artist") 80.dp else 20.dp) }, kind.uppercase(), key, "${tracks.size} tracks · ${fmtTotal(tracks.sumOf { it.duration })}") { PlayShuffle(tracks, key) } }
+            itemsIndexed(tracks, key = { _, t -> t.id }) { _, t -> TrackRow(t, playing = pb.current?.id == t.id && pb.isPlaying, card = true, onClick = { pb.playFrom(tracks, t, key) }, onMore = { ui.open(Req.TrackMenu(t)) }) }
+        }
+    }
+}
