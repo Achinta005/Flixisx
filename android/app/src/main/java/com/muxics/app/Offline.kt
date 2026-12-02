@@ -51,6 +51,13 @@ class OfflineDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "offlin
     }
 }
 
+enum class OfflineMode(val label: String, val sub: String) {
+    OFF("Off", "Stream only"),
+    FULL("Full offline", "Keep every song in your library on this device"),
+    SELECTIVE("Selective offline", "Pick the playlists or folders to keep on this device");
+    companion object { fun of(name: String?) = entries.firstOrNull { it.name.equals(name, true) } ?: OFF }
+}
+
 fun ownerOfPlaylist(id: String) = "playlist:$id"
 fun ownerOfFolder(id: String) = "folder:$id"
 fun ownerOfSong(id: String) = "song:$id"
@@ -83,19 +90,22 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
     }
     private val workerSlotChanged = MutableStateFlow(0)
     private var workerInFlight = 0
-    private val encoders = OfflineEncoders(if (device.isLowRamDevice || cpuCount < 4) 1 else 2)
     private val ticketLookup = Mutex()
     private data class MediaTicket(val url: HttpUrl?, val expiresAt: Long)
     private val tickets = HashMap<String, MediaTicket>()
     private var ticketRetryAt = 0L
     val dir = File(ctx.filesDir, "offline").apply { mkdirs() }
 
-    var enabled by mutableStateOf(prefs.offlineEnabled); private set
+    var mode by mutableStateOf(OfflineMode.of(prefs.offlineMode)); private set
+    /** Any offline mode is on. */
+    val enabled: Boolean get() = mode != OfflineMode.OFF
+    val full: Boolean get() = mode == OfflineMode.FULL
+    private val pinnedOwners = mutableStateMapOf<String, Boolean>()
+    /** True while a playlist/folder (see [ownerOfPlaylist], [ownerOfFolder]) is kept offline in Selective mode. */
+    fun isPinned(owner: String) = pinnedOwners[owner] == true
     var wifiOnly by mutableStateOf(prefs.wifiOnly); private set
-    var quality by mutableStateOf(OfflineQuality.of(prefs.offlineQuality)); private set
     private val saved = mutableStateMapOf<String, Long>()
     private var pins = emptyMap<String, Set<String>>()
-    private val lossy = mutableStateMapOf<String, Boolean>()
     private val songProgress = mutableStateMapOf<String, Float>()
     val progress: Map<String, Float> get() = songProgress
     private val waiting = mutableStateListOf<String>()
@@ -112,10 +122,6 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
     private val active = HashMap<String, Job>()
     private val calls = HashMap<String, Call>()
     private val interruptedCalls = HashSet<Call>()
-    private var localSaves by mutableIntStateOf(0)
-
-    val savingLocally: Boolean get() = localSaves > 0
-    val finishingLocally: Boolean get() = savingLocally && localSaves == progress.size && waiting.isEmpty()
 
     val busy: Boolean get() = progress.isNotEmpty() || waiting.isNotEmpty()
     val hasWork: Boolean get() = busy || preparingLibrary || pendingEnqueues > 0
@@ -130,7 +136,6 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
             dir.listFiles()?.filter { it.name.endsWith(".part") || it.name.endsWith(".enc") }?.forEach { it.delete() }
             val w = db.writableDatabase
             val rows = mutableMapOf<String, Long>()
-            val compressed = mutableSetOf<String>()
             val missing = mutableListOf<String>()
             w.rawQuery("SELECT song_id,size,lossy FROM downloads", null).use { r ->
                 while (r.moveToNext()) {
@@ -139,23 +144,40 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
                         missing += id
                     } else {
                         rows[id] = r.getLong(1)
-                        if (r.getInt(2) == 1) compressed += id
                     }
                 }
             }
             missing.forEach { w.delete("downloads", "song_id=?", arrayOf(it)) }
-            Triple(rows, compressed, readPins())
+            rows to readPins()
         }
         saved.putAll(existing.first)
-        existing.second.forEach { lossy[it] = true }
-        pins = existing.third
+        setPins(existing.second)
         usageBytes = saved.values.sum()
     }
 
-    fun updateEnabled(v: Boolean) {
-        enabled = v
-        prefs.offlineEnabled = v
-        if (v) syncLibrary() else cancelAll()
+    private fun setPins(p: Map<String, Set<String>>) {
+        pins = p
+        pinnedOwners.clear()
+        p.forEach { (owner, ids) -> if (ids.isNotEmpty()) pinnedOwners[owner] = true }
+    }
+
+    fun updateMode(m: OfflineMode) {
+        if (m == mode) return
+        val wasFull = full
+        mode = m
+        prefs.offlineMode = m.name.lowercase()
+        when (m) {
+            OfflineMode.OFF -> cancelAll()
+            OfflineMode.FULL -> syncLibrary()
+            OfflineMode.SELECTIVE -> {
+                cancelAll()
+                // Leaving Full offline: drop the whole-library pin; playlists/folders you chose keep their songs.
+                if (wasFull) scope.launch {
+                    initialized.join()
+                    pinChanges.withLock { unpin(pins[OWNER_LIBRARY].orEmpty().toList(), OWNER_LIBRARY) }
+                }
+            }
+        }
     }
 
     fun updateWifiOnly(v: Boolean) {
@@ -163,9 +185,6 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
         prefs.wifiOnly = v
         checkNetwork()
     }
-
-    /** Applies to songs downloaded from now on; existing files are kept as they are. */
-    fun updateQuality(q: OfflineQuality) { quality = q; prefs.offlineQuality = q.name }
 
     private fun readPins(): Map<String, Set<String>> {
         val result = HashMap<String, MutableSet<String>>()
@@ -182,8 +201,7 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
-    /** File to play: a compressed copy is used only while offline; online we stream the original quality. */
-    fun playbackFile(id: String): File? = localFile(id)?.takeIf { id !in lossy || !isOnline() }
+    fun playbackFile(id: String): File? = localFile(id)
 
     fun localFile(id: String): File? = if (id in saved) File(dir, "$id.dat").takeIf { it.exists() } else null
     fun isDone(id: String) = id in saved
@@ -217,7 +235,7 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
                 workerLimit.observe(
                     SystemClock.elapsedRealtime(),
                     hasDemand = workerInFlight >= workerLimit.limit,
-                    encoderBacklog = localSaves > encoders.capacity,
+                    encoderBacklog = false,
                 )
             }
         }
@@ -233,7 +251,7 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
 
     /** Start from the settings toggle, or reuse the tracks an ordinary library refresh already fetched. */
     fun syncLibrary(tracks: List<Track>? = null) {
-        if (!enabled || librarySync?.isActive == true) return
+        if (!full || librarySync?.isActive == true) return
         preparingLibrary = true
         if (tracks == null || tracks.any { it.kind != "video" && it.id !in saved && !isWorking(it.id) }) {
             startDownloadService()
@@ -347,7 +365,7 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
                         w.setTransactionSuccessful()
                     } finally { w.endTransaction() }
                 }
-                pins = pins + (owner to (pins[owner].orEmpty() + newPins))
+                setPins(pins + (owner to (pins[owner].orEmpty() + newPins)))
             }
         }
         // A new batch can arrive while jobs from the previous batch are cleaning up.
@@ -387,11 +405,10 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
 
     private fun pump() {
         if (waiting.isEmpty() || waitingForNetwork) return
-        // Keep room for encoding while the Worker fills its current transfer window.
-        while (active.size < workerLimit.limit + encoders.capacity && waiting.isNotEmpty()) {
+        while (active.size < workerLimit.limit && waiting.isNotEmpty()) {
             val id = waiting.removeAt(0)
             songProgress[id] = 0f
-            val job = scope.launch(start = CoroutineStart.LAZY) { runDownload(id, quality) }
+            val job = scope.launch(start = CoroutineStart.LAZY) { runDownload(id) }
             active[id] = job
             job.start()
         }
@@ -538,35 +555,20 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
         }
     }
 
-    private suspend fun runDownload(id: String, q: OfflineQuality) {
+    /** Downloads the original file straight into app storage: no re-encoding or compression. */
+    private suspend fun runDownload(id: String) {
         val final = File(dir, "$id.dat")
         val tmp = File(dir, "$id.dat.part")
-        val encoded = File(dir, "$id.dat.enc")
         var savedFile = false
-        var localSave = false
         try {
-            val downloadShare = if (q.kbps > 0) 0.7f else 1f
-            transfer(id, tmp, downloadShare)
-            localSave = true
-            localSaves++
-            val compressed = q.kbps > 0 && withContext(Dispatchers.IO) {
-                var last = 0L
-                Transcoder.toAac(tmp, encoded, q.kbps, encoders) {
-                    val now = System.nanoTime()
-                    if (now - last >= 250_000_000L) {
-                        last = now
-                        songProgress[id] = downloadShare + it * (1f - downloadShare)
-                    }
-                } && encoded.length() in 1 until tmp.length()
-            }
+            transfer(id, tmp, 1f)
             currentCoroutineContext().ensureActive()
             withContext(NonCancellable) {
                 val size = withContext(Dispatchers.IO) {
-                    val source = if (compressed) encoded else tmp
-                    if (!source.renameTo(final)) throw ApiError("Couldn't save file")
+                    if (!tmp.renameTo(final)) throw ApiError("Couldn't save file")
                     try {
                         db.writableDatabase.replaceOrThrow("downloads", null, ContentValues().apply {
-                            put("song_id", id); put("size", final.length()); put("lossy", if (compressed) 1 else 0)
+                            put("song_id", id); put("size", final.length()); put("lossy", 0)
                         })
                     } catch (e: Exception) {
                         final.delete()
@@ -574,7 +576,6 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
                     }
                     final.length()
                 }
-                if (compressed) lossy[id] = true
                 usageBytes += size - (saved.put(id, size) ?: 0L)
                 savedFile = true
             }
@@ -587,11 +588,9 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
             withContext(NonCancellable) {
                 withContext(Dispatchers.IO) {
                     tmp.delete()
-                    encoded.delete()
                 }
                 songProgress.remove(id)
                 active.remove(id)
-                if (localSave) localSaves--
                 if (job.isActive) {
                     batchDone++
                     if (!savedFile) failed = failed + id
@@ -626,17 +625,16 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
             jobs.forEach { it.cancel() }
             orphans.forEach { calls[it]?.cancel() }
             jobs.joinAll()
-            pins = withContext(Dispatchers.IO) {
+            setPins(withContext(Dispatchers.IO) {
                 val w = db.writableDatabase
                 orphans.forEach { id ->
                     File(dir, "$id.dat").delete()
                     w.delete("downloads", "song_id=?", arrayOf(id))
                 }
                 readPins()
-            }
+            })
             orphans.forEach { id ->
                 usageBytes -= saved.remove(id) ?: 0L
-                lossy.remove(id)
             }
             failed = failed - orphans.toSet()
             orphans.size
@@ -672,8 +670,7 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
                     w.delete("pins", null, null)
                 }
                 saved.clear()
-                lossy.clear()
-                pins = emptyMap()
+                setPins(emptyMap())
                 usageBytes = 0
             }
             onDone()

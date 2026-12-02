@@ -89,7 +89,7 @@ class OfflineDownloadService : Service() {
                 notifications.notify(NOTIFICATION_ID, runningNotification(percent))
                 lastStatus = status
             }
-            if (downloads.waitingForNetwork && !downloads.savingLocally) {
+            if (downloads.waitingForNetwork) {
                 releaseWakeLock()
             } else if (!wakeLock.isHeld) {
                 wakeLock.acquire(6 * 60 * 60 * 1000L)
@@ -115,9 +115,8 @@ class OfflineDownloadService : Service() {
     private fun OfflineManager.batchPercent() = (batchProgress * 100).roundToInt()
 
     private fun statusText() = when {
-        downloads.waitingForNetwork && !downloads.savingLocally -> if (downloads.wifiOnly) "Waiting for Wi-Fi" else "Waiting for a connection"
-        downloads.finishingLocally -> "Saving on this device · ${downloads.batchPercent()}%"
-        downloads.busy -> "${downloads.batchDone} of ${downloads.batchTotal} processed · ${downloads.batchPercent()}%"
+        downloads.waitingForNetwork -> if (downloads.wifiOnly) "Waiting for Wi-Fi" else "Waiting for a connection"
+        downloads.busy -> "${downloads.batchDone} of ${downloads.batchTotal} downloaded · ${downloads.batchPercent()}%"
         else -> "Syncing the offline library…"
     }
 

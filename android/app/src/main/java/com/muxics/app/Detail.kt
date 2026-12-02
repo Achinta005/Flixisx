@@ -107,6 +107,7 @@ fun PlaylistDetailScreen(id: String, nav: Nav) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             PlayShuffle(list, p.name)
                             SoftButton("Add songs", Icons.Filled.Add, Modifier.fillMaxWidth()) { ui.open(Req.AddSongsPicker(p)) }
+                            KeepOfflineButton(ownerOfPlaylist(p.id), list, Modifier.fillMaxWidth())
                             if (list.isNotEmpty()) Text("Drag ⋮⋮ to reorder", style = Ty.labelSm, color = M.onVariant)
                         }
                     }
@@ -135,7 +136,7 @@ fun FolderDetailScreen(id: String, nav: Nav) {
             item {
                 HeroHeader({ Box(Modifier.size(120.dp).clip(RoundedCornerShape(30.dp)).background(Brush.linearGradient(listOf(Color(android.graphics.Color.parseColor(f.color.takeIf { it.startsWith("#") } ?: "#6D28D9")), M.tertiaryContainer))), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Folder, null, tint = Color.White, modifier = Modifier.size(52.dp)) } },
                     "FOLDER", f.name, tracksLabel(tracks.size)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) { PlayShuffle(tracks, f.name); SoftButton("Upload to this folder", Icons.Outlined.CloudUpload, Modifier.fillMaxWidth()) { nav.go(Route.Upload) } }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) { PlayShuffle(tracks, f.name); KeepOfflineButton(ownerOfFolder(f.id), tracks, Modifier.fillMaxWidth()); SoftButton("Upload to this folder", Icons.Outlined.CloudUpload, Modifier.fillMaxWidth()) { nav.go(Route.Upload) } }
                 }
             }
             if (tracks.isEmpty()) item { EmptyState(Icons.Outlined.LibraryMusic, "Empty folder", "Upload tracks into ${f.name}.", "Upload music") { nav.go(Route.Upload) } }

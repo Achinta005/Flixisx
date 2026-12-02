@@ -172,8 +172,11 @@ fun TrackRow(
                 Text(t.artist, style = Ty.labelMd, color = M.onVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (vm.dl.enabled && saved) Icon(Icons.Filled.DownloadDone, "Downloaded", tint = M.success, modifier = Modifier.padding(start = 6.dp).size(16.dp))
+        if (saved) Icon(Icons.Filled.DownloadDone, "Downloaded", tint = M.success, modifier = Modifier.padding(start = 6.dp).size(16.dp))
         else if (vm.dl.isWorking(t.id)) CircularProgressIndicator(progress = { vm.dl.progress[t.id] ?: 0f }, modifier = Modifier.padding(start = 6.dp).size(16.dp), strokeWidth = 2.dp, color = M.secondary)
+        else if (!selectMode && t.kind != "video" && !vm.offline) IconBtn(Icons.Outlined.Download, "Download", M.onVariant, 20.dp) {
+            vm.dl.download(listOf(t.id), ownerOfSong(t.id)) { n -> if (n < 0) vm.say("Waiting for Wi-Fi — change it in Settings", "error") }
+        }
         if (playing) { Equalizer(modifier = Modifier.padding(horizontal = 8.dp)) }
         Text(fmtTime(t.duration.toLong()), style = Ty.labelMd, color = M.outline, modifier = Modifier.padding(start = 6.dp))
         if (onMore != null && !selectMode) IconBtn(Icons.Filled.MoreVert, "More", M.onVariant, 20.dp, onMore) else Spacer(Modifier.width(8.dp))

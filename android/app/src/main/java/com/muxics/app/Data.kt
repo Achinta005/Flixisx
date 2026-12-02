@@ -81,9 +81,10 @@ class Prefs(ctx: Context) {
     var wifiOnly: Boolean
         get() = sp.getBoolean("download_wifi_only", true)
         set(v) = sp.edit().putBoolean("download_wifi_only", v).apply()
-    var offlineQuality: String
-        get() = sp.getString("offline_quality", OfflineQuality.HIGH.name)!!
-        set(v) = sp.edit().putString("offline_quality", v).apply()
+    /** "off", "full" (whole music library) or "selective" (chosen playlists/folders). */
+    var offlineMode: String
+        get() = sp.getString("offline_mode", null) ?: if (offlineEnabled) "full" else "off"
+        set(v) = sp.edit().putString("offline_mode", v).putBoolean("offline_enabled", v == "full").apply()
     /** Track ids, most recently played first. */
     var played: List<String>
         get() = sp.getString("played", "")!!.split(',').filter { it.isNotBlank() }

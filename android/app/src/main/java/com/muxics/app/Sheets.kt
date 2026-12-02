@@ -54,6 +54,12 @@ fun SheetHost(req: Req?, close: () -> Unit) {
                 SheetAction(Icons.Outlined.PlaylistPlay, "Play next", "Top of queue") { pb.playNext(t); vm.say("Playing next", "success"); close() }
                 SheetAction(Icons.Outlined.QueueMusic, "Add to queue", "End of queue") { pb.enqueue(t); vm.say("Added to queue", "success"); close() }
                 SheetAction(Icons.Outlined.PlaylistAdd, "Add to playlist") { close(); ui.open(Req.AddToPlaylist(listOf(t))) }
+                if (t.kind != "video") {
+                    if (vm.dl.isDone(t.id) || vm.dl.isWorking(t.id)) SheetAction(Icons.Outlined.DownloadDone, if (vm.dl.isDone(t.id)) "Remove download" else "Cancel download") { vm.dl.remove(listOf(t.id), ownerOfSong(t.id)); close() }
+                    else SheetAction(Icons.Outlined.Download, "Download", "Save the original file on this device") {
+                        vm.dl.download(listOf(t.id), ownerOfSong(t.id)) { n -> vm.say(if (n < 0) "Waiting for Wi-Fi — change it in Settings" else "Download started") }; close()
+                    }
+                }
                 if (req.inPlaylist != null) SheetAction(Icons.Outlined.RemoveCircleOutline, "Remove from ${req.inPlaylist.name}") { vm.removeFromPlaylist(req.inPlaylist, t.id, req.onRemoved); close() }
                 SheetAction(Icons.Outlined.DriveFileMove, "Move to folder") { close(); ui.open(Req.MoveTrack(t)) }
                 SheetAction(Icons.Outlined.Edit, "Edit info", "Title, artist, album") { close(); ui.open(Req.EditTrack(t)) }
