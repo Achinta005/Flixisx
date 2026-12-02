@@ -67,9 +67,20 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
     private val legacyTransfers = Semaphore(2)
     private val device = ctx.getSystemService(ActivityManager::class.java)
     private val cpuCount = Runtime.getRuntime().availableProcessors()
+    // Wi-Fi: start 10, up to 12. Mobile data: start 6, up to 7. Low-RAM devices stay conservative.
     private val workerLimit = AdaptiveDownloadLimit(
-        if (device.isLowRamDevice) 4 else minOf(cpuCount * 2, device.memoryClass / 16).coerceAtLeast(4),
+        if (device.isLowRamDevice) 7 else 12,
+        if (device.isLowRamDevice) 6 else 10,
     )
+    private fun applyNetworkProfile() {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        val fast = caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
+            !caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+        val lowRam = device.isLowRamDevice
+        if (fast) workerLimit.setProfile(if (lowRam) 6 else 10, if (lowRam) 7 else 12)
+        else workerLimit.setProfile(6, 7)
+    }
     private val workerSlotChanged = MutableStateFlow(0)
     private var workerInFlight = 0
     private val encoders = OfflineEncoders(if (device.isLowRamDevice || cpuCount < 4) 1 else 2)
@@ -202,6 +213,7 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
         }
         if (!waitingForNetwork && busy) {
             updateWorkerLimit {
+                applyNetworkProfile()
                 workerLimit.observe(
                     SystemClock.elapsedRealtime(),
                     hasDemand = workerInFlight >= workerLimit.limit,
@@ -358,7 +370,7 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
 
     private fun addToBatch(ids: List<String>) {
         if (!busy) {
-            updateWorkerLimit { workerLimit.reset() }
+            updateWorkerLimit { applyNetworkProfile(); workerLimit.reset() }
             batchTotal = 0
             batchDone = 0
             failed = emptySet()

@@ -150,7 +150,7 @@ fun LoginScreen(vm: Vm) {
         Modifier.fillMaxSize().background(M.surface).statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 28.dp),
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Flixisx", style = Ty.headlineLg, color = M.onSurface)
+        Text("Flix", style = Ty.headlineLg, color = M.onSurface)
         Spacer(Modifier.height(6.dp))
         Text(if (register) "Create your account" else "Sign in to your library", style = Ty.bodyMd, color = M.onVariant)
         Spacer(Modifier.height(28.dp))

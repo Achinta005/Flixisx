@@ -426,7 +426,7 @@ fun SettingsScreen(onUpload: () -> Unit) {
         item { UpdateSettingsGroup() }
         item {
             SettingsGroup("About") {
-                SettingsRow(Icons.Outlined.Info, "Flixisx", "Version ${BuildConfig.VERSION_NAME}", tint = M.primary)
+                SettingsRow(Icons.Outlined.Info, "Flix", "Version ${BuildConfig.VERSION_NAME}", tint = M.primary)
                 SettingsRow(Icons.Outlined.GraphicEq, "Your personal cloud media player", "Stream music and movies from your own server, anywhere", tint = M.primary)
             }
         }

@@ -252,7 +252,7 @@ fun RingtoneSheet(t: Track, close: () -> Unit) {
                             runCatching {
                                 val out = java.io.File(ctx.cacheDir, "ringtone_clip.m4a").also { it.delete() }
                                 RingtoneMaker.clip(src!!, startMs, lenMs, out)
-                                val uri = RingtoneMaker.install(ctx, out, "${t.title.take(40)} · Flixisx", kind); out.delete()
+                                val uri = RingtoneMaker.install(ctx, out, "${t.title.take(40)} · Flix", kind); out.delete()
                                 RingtoneMaker.setDefault(ctx, uri, kind)
                             }
                         }

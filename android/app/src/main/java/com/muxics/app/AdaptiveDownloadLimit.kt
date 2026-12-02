@@ -1,11 +1,20 @@
 package com.muxics.app
 
 /** Tries another Worker transfer only when the previous increase improved aggregate throughput. */
-internal class AdaptiveDownloadLimit(private val ceiling: Int) {
+internal class AdaptiveDownloadLimit(private var ceiling: Int, private var start: Int = START) {
     private data class Probe(val previousLimit: Int, val previousRate: Double)
 
-    var limit = START
+    var limit = start
         private set
+
+    /** Switches the start/ceiling for the current network (Wi-Fi vs mobile) and clamps the live limit into it. */
+    fun setProfile(start: Int, ceiling: Int) {
+        if (this.start == start && this.ceiling == ceiling) return
+        val wasAtStart = limit == this.start
+        this.start = start
+        this.ceiling = ceiling
+        limit = if (wasAtStart) start else limit.coerceIn(MIN, ceiling)
+    }
 
     private var probe: Probe? = null
     private var sampleStarted: Long? = null
@@ -67,7 +76,7 @@ internal class AdaptiveDownloadLimit(private val ceiling: Int) {
     }
 
     fun reset() {
-        limit = START
+        limit = start
         probe = null
         backlogStarted = null
         nextProbeAt = 0

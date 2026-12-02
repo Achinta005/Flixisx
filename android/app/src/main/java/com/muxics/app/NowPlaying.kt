@@ -36,7 +36,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                 IconBtn(Icons.Filled.KeyboardArrowDown, "Close", size = 30.dp, onClick = onClose)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("PLAYING FROM", style = Ty.labelSm, color = M.onVariant)
-                    Text(pb.sourceLabel.ifBlank { "Flixisx" }, style = Ty.labelLg, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(pb.sourceLabel.ifBlank { "Flix" }, style = Ty.labelLg, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 IconBtn(Icons.Filled.MoreVert, "More") { ui.open(Req.TrackMenu(t)) }
             }
