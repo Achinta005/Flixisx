@@ -322,6 +322,14 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun moveTrack(t: Track, to: Folder) = viewModelScope.launch {
         runCatching { api.moveTrack(t.id, to.id) }.onSuccess { say("Moved to ${to.name}", "success"); refresh() }.onFailure(::fail)
     }
+    /** Move or copy several songs into [to]; reports how many succeeded. */
+    fun moveCopyTracks(tracks: List<Track>, to: Folder, copy: Boolean, done: () -> Unit = {}) = viewModelScope.launch {
+        var ok = 0; var last: Throwable? = null
+        for (t in tracks) runCatching { if (copy) api.copyTrack(t.id, to.id) else api.moveTrack(t.id, to.id) }.onSuccess { ok++ }.onFailure { last = it }
+        if (ok > 0) say("${if (copy) "Copied" else "Moved"} ${tracksLabel(ok)} to ${to.name}", "success")
+        last?.let(::fail)
+        refresh(); done()
+    }
     fun editTrack(t: Track, title: String, artist: String, album: String, done: () -> Unit) = viewModelScope.launch {
         runCatching { api.editTrack(t.id, title, artist, album) }.onSuccess {
             playback.refresh(t.copy(title = title, artist = artist, album = album)); say("Track updated", "success"); refresh(); done()

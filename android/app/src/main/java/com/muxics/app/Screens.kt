@@ -180,6 +180,7 @@ fun LibraryScreen(nav: Nav) {
                     TextButton(onClick = { selected.clear(); selected.addAll(list.map { it.id }) }) { Text("Select all", color = M.secondary, style = Ty.labelLg) }
                 }
             } else ScreenTitle("Your Library", "Everything you've uploaded") {
+                IconBtn(Icons.Outlined.Search, "Search") { nav.tab(Route.Search) }
                 IconBtn(Icons.Outlined.CloudUpload, "Upload") { nav.go(Route.Upload) }
                 Box { IconBtn(Icons.Outlined.SwapVert, "Sort") { sortMenu = true }
                     DropdownMenu(sortMenu, { sortMenu = false }, containerColor = M.high) {
@@ -192,14 +193,14 @@ fun LibraryScreen(nav: Nav) {
                 0 -> if (list.isEmpty()) EmptyState(Icons.Outlined.LibraryMusic, "Nothing here", if (all.isEmpty()) "Upload some media to get started." else "No songs match this filter.", if (all.isEmpty()) "Upload media" else null) { nav.go(Route.Upload) }
                 else LazyColumn(Modifier.fillMaxSize(), state = nav.songsList, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (!selecting) item(key = "hero") {
-                        Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .65f), M.container))).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(bottom = 4.dp).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .65f), M.container))).padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(Modifier.fillMaxWidth()) {
                                 StatCell("${list.size}", if (list.size == 1) "Song" else "Songs", Modifier.weight(1f)); StatCell("${all.map { it.artist }.distinct().size}", "Artists", Modifier.weight(1f))
                                 StatCell("${all.map { it.album }.distinct().size}", "Albums", Modifier.weight(1f)); StatCell(fmtTotal(all.sumOf { it.duration }), "Total", Modifier.weight(1f))
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                GradientButton("Play", Icons.Filled.PlayArrow, Modifier.weight(1f)) { pb.play(list, 0, "Library") }
-                                SoftButton("Shuffle", Icons.Filled.Shuffle, Modifier.weight(1f)) { pb.play(list.shuffled(), 0, "Library") }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                GradientButton("Play", Icons.Filled.PlayArrow, Modifier.weight(1f), compact = true) { pb.play(list, 0, "Library") }
+                                SoftButton("Shuffle", Icons.Filled.Shuffle, Modifier.weight(1f), compact = true) { pb.play(list.shuffled(), 0, "Library") }
                             }
                         }
                     }
@@ -235,14 +236,7 @@ fun LibraryScreen(nav: Nav) {
                 }
             }
         }
-        if (selecting) Row(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp).padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(M.highest).border(1.dp, M.outlineVariant, RoundedCornerShape(24.dp)).padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            val picked = all.filter { it.id in selected }
-            GradientButton("Add to playlist", Icons.Outlined.PlaylistAdd, Modifier.weight(1f)) { ui.open(Req.AddToPlaylist(picked) { selected.clear() }) }
-            SoftButton("Delete (${selected.size})", Icons.Outlined.DeleteOutline, danger = true) { ui.open(Req.DeleteTracks(picked) { selected.clear() }) }
-        }
+        if (selecting) SelectionBar(all.filter { it.id in selected }, Modifier.align(Alignment.BottomCenter)) { selected.clear() }
     }
 }
 
@@ -365,8 +359,8 @@ fun SettingsRow(icon: ImageVector, title: String, sub: String? = null, tint: Col
 @Composable
 fun StatCell(value: String, label: String, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = Ty.headlineMd, color = M.onSurface)
-        Text(label, style = Ty.labelMd, color = M.onVariant)
+        Text(value, style = Ty.title, color = M.onSurface, maxLines = 1, softWrap = false)
+        Text(label, style = Ty.labelSm, color = M.onVariant, maxLines = 1, softWrap = false)
     }
 }
 
@@ -451,5 +445,19 @@ private fun SectionLabel(title: String, icon: ImageVector) {
         Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(M.gradientDiag), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
         Spacer(Modifier.width(10.dp)); Text(title, style = Ty.headlineMd, color = M.onSurface)
         Spacer(Modifier.width(12.dp)); Box(Modifier.weight(1f).height(1.dp).background(M.outlineVariant.copy(alpha = .5f)))
+    }
+}
+
+/** Bottom action bar while songs are multi-selected: playlist, move/copy to another folder, delete. */
+@Composable
+fun SelectionBar(picked: List<Track>, modifier: Modifier = Modifier, clear: () -> Unit) {
+    val ui = LocalUi.current
+    Row(
+        modifier.padding(bottom = 96.dp).padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(M.highest).border(1.dp, M.outlineVariant, RoundedCornerShape(24.dp)).padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GradientButton("Playlist", Icons.Outlined.PlaylistAdd, Modifier.weight(1f), compact = true) { ui.open(Req.AddToPlaylist(picked) { clear() }) }
+        SoftButton("Move / Copy", Icons.Outlined.DriveFileMove, Modifier.weight(1.2f), compact = true) { ui.open(Req.MoveCopyTracks(picked) { clear() }) }
+        SoftButton("${picked.size}", Icons.Outlined.DeleteOutline, danger = true, compact = true) { ui.open(Req.DeleteTracks(picked) { clear() }) }
     }
 }

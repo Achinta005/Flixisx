@@ -26,6 +26,7 @@ sealed interface Req {
     data class EditTrack(val t: Track) : Req
     data class SetSound(val t: Track) : Req
     data class MoveTrack(val t: Track) : Req
+    data class MoveCopyTracks(val tracks: List<Track>, val done: () -> Unit = {}) : Req
     data class DeleteTracks(val tracks: List<Track>, val done: () -> Unit = {}) : Req
     data class PlaylistMenu(val p: Playlist, val onDeleted: () -> Unit = {}) : Req
     data class RenamePlaylist(val p: Playlist) : Req
@@ -115,6 +116,20 @@ fun SheetHost(req: Req?, close: () -> Unit) {
         is Req.MoveTrack -> Sheet(close) {
             Text("Move to folder", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 10.dp))
             vm.folders.filter { it.id != req.t.folderId }.forEach { f -> SheetAction(Icons.Outlined.Folder, f.name, "${f.trackCount} tracks") { vm.moveTrack(req.t, f); close() } }
+            if (vm.folders.size <= 1) Text("No other folders. Create one in Library → Folders.", style = Ty.bodyMd, color = M.outline)
+        }
+        is Req.MoveCopyTracks -> Sheet(close) {
+            var copy by remember { mutableStateOf(false) }
+            Text("${tracksLabel(req.tracks.size)} selected", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 10.dp))
+            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(!copy, { copy = false }, label = { Text("Move") }, leadingIcon = { Icon(Icons.Outlined.DriveFileMove, null, Modifier.size(18.dp)) })
+                FilterChip(copy, { copy = true }, label = { Text("Copy") }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)) })
+            }
+            Text(if (copy) "Keeps the songs where they are and adds a copy in the folder you pick." else "Takes the songs out of their current folder.", style = Ty.labelMd, color = M.onVariant, modifier = Modifier.padding(bottom = 6.dp))
+            val sources = req.tracks.map { it.folderId }.toSet()
+            vm.folders.filter { sources.size != 1 || it.id != sources.first() }.forEach { f ->
+                SheetAction(Icons.Outlined.Folder, f.name, "${f.trackCount} tracks") { vm.moveCopyTracks(req.tracks, f, copy, req.done); close() }
+            }
             if (vm.folders.size <= 1) Text("No other folders. Create one in Library → Folders.", style = Ty.bodyMd, color = M.outline)
         }
         is Req.DeleteTracks -> Confirm(

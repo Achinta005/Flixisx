@@ -188,6 +188,7 @@ class Api(private val prefs: Prefs) {
         call("PATCH", "playlists/$id/order", JSONObject().put("trackIds", JSONArray(trackIds)))
 
     suspend fun deleteTrack(id: String) = call("DELETE", "tracks/$id")
+    suspend fun copyTrack(id: String, folderId: String) = call("POST", "tracks/$id/copy", JSONObject().put("targetFolderId", folderId))
     suspend fun moveTrack(id: String, folderId: String) = call("PATCH", "tracks/$id/move", JSONObject().put("targetFolderId", folderId))
     suspend fun editTrack(id: String, title: String, artist: String, album: String) =
         call("PATCH", "tracks/$id", JSONObject().put("title", title).put("artist", artist).put("album", album))

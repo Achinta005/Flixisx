@@ -22,6 +22,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,10 +78,10 @@ fun Equalizer(color: Color = M.secondary, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun GradientButton(text: String, icon: ImageVector? = null, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+fun GradientButton(text: String, icon: ImageVector? = null, modifier: Modifier = Modifier, enabled: Boolean = true, compact: Boolean = false, onClick: () -> Unit) {
     Row(
-        modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).background(if (enabled) M.gradient else Brush.horizontalGradient(listOf(M.high, M.high)))
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 22.dp),
+        modifier.heightIn(min = if (compact) 40.dp else 48.dp).clip(RoundedCornerShape(50)).background(if (enabled) M.gradient else Brush.horizontalGradient(listOf(M.high, M.high)))
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = if (compact) 14.dp else 22.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
@@ -87,9 +90,9 @@ fun GradientButton(text: String, icon: ImageVector? = null, modifier: Modifier =
 }
 
 @Composable
-fun SoftButton(text: String, icon: ImageVector? = null, modifier: Modifier = Modifier, danger: Boolean = false, onClick: () -> Unit) {
+fun SoftButton(text: String, icon: ImageVector? = null, modifier: Modifier = Modifier, danger: Boolean = false, compact: Boolean = false, onClick: () -> Unit) {
     Row(
-        modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).background(if (danger) M.errorContainer.copy(alpha = .55f) else M.high).clickable(onClick = onClick).padding(horizontal = 20.dp),
+        modifier.heightIn(min = if (compact) 40.dp else 48.dp).clip(RoundedCornerShape(50)).background(if (danger) M.errorContainer.copy(alpha = .55f) else M.high).clickable(onClick = onClick).padding(horizontal = if (compact) 14.dp else 20.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(icon, null, tint = if (danger) M.onErrorContainer else M.onSurface, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
@@ -191,8 +194,26 @@ fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(20.dp)
     val pal = coverPalette[t.id.hashCode().mod(coverPalette.size)]
     val frac = if (pb.durationMs > 0) (pb.positionMs.toFloat() / pb.durationMs).coerceIn(0f, 1f) else 0f
+    // Swipe the strip left or right to stop playback and dismiss it.
+    val dragX = remember(t.id) { Animatable(0f) }
+    val swipeScope = rememberCoroutineScope()
+    val widthPx = with(androidx.compose.ui.platform.LocalDensity.current) { 360.dp.toPx() }
     Box(
         modifier.padding(horizontal = 10.dp).fillMaxWidth()
+            .graphicsLayer { translationX = dragX.value; alpha = (1f - kotlin.math.abs(dragX.value) / (widthPx * 1.2f)).coerceIn(0f, 1f) }
+            .pointerInput(t.id) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        swipeScope.launch {
+                            if (kotlin.math.abs(dragX.value) > size.width * 0.3f) {
+                                dragX.animateTo(if (dragX.value > 0) widthPx else -widthPx, tween(160))
+                                pb.stop()
+                            } else dragX.animateTo(0f, spring())
+                        }
+                    },
+                    onDragCancel = { swipeScope.launch { dragX.animateTo(0f, spring()) } },
+                ) { change, delta -> change.consume(); swipeScope.launch { dragX.snapTo(dragX.value + delta) } }
+            }
             .shadow(18.dp, shape, ambientColor = pal[0], spotColor = pal[0])
             .clip(shape).clickable(onClick = onOpen)
             .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = .55f), Color.White.copy(alpha = .08f), Color.White.copy(alpha = .22f))), shape),
