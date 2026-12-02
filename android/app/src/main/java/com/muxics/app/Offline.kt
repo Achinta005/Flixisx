@@ -20,14 +20,16 @@ import java.io.File
  *  pins      – which owner ("playlist:<id>", "folder:<id>", "song:<id>", "library") wants a song offline
  *  kv        – cached metadata (playlist track order) so playlists open without the server
  */
-class OfflineDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "offline.db", null, 1) {
+class OfflineDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "offline.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE downloads(song_id TEXT PRIMARY KEY, size INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE pins(song_id TEXT NOT NULL, owner TEXT NOT NULL, PRIMARY KEY(song_id, owner))")
         db.execSQL("CREATE INDEX idx_pins_owner ON pins(owner)")
         db.execSQL("CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT NOT NULL)")
     }
-    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {
+        if (o < 2) db.execSQL("ALTER TABLE downloads ADD COLUMN lossy INTEGER NOT NULL DEFAULT 0")
+    }
 }
 
 fun ownerOfPlaylist(id: String) = "playlist:$id"
@@ -53,6 +55,8 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
     var done by mutableStateOf<Map<String, Long>>(emptyMap()); private set
     /** owner -> pinned song ids. */
     var pins by mutableStateOf<Map<String, Set<String>>>(emptyMap()); private set
+    /** Downloaded songs that were compressed on this device (the server still has the original quality). */
+    var lossy by mutableStateOf<Set<String>>(emptySet()); private set
     val progress = mutableStateMapOf<String, Float>()
     val waiting = mutableStateListOf<String>()
     var failed by mutableStateOf<Set<String>>(emptySet()); private set
@@ -92,20 +96,30 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
 
     // ── state ──
     private suspend fun reload() {
-        val (d, p) = withContext(Dispatchers.IO) {
+        val d = withContext(Dispatchers.IO) {
             val r = db.readableDatabase
-            val d = HashMap<String, Long>()
-            r.rawQuery("SELECT song_id,size FROM downloads", null).use { while (it.moveToNext()) d[it.getString(0)] = it.getLong(1) }
+            val d = HashMap<String, Long>(); val l = HashSet<String>()
+            r.rawQuery("SELECT song_id,size,lossy FROM downloads", null).use { while (it.moveToNext()) { d[it.getString(0)] = it.getLong(1); if (it.getInt(2) == 1) l += it.getString(0) } }
             val p = HashMap<String, MutableSet<String>>()
             r.rawQuery("SELECT owner,song_id FROM pins", null).use { while (it.moveToNext()) p.getOrPut(it.getString(0)) { HashSet() }.add(it.getString(1)) }
-            d to p
+            Triple(d, p, l)
         }
-        done = d; pins = p
+        done = d.first; pins = d.second; lossy = d.third
     }
 
     suspend fun refreshUsage() {
         usageBytes = withContext(Dispatchers.IO) { dir.listFiles()?.filter { it.isFile && it.name != ".nomedia" }?.sumOf { it.length() } ?: 0L }
     }
+
+    /** Any usable connection (ignores the Wi-Fi-only download setting). */
+    fun isOnline(): Boolean {
+        val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    /** File to play: a compressed copy is used only while offline; online we stream the original quality. */
+    fun playbackFile(id: String): File? = localFile(id)?.takeIf { id !in lossy || !isOnline() }
 
     fun localFile(id: String): File? = if (id in done) File(dir, "$id.dat").takeIf { it.exists() } else null
     fun isDone(id: String) = id in done
@@ -208,15 +222,16 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
                 }
                 // Compress to AAC to save space (skipped when the song is already small / unsupported).
                 val q = quality
+                var wasConverted = false
                 if (q.kbps > 0) {
                     val enc = File(dir, "$id.dat.enc")
                     val converted = transcodeLock.withPermit {
                         Transcoder.toAac(tmp, enc, q.kbps) { progress[id] = 0.7f + it * 0.3f }
                     }
-                    if (converted && enc.length() > 0 && enc.length() < tmp.length()) { tmp.delete(); enc.renameTo(tmp) } else enc.delete()
+                    if (converted && enc.length() > 0 && enc.length() < tmp.length()) { tmp.delete(); enc.renameTo(tmp); wasConverted = true } else enc.delete()
                 }
                 if (!tmp.renameTo(final)) throw ApiError("Couldn't save file")
-                db.writableDatabase.insertWithOnConflict("downloads", null, ContentValues().apply { put("song_id", id); put("size", final.length()) }, SQLiteDatabase.CONFLICT_REPLACE)
+                db.writableDatabase.insertWithOnConflict("downloads", null, ContentValues().apply { put("song_id", id); put("size", final.length()); put("lossy", if (wasConverted) 1 else 0) }, SQLiteDatabase.CONFLICT_REPLACE)
             }
             ok = true
         } catch (e: Exception) {

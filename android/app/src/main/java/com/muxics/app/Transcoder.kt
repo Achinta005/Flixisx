@@ -33,6 +33,8 @@ object Transcoder {
         var muxStarted = false; var ok = false
         try {
             ex.setDataSource(input.absolutePath)
+            // Videos (and anything with a picture) are never touched.
+            if ((0 until ex.trackCount).any { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }) return false
             val track = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true } ?: return false
             val inFmt = ex.getTrackFormat(track)
             val mime = inFmt.getString(MediaFormat.KEY_MIME) ?: return false

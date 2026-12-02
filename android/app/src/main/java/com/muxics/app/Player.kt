@@ -137,7 +137,7 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
     private fun item(t: Track): MediaItem {
         byId[t.id] = t
         // Prefer the offline copy when the song has been downloaded.
-        val local = offline.localFile(t.id)
+        val local = offline.playbackFile(t.id)
         return MediaItem.Builder().setMediaId(t.id).setUri(if (local != null) Uri.fromFile(local) else Uri.parse(api.streamUrl(t.id)))
             .setMimeType(t.mimeType.takeIf { local != null || t.kind == "video" })
             .setMediaMetadata(MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setAlbumTitle(t.album)
