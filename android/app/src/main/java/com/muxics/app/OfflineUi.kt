@@ -24,6 +24,8 @@ fun OfflineSettingsCard() {
     var confirmClear by remember { mutableStateOf(false) }
     LaunchedEffect(dl.done) { dl.refreshUsage() }
     val total = vm.visibleTracks.size
+    val audio = remember(vm.visibleTracks) { vm.visibleTracks.filter { it.kind != "video" } }
+    val sizes = remember(audio) { OfflineQuality.entries.associateWith { it.estimate(audio) } }
     SettingsGroup("Offline") {
         SwitchRow(Icons.Outlined.DownloadForOffline, "Offline mode", "Keep all your music, playlists and folders on this device (movies are not included)", dl.enabled) { on ->
             dl.updateEnabled(on)
@@ -32,11 +34,12 @@ fun OfflineSettingsCard() {
         if (dl.enabled) {
             SwitchRow(Icons.Outlined.Wifi, "Wi-Fi only", "Don't use mobile data for downloads", dl.wifiOnly) { dl.updateWifiOnly(it); if (!it) vm.refresh(silent = true) }
             Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Storage quality (new downloads)", style = Ty.labelMd, color = M.onVariant)
+                Text("Storage quality · library size for ${tracksLabel(audio.size)}", style = Ty.labelMd, color = M.onVariant)
                 OfflineQuality.entries.forEach { q ->
                     Row(Modifier.fillMaxWidth().clickable { dl.updateQuality(q) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(dl.quality == q, { dl.updateQuality(q) })
-                        Column { Text(q.label, style = Ty.title, color = M.onSurface); Text(q.sub, style = Ty.labelMd, color = M.onVariant) }
+                        Column(Modifier.weight(1f)) { Text(q.label, style = Ty.title, color = M.onSurface); Text(q.sub, style = Ty.labelMd, color = M.onVariant) }
+                        Text("≈ " + fmtSize(sizes[q] ?: 0L), style = Ty.title, color = if (dl.quality == q) M.secondary else M.onSurface)
                     }
                 }
             }

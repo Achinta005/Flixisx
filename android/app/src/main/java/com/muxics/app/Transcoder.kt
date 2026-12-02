@@ -14,6 +14,11 @@ enum class OfflineQuality(val label: String, val sub: String, val kbps: Int) {
     ORIGINAL("Original", "Keep files exactly as uploaded (largest)", 0),
     HIGH("High", "AAC 128 kbps · about 1/10 the size of lossless, near-transparent", 128),
     SAVER("Data saver", "AAC 96 kbps · smallest, still clean for everyday listening", 96);
+    /** Estimated on-device size of [tracks] at this quality (songs already below the target stay as they are). */
+    fun estimate(tracks: Collection<Track>): Long = tracks.sumOf { t ->
+        if (kbps == 0 || t.duration <= 0 || t.size <= 0) t.size
+        else minOf(t.size, if (t.size * 8.0 / t.duration / 1000 <= kbps * 1.15) t.size else t.duration * kbps * 125L)
+    }
     companion object { fun of(name: String?) = entries.firstOrNull { it.name == name } ?: HIGH }
 }
 
