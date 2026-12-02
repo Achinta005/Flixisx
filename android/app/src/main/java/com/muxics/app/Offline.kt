@@ -205,6 +205,7 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
 
     fun localFile(id: String): File? = if (id in saved) File(dir, "$id.dat").takeIf { it.exists() } else null
     fun isDone(id: String) = id in saved
+    val savedCount: Int get() = saved.size
     fun isWorking(id: String) = id in progress || id in waiting
     fun ownersOf(id: String): List<String> = pins.filterValues { id in it }.keys.toList()
 

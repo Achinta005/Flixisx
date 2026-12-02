@@ -8,10 +8,8 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -23,7 +21,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -43,54 +43,99 @@ fun UploadScreen(nav: Nav) {
         TopBar("Upload", { nav.back() }) {
             if (done > 0) TextButton(onClick = vm::clearFinished) { Text("Clear done", color = M.secondary, style = Ty.labelLg) }
         }
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(140.dp),
+        val folderName = vm.folders.firstOrNull { it.id == folderId }?.name
+        LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(20.dp, 4.dp, 20.dp, 190.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (current != null) item(span = { GridItemSpan(maxLineSpan) }) {
-                SummaryCard(current, done, vm.uploads.size)
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).border(2.dp, M.outlineVariant, RoundedCornerShape(22.dp)).background(M.low).clickable(enabled = folderId != null) { pick.launch(arrayOf("audio/*")) }.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(64.dp).clip(CircleShape).background(M.gradient), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.CloudUpload, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
-                    Text("Tap to choose audio files", style = Ty.headlineSm, color = M.onSurface)
-                    Text("MP3, FLAC, WAV, M4A, OPUS — pick several at once", style = Ty.labelMd, color = M.onVariant)
-                }
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("Destination folder", style = Ty.labelLg, color = M.onVariant)
-            }
-            if (vm.folders.isEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
+            if (vm.uploads.isNotEmpty()) item(key = "summary") { QueueSummary(vm.uploads, current) }
+            item(key = "step1") { StepHeader(1, "Choose a destination folder") }
+            item(key = "folders") {
+                if (vm.folders.isEmpty()) {
                     SoftButton("Create a folder first", Icons.Filled.CreateNewFolder, Modifier.fillMaxWidth()) { ui.open(Req.CreateFolder) }
-                }
-            } else {
-                items(vm.folders, key = { "folder:${it.id}" }) { folder ->
-                    FilterChip(
-                        selected = folder.id == folderId,
-                        onClick = { folderId = folder.id },
-                        label = { Text(folder.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                item {
-                    AssistChip(
-                        onClick = { ui.open(Req.CreateFolder) },
-                        label = { Text("New folder") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                } else {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        vm.folders.forEach { folder ->
+                            FilterChip(
+                                selected = folder.id == folderId,
+                                onClick = { folderId = folder.id },
+                                leadingIcon = { Icon(if (folder.id == folderId) Icons.Filled.FolderOpen else Icons.Outlined.Folder, null, Modifier.size(18.dp)) },
+                                label = { Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            )
+                        }
+                        AssistChip(
+                            onClick = { ui.open(Req.CreateFolder) },
+                            leadingIcon = { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)) },
+                            label = { Text("New folder") },
+                        )
+                    }
                 }
             }
-            if (vm.uploads.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("Upload queue · ${vm.uploads.size}", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(top = 4.dp))
+            item(key = "step2") { StepHeader(2, "Choose your music") }
+            item(key = "drop") {
+                val enabled = folderId != null
+                val dash = M.outline
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                        .background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .35f), M.low)))
+                        .drawBehind {
+                            drawRoundRect(dash.copy(alpha = if (enabled) .8f else .35f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(24.dp.toPx()),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(18f, 14f))))
+                        }
+                        .clickable(enabled = enabled) { pick.launch(arrayOf("audio/*")) }.padding(vertical = 30.dp, horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(Modifier.size(68.dp).clip(CircleShape).background(M.gradient), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.CloudUpload, null, tint = Color.White, modifier = Modifier.size(32.dp)) }
+                    Text("Tap to choose audio files", style = Ty.headlineSm, color = M.onSurface)
+                    Text(if (folderName != null) "They will be added to \"$folderName\"" else "Create a folder to start uploading", style = Ty.labelMd, color = M.secondary)
+                    Text("MP3 · FLAC · WAV · M4A · OPUS — pick several at once", style = Ty.labelSm, color = M.onVariant)
+                }
             }
-            items(vm.uploads, key = { it.queueId }, span = { GridItemSpan(maxLineSpan) }) { upload ->
-                UploadRow(upload, vm)
+            if (vm.uploads.isNotEmpty()) item(key = "queueHeader") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Upload queue", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.weight(1f))
+                    Text("${vm.uploads.size} file${if (vm.uploads.size == 1) "" else "s"}", style = Ty.labelMd, color = M.onVariant)
+                }
             }
+            items(vm.uploads, key = { it.queueId }) { upload -> UploadRow(upload, vm) }
         }
+    }
+}
+
+@Composable
+private fun StepHeader(n: Int, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(24.dp).clip(CircleShape).background(M.secondaryContainer), contentAlignment = Alignment.Center) { Text("$n", style = Ty.labelLg, color = Color(0xFF00363E)) }
+        Text(text, style = Ty.title, color = M.onSurface)
+    }
+}
+
+/** Overall progress for the whole queue, with the file that is moving right now. */
+@Composable
+private fun QueueSummary(uploads: List<UploadItem>, current: UploadItem?) {
+    val total = uploads.size
+    val done = uploads.count { it.status == UpStatus.Done }
+    val failed = uploads.count { it.status == UpStatus.Failed }
+    val overall = ((done + uploads.filter { it.status != UpStatus.Done }.sumOf { it.progress.toDouble() }) / total).toFloat().coerceIn(0f, 1f)
+    val finished = current == null && done + failed == total
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .55f), M.container))).padding(18.dp).animateContentSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (finished && failed == 0) Icons.Filled.CheckCircle else if (failed > 0 && finished) Icons.Filled.ErrorOutline else Icons.Outlined.CloudUpload, null,
+                tint = if (finished && failed == 0) M.success else if (finished) M.error else M.secondary, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(when { finished && failed == 0 -> "All uploads complete"; finished -> "$failed failed · $done uploaded"; else -> "Uploading ${(done + 1).coerceAtMost(total)} of $total" }, style = Ty.title, color = M.onSurface)
+                if (current != null) Text(current.name, style = Ty.labelMd, color = M.onVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text("${(overall * 100).toInt()}%", style = Ty.headlineSm, color = M.onSurface)
+        }
+        GradientBar(overall, 8.dp)
+        if (current != null) UploadMeter(current)
     }
 }
 
@@ -113,25 +158,6 @@ private fun GradientBar(progress: Float, height: Dp = 8.dp) {
             Modifier.fillMaxHeight().fillMaxWidth(p).clip(CircleShape).background(M.gradient)
                 .drawWithContent { drawContent(); drawRect(Color.White.copy(alpha = .28f), Offset(sweep * size.width, 0f), Size(size.width * .25f, size.height)) }
         )
-    }
-}
-
-@Composable
-private fun SummaryCard(upload: UploadItem, done: Int, total: Int) {
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(M.container).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(upload.name, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("$done of $total files done", style = Ty.labelMd, color = M.onVariant)
-            }
-            if (upload.status == UpStatus.Uploading) {
-                Text("${(upload.progress * 100).toInt()}%", style = Ty.headlineSm, color = M.onSurface)
-            }
-        }
-        UploadMeter(upload)
     }
 }
 

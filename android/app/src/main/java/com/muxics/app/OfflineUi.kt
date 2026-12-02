@@ -3,6 +3,7 @@ package com.muxics.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -43,8 +44,9 @@ fun OfflineSettingsCard() {
             Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("On this device", style = Ty.title, color = M.onSurface, modifier = Modifier.weight(1f))
-                    Text(fmtSize(dl.usageBytes), style = Ty.title, color = M.onSurface)
+                    Text("%,.1f MB".format(dl.usageBytes / 1e6), style = Ty.title, color = M.onSurface)
                 }
+                Text("${dl.savedCount} downloaded song${if (dl.savedCount == 1) "" else "s"} · original quality", style = Ty.labelMd, color = M.onVariant)
                 val frac = if (!dl.full) 0f else if (total > 0) (saved.toFloat() / total).coerceIn(0f, 1f) else 0f
                 LinearProgressIndicator(progress = { if (dl.busy) dl.batchProgress else frac }, Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = M.secondary, trackColor = M.highest)
                 when {
@@ -56,6 +58,7 @@ fun OfflineSettingsCard() {
                     saved < total -> Text("${saved} of $total songs · " + (if (dl.networkAllowed()) "waiting to sync…" else if (dl.wifiOnly) "waiting for Wi-Fi" else "will download when connected"), style = Ty.labelMd, color = M.onVariant)
                     else -> Text("Everything is available offline", style = Ty.labelMd, color = M.success)
                 }
+                DeviceStorageBar(dl.usageBytes)
             }
         }
         SettingsRow(Icons.Outlined.DeleteOutline, "Clear offline cache", "Remove all downloaded music and movies from this device", tint = M.error) { confirmClear = true }
@@ -82,5 +85,29 @@ fun KeepOfflineButton(owner: String, tracks: List<Track>, modifier: Modifier = M
         dl.remove(audio.map { it.id }, owner) { vm.say("Removed from this device") }
     } else SoftButton("Keep offline (≈ ${fmtSize(audio.sumOf { it.size })})", Icons.Outlined.DownloadForOffline, modifier) {
         dl.download(audio.map { it.id }, owner) { n -> vm.say(if (n < 0) "Waiting for Wi-Fi — change it in Settings" else "Download started") }
+    }
+}
+
+/** Phone storage: how much is used overall and how much of that is this app's offline music. */
+@Composable
+fun DeviceStorageBar(offlineBytes: Long) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val stat = remember(offlineBytes) { runCatching { android.os.StatFs(ctx.filesDir.absolutePath).let { it.totalBytes to it.availableBytes } }.getOrNull() } ?: return
+    val total = stat.first.coerceAtLeast(1L)
+    val used = (total - stat.second).coerceIn(0L, total)
+    val mine = offlineBytes.coerceIn(0L, used)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(M.highest)) {
+            val other = (used - mine).toFloat() / total
+            val own = mine.toFloat() / total
+            if (other > 0f) Box(Modifier.fillMaxHeight().weight(other.coerceAtLeast(0.0001f)).background(M.outline))
+            if (own > 0f) Box(Modifier.fillMaxHeight().weight(own.coerceAtLeast(0.004f)).background(M.secondary))
+            Spacer(Modifier.weight((1f - other - own).coerceAtLeast(0.0001f)))
+        }
+        Text("Device storage: ${fmtSize(used)} used of ${fmtSize(total)} · ${fmtSize(stat.second)} free", style = Ty.labelMd, color = M.onSurface)
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).clip(CircleShape).background(M.secondary)); Spacer(Modifier.width(6.dp)); Text("Offline music ${"%,.1f MB".format(mine / 1e6)}", style = Ty.labelSm, color = M.onVariant) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).clip(CircleShape).background(M.outline)); Spacer(Modifier.width(6.dp)); Text("Other ${fmtSize(used - mine)}", style = Ty.labelSm, color = M.onVariant) }
+        }
     }
 }
