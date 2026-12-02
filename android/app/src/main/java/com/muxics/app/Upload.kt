@@ -37,6 +37,7 @@ fun UploadScreen(nav: Nav) {
     var folderId by rememberSaveable { mutableStateOf(vm.folders.firstOrNull()?.id) }
     LaunchedEffect(vm.folders) { if (folderId == null || vm.folders.none { it.id == folderId }) folderId = vm.folders.firstOrNull()?.id }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> val fid = folderId; if (uris.isNotEmpty() && fid != null) vm.enqueueUploads(uris, fid) }
+    var showPicker by remember { mutableStateOf(false) }
     val done = vm.uploads.count { it.status == UpStatus.Done }
     val current = vm.uploads.firstOrNull { it.active }
     Column(Modifier.fillMaxSize()) {
@@ -44,6 +45,7 @@ fun UploadScreen(nav: Nav) {
             if (done > 0) TextButton(onClick = vm::clearFinished) { Text("Clear done", color = M.secondary, style = Ty.labelLg) }
         }
         val folderName = vm.folders.firstOrNull { it.id == folderId }?.name
+        if (showPicker) FolderPickerSheet(vm.folders, folderId, { folderId = it.id; showPicker = false }, { showPicker = false; ui.open(Req.CreateFolder) }) { showPicker = false }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(20.dp, 4.dp, 20.dp, 190.dp),
@@ -55,20 +57,20 @@ fun UploadScreen(nav: Nav) {
                 if (vm.folders.isEmpty()) {
                     SoftButton("Create a folder first", Icons.Filled.CreateNewFolder, Modifier.fillMaxWidth()) { ui.open(Req.CreateFolder) }
                 } else {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        vm.folders.forEach { folder ->
-                            FilterChip(
-                                selected = folder.id == folderId,
-                                onClick = { folderId = folder.id },
-                                leadingIcon = { Icon(if (folder.id == folderId) Icons.Filled.FolderOpen else Icons.Outlined.Folder, null, Modifier.size(18.dp)) },
-                                label = { Text(folder.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            )
+                    val selectedFolder = vm.folders.firstOrNull { it.id == folderId }
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(M.container).clickable { showPicker = true }.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(M.secondaryContainer.copy(alpha = .3f)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Folder, null, tint = M.secondary)
                         }
-                        AssistChip(
-                            onClick = { ui.open(Req.CreateFolder) },
-                            leadingIcon = { Icon(Icons.Filled.Add, null, Modifier.size(18.dp)) },
-                            label = { Text("New folder") },
-                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(selectedFolder?.name ?: "Select a folder", style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (selectedFolder != null) "${tracksLabel(selectedFolder.trackCount)} · tap to change (${vm.folders.size} folders)" else "Tap to choose", style = Ty.labelMd, color = M.onVariant)
+                        }
+                        Icon(Icons.Filled.UnfoldMore, null, tint = M.outline)
                     }
                 }
             }
@@ -100,6 +102,40 @@ fun UploadScreen(nav: Nav) {
             }
             items(vm.uploads, key = { it.queueId }) { upload -> UploadRow(upload, vm) }
         }
+    }
+}
+
+/** Searchable, vertically scrolling folder list: stays tidy with any number of folders. */
+@Composable
+private fun FolderPickerSheet(folders: List<Folder>, selectedId: String?, onPick: (Folder) -> Unit, onNew: () -> Unit, onClose: () -> Unit) {
+    var q by remember { mutableStateOf("") }
+    val shown = remember(folders, q) { folders.filter { it.name.contains(q.trim(), ignoreCase = true) } }
+    Sheet(onClose) {
+        Text("Destination folder", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 10.dp))
+        if (folders.size > 6) OutlinedTextField(
+            q, { q = it }, singleLine = true, placeholder = { Text("Search folders") },
+            leadingIcon = { Icon(Icons.Outlined.Search, null) }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        )
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            items(shown, key = { it.id }) { f ->
+                val sel = f.id == selectedId
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (sel) M.primaryContainer.copy(alpha = .3f) else Color.Transparent)
+                        .clickable { onPick(f) }.padding(horizontal = 10.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(if (sel) Icons.Filled.FolderOpen else Icons.Outlined.Folder, null, tint = if (sel) M.secondary else M.onVariant)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(f.name, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(tracksLabel(f.trackCount), style = Ty.labelMd, color = M.onVariant)
+                    }
+                    if (sel) Icon(Icons.Filled.Check, null, tint = M.secondary)
+                }
+            }
+            if (shown.isEmpty()) item { Text("No folder matches “$q”", style = Ty.bodyMd, color = M.outline, modifier = Modifier.padding(12.dp)) }
+        }
+        SoftButton("New folder", Icons.Filled.CreateNewFolder, Modifier.fillMaxWidth().padding(top = 10.dp), onClick = onNew)
     }
 }
 
