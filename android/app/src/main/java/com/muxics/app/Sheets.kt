@@ -32,6 +32,7 @@ sealed interface Req {
     data class DeletePlaylist(val p: Playlist, val done: () -> Unit = {}) : Req
     data class AddSongsPicker(val p: Playlist) : Req
     data object CreateFolder : Req
+    data class RenameFolder(val f: Folder) : Req
     data class DeleteFolder(val f: Folder, val done: () -> Unit = {}) : Req
 }
 class Ui(val open: (Req) -> Unit)
@@ -153,6 +154,14 @@ fun SheetHost(req: Req?, close: () -> Unit) {
                 Text("New folder", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 14.dp))
                 Field(name, { name = it }, "Folder name (e.g. Chill)"); Spacer(Modifier.height(16.dp))
                 GradientButton("Create folder", Icons.Filled.CreateNewFolder, Modifier.fillMaxWidth(), enabled = name.isNotBlank()) { vm.createFolder(name.trim()); close() }
+            }
+        }
+        is Req.RenameFolder -> {
+            var name by remember { mutableStateOf(req.f.name) }
+            Sheet(close) {
+                Text("Rename folder", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 14.dp))
+                Field(name, { name = it }, "Folder name"); Spacer(Modifier.height(16.dp))
+                GradientButton("Save", Icons.Filled.Check, Modifier.fillMaxWidth(), enabled = name.isNotBlank() && name.trim() != req.f.name) { vm.renameFolder(req.f, name.trim()); close() }
             }
         }
         is Req.DeleteFolder -> Confirm("Delete folder \"${req.f.name}\"?", "All ${req.f.trackCount} tracks inside will be permanently deleted from your storage. This can't be undone.", "Delete folder", { vm.deleteFolder(req.f); req.done() }, close)

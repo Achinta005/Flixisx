@@ -203,7 +203,7 @@ fun LibraryScreen(nav: Nav) {
                         SettingsGroup("Your folders · ${vm.folders.size}") {
                             vm.folders.forEach { f ->
                                 SettingsRow(Icons.Filled.Folder, f.name, tracksLabel(f.trackCount), tint = folderColor(f.color),
-                                    trailing = { IconBtn(Icons.Outlined.DeleteOutline, "Delete folder", M.outline, 20.dp) { ui.open(Req.DeleteFolder(f)) }; Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { nav.go(Route.Folder(f.id)) }
+                                    trailing = { IconBtn(Icons.Outlined.Edit, "Rename folder", M.outline, 20.dp) { ui.open(Req.RenameFolder(f)) }; IconBtn(Icons.Outlined.DeleteOutline, "Delete folder", M.outline, 20.dp) { ui.open(Req.DeleteFolder(f)) }; Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { nav.go(Route.Folder(f.id)) }
                             }
                         }
                     }

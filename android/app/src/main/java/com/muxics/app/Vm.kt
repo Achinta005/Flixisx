@@ -224,6 +224,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun createFolder(name: String, done: () -> Unit = {}) = viewModelScope.launch {
         runCatching { api.createFolder(name) }.onSuccess { say("Folder \"$name\" created", "success"); refresh(); done() }.onFailure(::fail)
     }
+    fun renameFolder(f: Folder, name: String) = viewModelScope.launch {
+        runCatching { api.renameFolder(f.id, name) }.onSuccess { say("Renamed to \"$name\"", "success"); refresh() }.onFailure(::fail)
+    }
     fun deleteFolder(f: Folder) = viewModelScope.launch {
         runCatching { api.deleteFolder(f.id) }.onSuccess { say("Folder \"${f.name}\" deleted", "success"); tracks.filter { it.folderId == f.id }.forEach { playback.purge(it.id) }; refresh() }.onFailure(::fail)
     }

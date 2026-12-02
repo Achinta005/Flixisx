@@ -9,6 +9,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.Call
 import okhttp3.Request
 import java.io.File
@@ -45,6 +46,9 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
 
     var enabled by mutableStateOf(prefs.offlineEnabled); private set
     var wifiOnly by mutableStateOf(prefs.wifiOnly); private set
+    var quality by mutableStateOf(OfflineQuality.of(prefs.offlineQuality)); private set
+    /** One transcode at a time: it is CPU/battery heavy and this keeps memory flat. */
+    private val transcodeLock = kotlinx.coroutines.sync.Semaphore(1)
     /** songId -> bytes, for fully downloaded songs. */
     var done by mutableStateOf<Map<String, Long>>(emptyMap()); private set
     /** owner -> pinned song ids. */
@@ -69,7 +73,7 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
         scope.launch {
             withContext(Dispatchers.IO) {
                 File(dir, ".nomedia").runCatching { if (!exists()) createNewFile() }
-                dir.listFiles()?.filter { it.name.endsWith(".part") }?.forEach { it.delete() }
+                dir.listFiles()?.filter { it.name.endsWith(".part") || it.name.endsWith(".enc") }?.forEach { it.delete() }
                 // forget rows whose file vanished
                 val w = db.writableDatabase
                 val rows = ArrayList<String>()
@@ -83,6 +87,8 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
     // ── settings ──
     fun updateEnabled(v: Boolean) { enabled = v; prefs.offlineEnabled = v }
     fun updateWifiOnly(v: Boolean) { wifiOnly = v; prefs.wifiOnly = v }
+    /** Applies to songs downloaded from now on; existing files are kept as they are. */
+    fun updateQuality(q: OfflineQuality) { quality = q; prefs.offlineQuality = q.name }
 
     // ── state ──
     private suspend fun reload() {
@@ -172,18 +178,42 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
         var ok = false; var cancelled = false
         try {
             withContext(Dispatchers.IO) {
-                val call = api.http.newCall(Request.Builder().url(api.streamUrl(id)).build()); calls[id] = call
-                call.execute().use { r ->
-                    if (!r.isSuccessful) throw ApiError("HTTP ${r.code}")
-                    val body = r.body ?: throw ApiError("Empty response")
-                    val total = body.contentLength()
-                    body.byteStream().use { input -> tmp.outputStream().use { out ->
-                        val buf = ByteArray(64 * 1024); var got = 0L; var n: Int; var last = 0L
-                        while (input.read(buf).also { n = it } >= 0) {
-                            ensureActive(); out.write(buf, 0, n); got += n
-                            if (total > 0) { val now = System.nanoTime(); if (now - last > 250_000_000L) { last = now; progress[id] = (got.toFloat() / total).coerceIn(0f, 1f) } }
+                // Server sheds bulk downloads (503/429) when busy or low on memory: wait as told and retry.
+                var attempt = 0
+                while (true) {
+                    ensureActive()
+                    val req = Request.Builder().url(api.streamUrl(id)).header("X-Flixisx-Purpose", "download").build()
+                    val call = api.http.newCall(req); calls[id] = call
+                    val busy = call.execute().use { r ->
+                        if (r.code == 503 || r.code == 429) {
+                            if (attempt >= 8) throw ApiError("Server busy")
+                            val w = (r.header("Retry-After")?.trim()?.toLongOrNull()?.times(1000) ?: (2000L shl minOf(attempt, 4))).coerceIn(1000L, 30_000L)
+                            attempt++; return@use w
                         }
-                    } }
+                        if (!r.isSuccessful) throw ApiError("HTTP ${r.code}")
+                        val body = r.body ?: throw ApiError("Empty response")
+                        val total = body.contentLength()
+                        val dlShare = if (quality.kbps > 0) 0.7f else 1f
+                        body.byteStream().use { input -> tmp.outputStream().use { out ->
+                            val buf = ByteArray(32 * 1024); var got = 0L; var n: Int; var last = 0L
+                            while (input.read(buf).also { n = it } >= 0) {
+                                ensureActive(); out.write(buf, 0, n); got += n
+                                if (total > 0) { val now = System.nanoTime(); if (now - last > 250_000_000L) { last = now; progress[id] = (got.toFloat() / total).coerceIn(0f, 1f) * dlShare } }
+                            }
+                        } }
+                        0L
+                    }
+                    if (busy == 0L) break
+                    delay(busy)
+                }
+                // Compress to AAC to save space (skipped when the song is already small / unsupported).
+                val q = quality
+                if (q.kbps > 0) {
+                    val enc = File(dir, "$id.dat.enc")
+                    val converted = transcodeLock.withPermit {
+                        Transcoder.toAac(tmp, enc, q.kbps) { progress[id] = 0.7f + it * 0.3f }
+                    }
+                    if (converted && enc.length() > 0 && enc.length() < tmp.length()) { tmp.delete(); enc.renameTo(tmp) } else enc.delete()
                 }
                 if (!tmp.renameTo(final)) throw ApiError("Couldn't save file")
                 db.writableDatabase.insertWithOnConflict("downloads", null, ContentValues().apply { put("song_id", id); put("size", final.length()) }, SQLiteDatabase.CONFLICT_REPLACE)

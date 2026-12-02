@@ -74,6 +74,9 @@ class Prefs(ctx: Context) {
     var wifiOnly: Boolean
         get() = sp.getBoolean("download_wifi_only", true)
         set(v) = sp.edit().putBoolean("download_wifi_only", v).apply()
+    var offlineQuality: String
+        get() = sp.getString("offline_quality", OfflineQuality.HIGH.name)!!
+        set(v) = sp.edit().putString("offline_quality", v).apply()
     /** Track ids, most recently played first. */
     var played: List<String>
         get() = sp.getString("played", "")!!.split(',').filter { it.isNotBlank() }
@@ -152,6 +155,7 @@ class Api(private val prefs: Prefs) {
     suspend fun syncVideos(folder: String) = call("POST", "video/sync", JSONObject().put("folder", folder))
 
     suspend fun createFolder(name: String) = call("POST", "folders", JSONObject().put("name", name))
+    suspend fun renameFolder(id: String, name: String) = call("PATCH", "folders/$id", JSONObject().put("name", name))
     suspend fun deleteFolder(id: String) = call("DELETE", "folders/$id")
     suspend fun createPlaylist(name: String, desc: String) =
         call("POST", "playlists", JSONObject().put("name", name).put("description", desc))

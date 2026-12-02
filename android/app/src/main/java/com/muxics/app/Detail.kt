@@ -130,7 +130,7 @@ fun FolderDetailScreen(id: String, nav: Nav) {
     if (f == null) return
     val tracks = vm.visibleTracks.filter { it.folderId == id }
     Column(Modifier.fillMaxSize()) {
-        TopBar("Folder", { nav.back() }) { IconBtn(Icons.Outlined.DeleteOutline, "Delete folder", M.outline) { ui.open(Req.DeleteFolder(f) { nav.back() }) } }
+        TopBar("Folder", { nav.back() }) { IconBtn(Icons.Outlined.Edit, "Rename folder", M.outline) { ui.open(Req.RenameFolder(f)) }; IconBtn(Icons.Outlined.DeleteOutline, "Delete folder", M.outline) { ui.open(Req.DeleteFolder(f) { nav.back() }) } }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 190.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
                 HeroHeader({ Box(Modifier.size(120.dp).clip(RoundedCornerShape(30.dp)).background(Brush.linearGradient(listOf(Color(android.graphics.Color.parseColor(f.color.takeIf { it.startsWith("#") } ?: "#6D28D9")), M.tertiaryContainer))), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Folder, null, tint = Color.White, modifier = Modifier.size(52.dp)) } },
