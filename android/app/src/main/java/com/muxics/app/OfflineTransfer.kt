@@ -42,6 +42,7 @@ internal class OfflineTransfer(private val file: File) {
 
         expectedSize = total
         var received = if (append) offset else 0L
+        var reported = received
         val buffer = ByteArray(128 * 1024)
         val job = currentCoroutineContext()
         body.byteStream().use { input ->
@@ -59,13 +60,15 @@ internal class OfflineTransfer(private val file: File) {
                     }
                     output.write(buffer, 0, read)
                     val now = System.nanoTime()
-                    if (total > 0 && now - lastUpdate >= 250_000_000L) {
+                    if (now - lastUpdate >= 250_000_000L) {
                         lastUpdate = now
+                        reported = received
                         progress(received, total)
                     }
                 }
             }
         }
+        if (received != reported) progress(received, total)
         if (received == 0L || (total >= 0 && received != total)) throw IOException("Incomplete download")
         if (checksum != null && !matchesChecksum(checksum, buffer)) {
             restart()

@@ -12,17 +12,52 @@ import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class UpStatus { Queued, Uploading, Done, Failed }
-class UploadItem(val uri: Uri, val name: String, val size: Long, val mime: String, val folderId: String) {
-    var status by mutableStateOf(UpStatus.Queued); var progress by mutableFloatStateOf(0f); var error by mutableStateOf<String?>(null)
-    /** Smoothed upload speed in bytes/second (0 while idle). */
-    var speed by mutableFloatStateOf(0f)
+enum class UpStatus { Queued, Preparing, Uploading, Finalizing, Done, Failed }
+
+class UploadItem(val uri: Uri, val name: String, size: Long, val mime: String, val folderId: String) {
+    internal val queueId = java.util.UUID.randomUUID().toString()
+    var status by mutableStateOf(UpStatus.Queued)
+    var error by mutableStateOf<String?>(null)
+    var size by mutableLongStateOf(size); private set
+    var sentBytes by mutableLongStateOf(0L); private set
+    var speed by mutableFloatStateOf(0f); private set
     internal val driveUpload = DriveUploadState()
-    internal var lastT = 0L; internal var lastB = 0f
-    val sentBytes: Long get() = (progress * size).toLong()
-    /** Seconds left at the current speed, or -1 if unknown. */
+    private var lastUpdate = 0L
+
+    val active: Boolean get() = status == UpStatus.Preparing || status == UpStatus.Uploading || status == UpStatus.Finalizing
+    val progress: Float get() = if (size > 0) (sentBytes.toDouble() / size).toFloat() else 0f
     val etaSec: Int get() = if (speed > 1f) ((size - sentBytes) / speed).toInt().coerceAtLeast(0) else -1
-    fun resetStats() { speed = 0f; lastT = 0L; lastB = 0f }
+
+    internal fun update(event: UploadProgress) {
+        when (event) {
+            is UploadProgress.Transferring -> {
+                val now = SystemClock.elapsedRealtime()
+                val elapsed = now - lastUpdate
+                val delta = event.sent - sentBytes
+                if (delta < 0 || (sentBytes == 0L && event.sent == 0L)) speed = 0f
+                else if (delta > 0 && lastUpdate != 0L && elapsed > 0) {
+                    val current = delta * 1000f / elapsed
+                    speed = if (speed > 0f) speed * 0.6f + current * 0.4f else current
+                }
+                lastUpdate = now
+                size = event.total
+                sentBytes = event.sent
+                status = UpStatus.Uploading
+            }
+            is UploadProgress.Finalizing -> {
+                size = event.total
+                sentBytes = event.total
+                speed = 0f
+                status = UpStatus.Finalizing
+            }
+        }
+    }
+
+    fun resetStats() {
+        sentBytes = 0
+        speed = 0f
+        lastUpdate = 0
+    }
 }
 
 /** One-line toast with an optional action (Undo / Retry). */
@@ -294,26 +329,6 @@ class Vm(app: Application) : AndroidViewModel(app) {
     }
 
     // ── upload ──
-    var driveMusicImporting by mutableStateOf(false); private set
-
-    fun importDriveMusic(folderId: String) {
-        if (driveMusicImporting) return
-        viewModelScope.launch {
-            driveMusicImporting = true
-            try {
-                val result = JSONObject(api.importDriveMusic(folderId))
-                say("Imported ${tracksLabel(result.getInt("added"))} from Drive", "success")
-                refresh(silent = true).join()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                fail(e)
-            } finally {
-                driveMusicImporting = false
-            }
-        }
-    }
-
     fun enqueueUploads(uris: List<Uri>, folderId: String) {
         val cr = getApplication<Application>().contentResolver
         uris.forEach { u ->
@@ -326,37 +341,45 @@ class Vm(app: Application) : AndroidViewModel(app) {
         pump()
     }
     private var pumping = false
+
     private fun pump() {
-        if (pumping) return; pumping = true
+        if (pumping) return
+        pumping = true
         viewModelScope.launch {
-            while (true) {
-                val item = uploads.firstOrNull { x -> x.status == UpStatus.Queued } ?: break
-                item.resetStats(); item.progress = 0f
-                item.status = UpStatus.Uploading
+            try {
                 val cr = getApplication<Application>().contentResolver
-                runCatching {
-                    api.upload(item.folderId, item.name, item.mime, item.size, item.driveUpload, {
-                        cr.openInputStream(item.uri) ?: throw java.io.IOException("Could not open the audio file")
-                    }) { p ->
-                        // Called per 32 KB chunk: update the UI ~4x/second and derive a smoothed speed.
-                        val now = SystemClock.elapsedRealtime(); val bytes = p * item.size
-                        if (item.lastT == 0L) { item.lastT = now; item.lastB = bytes }
-                        val dt = now - item.lastT
-                        if (p >= 1f || dt >= 250) {
-                            if (dt > 0) { val inst = (bytes - item.lastB) * 1000f / dt; item.speed = if (item.speed == 0f) inst else item.speed * 0.6f + inst * 0.4f }
-                            item.lastT = now; item.lastB = bytes; item.progress = p
-                        }
+                while (true) {
+                    val item = uploads.firstOrNull { it.status == UpStatus.Queued } ?: break
+                    item.resetStats()
+                    item.status = UpStatus.Preparing
+                    try {
+                        api.upload(item.folderId, item.name, item.mime, item.size, item.driveUpload) {
+                            cr.openInputStream(item.uri) ?: throw java.io.IOException("Could not open the audio file")
+                        }.collect(item::update)
+                        item.status = UpStatus.Done
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        item.error = e.friendly()
+                        item.status = UpStatus.Failed
                     }
                 }
-                    .onSuccess { _ -> item.status = UpStatus.Done; item.progress = 1f; item.speed = 0f }
-                    .onFailure { e -> item.status = UpStatus.Failed; item.error = e.friendly(); item.speed = 0f }
+                refresh()
+            } finally {
+                pumping = false
             }
-            pumping = false; refresh()
         }
     }
-    fun retry(u: UploadItem) { u.status = UpStatus.Queued; u.error = null; u.progress = 0f; u.resetStats(); pump() }
+
+    fun retry(u: UploadItem) {
+        u.status = UpStatus.Queued
+        u.error = null
+        u.resetStats()
+        pump()
+    }
+
     fun clearFinished() { uploads.removeAll { it.status == UpStatus.Done } }
-    fun cancelUpload(u: UploadItem) { if (u.status != UpStatus.Uploading) uploads.remove(u) }
+    fun cancelUpload(u: UploadItem) { if (!u.active) uploads.remove(u) }
 
     // ── In-app updates (GitHub Releases) ─────────────────────────────────────────────
     var update by mutableStateOf<UpdateInfo?>(null); private set

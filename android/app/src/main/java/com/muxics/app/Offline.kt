@@ -13,6 +13,8 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -62,11 +64,15 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
     private val db = OfflineDb(ctx)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val pinChanges = Mutex()
-    private val transfers = Semaphore(2)
-    private val encoders = OfflineEncoders(
-        if (ctx.getSystemService(ActivityManager::class.java).isLowRamDevice ||
-            Runtime.getRuntime().availableProcessors() < 4) 1 else 2,
+    private val legacyTransfers = Semaphore(2)
+    private val device = ctx.getSystemService(ActivityManager::class.java)
+    private val cpuCount = Runtime.getRuntime().availableProcessors()
+    private val workerLimit = AdaptiveDownloadLimit(
+        if (device.isLowRamDevice) 4 else minOf(cpuCount * 2, device.memoryClass / 16).coerceAtLeast(4),
     )
+    private val workerSlotChanged = MutableStateFlow(0)
+    private var workerInFlight = 0
+    private val encoders = OfflineEncoders(if (device.isLowRamDevice || cpuCount < 4) 1 else 2)
     private val ticketLookup = Mutex()
     private data class MediaTicket(val url: HttpUrl?, val expiresAt: Long)
     private val tickets = HashMap<String, MediaTicket>()
@@ -192,6 +198,15 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
             calls.values.forEach { call ->
                 interruptedCalls.add(call)
                 call.cancel()
+            }
+        }
+        if (!waitingForNetwork && busy) {
+            updateWorkerLimit {
+                workerLimit.observe(
+                    SystemClock.elapsedRealtime(),
+                    hasDemand = workerInFlight >= workerLimit.limit,
+                    encoderBacklog = localSaves > encoders.capacity,
+                )
             }
         }
         pump()
@@ -343,6 +358,7 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
 
     private fun addToBatch(ids: List<String>) {
         if (!busy) {
+            updateWorkerLimit { workerLimit.reset() }
             batchTotal = 0
             batchDone = 0
             failed = emptySet()
@@ -359,8 +375,8 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
 
     private fun pump() {
         if (waiting.isEmpty() || waitingForNetwork) return
-        // Allow local encoding to overlap transfers while keeping network concurrency at two.
-        while (active.size < 2 + encoders.capacity && waiting.isNotEmpty()) {
+        // Keep room for encoding while the Worker fills its current transfer window.
+        while (active.size < workerLimit.limit + encoders.capacity && waiting.isNotEmpty()) {
             val id = waiting.removeAt(0)
             songProgress[id] = 0f
             val job = scope.launch(start = CoroutineStart.LAZY) { runDownload(id, quality) }
@@ -374,7 +390,8 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
         tickets[id]?.takeIf { it.expiresAt > now }?.let { return@withLock it.url }
         if (ticketRetryAt > now) return@withLock null
 
-        val ids = (listOf(id) + active.keys + waiting.take(30)).distinct().take(32)
+        val ids = (sequenceOf(id) + active.keys.asSequence() + waiting.asSequence())
+            .distinct().filter { (tickets[it]?.expiresAt ?: 0L) <= now }.take(32).toList()
         val response = try {
             api.offlineTickets(ids)
         } catch (e: CancellationException) {
@@ -402,70 +419,111 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
         tickets[id]?.url
     }
 
-    private suspend fun transfer(id: String, tmp: File, downloadShare: Float) = transfers.withPermit {
+    private inline fun updateWorkerLimit(change: () -> Unit) {
+        val before = workerLimit.limit
+        change()
+        if (before != workerLimit.limit) workerSlotChanged.value++
+    }
+
+    private suspend fun <T> withWorkerSlot(transfer: suspend () -> T): T {
+        while (workerInFlight >= workerLimit.limit) {
+            val revision = workerSlotChanged.value
+            workerSlotChanged.first { it != revision }
+        }
+        currentCoroutineContext().ensureActive()
+        workerInFlight++
+        try {
+            return transfer()
+        } finally {
+            workerInFlight--
+            workerSlotChanged.value++
+        }
+    }
+
+    private suspend fun transfer(id: String, tmp: File, downloadShare: Float) {
         val partial = OfflineTransfer(tmp)
+        if (!transferRoute(id, partial, downloadShare, useWorker = true)) {
+            legacyTransfers.withPermit { transferRoute(id, partial, downloadShare, useWorker = false) }
+        }
+        songProgress[id] = downloadShare
+    }
+
+    private suspend fun transferRoute(
+        id: String, partial: OfflineTransfer, downloadShare: Float, useWorker: Boolean,
+    ): Boolean {
         var busyAttempts = 0
         var networkAttempts = 0
         var restartAttempts = 0
-        var standardRoute = false
         while (true) {
             while (!networkAllowed()) delay(1000)
-            val ticket = if (standardRoute) null else mediaTicket(id)
-            val offset = partial.offset()
-            val request = Request.Builder().url(ticket?.toString() ?: api.streamUrl(id))
-                .header("X-Flixisx-Purpose", "download")
-                .header("Accept-Encoding", "identity")
-                .apply {
-                    if (offset > 0) {
-                        header("Range", "bytes=$offset-")
-                        header("X-Flixisx-Resume", "1")
-                    }
-                }.build()
-            val call = (if (ticket == null) api.http else api.workerMediaHttp).newCall(request)
-            calls[id] = call
-            val retryAfter = try {
-                withContext(Dispatchers.IO) {
-                    call.execute().use { response ->
-                        if (ticket != null && response.code in setOf(401, 403, 404)) {
-                            standardRoute = true
-                            return@use 1L
+            val ticket = if (useWorker) mediaTicket(id) ?: return false else null
+            val fetch: suspend () -> Long = fetch@{
+                if (!networkAllowed()) return@fetch 1_000
+                val offset = partial.offset()
+                val request = Request.Builder().url(ticket?.toString() ?: api.streamUrl(id))
+                    .header("X-Flixisx-Purpose", "download")
+                    .header("Accept-Encoding", "identity")
+                    .apply {
+                        if (offset > 0) {
+                            header("Range", "bytes=$offset-")
+                            header("X-Flixisx-Resume", "1")
                         }
-                        if (response.code == 503 || response.code == 429) {
-                            if (busyAttempts >= 8) throw ApiError("Server busy")
-                            val wait = response.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1, 30)
-                            val fallback = 2000L shl minOf(busyAttempts++, 4)
-                            return@use ((wait?.times(1000) ?: fallback).coerceAtMost(30_000))
-                        }
-                        if (response.code == 502 || response.code == 504) throw IOException("Media gateway unavailable")
-                        val saved = if (offset > 0 && (response.code == 412 || response.code == 416)) {
-                            partial.restart()
-                            false
-                        } else {
-                            if (!response.isSuccessful) throw ApiError("HTTP ${response.code}")
-                            partial.write(response, offset) { received, total ->
-                                val fraction = (received.toFloat() / total).coerceIn(0f, 1f) * downloadShare
-                                withContext(Dispatchers.Main) { songProgress[id] = fraction }
+                    }.build()
+                val call = (if (ticket == null) api.http else api.workerMediaHttp).newCall(request)
+                calls[id] = call
+                try {
+                    withContext(Dispatchers.IO) {
+                        call.execute().use { response ->
+                            if (ticket != null && response.code in setOf(401, 403, 404)) return@use -1L
+                            if (response.code == 503 || response.code == 429) {
+                                if (ticket != null) withContext(Dispatchers.Main) {
+                                    updateWorkerLimit { workerLimit.congested(SystemClock.elapsedRealtime()) }
+                                }
+                                if (busyAttempts >= 8) throw ApiError("Server busy")
+                                val wait = response.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1, 30)
+                                val fallback = 2000L shl minOf(busyAttempts++, 4)
+                                return@use ((wait?.times(1000) ?: fallback).coerceAtMost(30_000))
+                            }
+                            if (response.code == 502 || response.code == 504) throw IOException("Media gateway unavailable")
+                            val saved = if (offset > 0 && (response.code == 412 || response.code == 416)) {
+                                partial.restart()
+                                false
+                            } else {
+                                if (!response.isSuccessful) throw ApiError("HTTP ${response.code}")
+                                var reported = if (response.code == 206) offset else 0L
+                                partial.write(response, offset) { received, total ->
+                                    val bytes = received - reported
+                                    reported = received
+                                    withContext(Dispatchers.Main) {
+                                        if (ticket != null) workerLimit.downloaded(bytes)
+                                        if (total > 0) {
+                                            val fraction = (received.toFloat() / total).coerceIn(0f, 1f)
+                                            songProgress[id] = fraction * downloadShare
+                                        }
+                                    }
+                                }
+                            }
+                            if (saved) 0L else {
+                                if (++restartAttempts > 1) throw ApiError("Could not verify the resumed download")
+                                1L
                             }
                         }
-                        if (saved) 0L else {
-                            if (++restartAttempts > 1) throw ApiError("Could not verify the resumed download")
-                            1L
-                        }
                     }
+                } catch (e: IOException) {
+                    currentCoroutineContext().ensureActive()
+                    if (call in interruptedCalls || !networkAllowed()) return@fetch 1_000L
+                    if (ticket != null) updateWorkerLimit { workerLimit.congested(SystemClock.elapsedRealtime()) }
+                    if (networkAttempts >= 3) throw e
+                    1000L shl networkAttempts++
+                } finally {
+                    calls.remove(id)
+                    interruptedCalls.remove(call)
                 }
-            } catch (e: IOException) {
-                currentCoroutineContext().ensureActive()
-                if (call in interruptedCalls || !networkAllowed()) continue
-                if (networkAttempts >= 3) throw e
-                1000L shl networkAttempts++
-            } finally {
-                calls.remove(id)
-                interruptedCalls.remove(call)
             }
-            if (retryAfter == 0L) break
+            val retryAfter = if (useWorker) withWorkerSlot(fetch) else fetch()
+            if (retryAfter <= 0) return retryAfter == 0L
             delay(retryAfter)
         }
-        songProgress[id] = downloadShare
     }
 
     private suspend fun runDownload(id: String, q: OfflineQuality) {
@@ -575,6 +633,7 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
 
     fun cancelAll() {
         queueGeneration++
+        updateWorkerLimit { workerLimit.reset() }
         tickets.clear()
         ticketRetryAt = 0
         librarySync?.cancel()

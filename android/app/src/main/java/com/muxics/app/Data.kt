@@ -2,7 +2,12 @@ package com.muxics.app
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
@@ -186,12 +191,17 @@ class Api(private val prefs: Prefs) {
     suspend fun editTrack(id: String, title: String, artist: String, album: String) =
         call("PATCH", "tracks/$id", JSONObject().put("title", title).put("artist", artist).put("album", album))
 
-    suspend fun importDriveMusic(folderId: String) = call("POST", "music/import-drive", JSONObject().put("folderId", folderId))
-
-    internal suspend fun upload(
+    internal fun upload(
         folderId: String, name: String, mime: String, size: Long, state: DriveUploadState,
-        open: () -> InputStream, onProgress: (Float) -> Unit,
-    ): String = withContext(Dispatchers.IO) {
+        open: () -> InputStream,
+    ): Flow<UploadProgress> = channelFlow {
+        uploadFile(folderId, name, mime, size, state, open) { trySend(it) }
+    }.buffer(Channel.CONFLATED).flowOn(Dispatchers.IO)
+
+    private suspend fun uploadFile(
+        folderId: String, name: String, mime: String, size: Long, state: DriveUploadState,
+        open: () -> InputStream, publish: (UploadProgress) -> Unit,
+    ) {
         state.requireOwner()
         val staged = if (size <= 0) File.createTempFile("drive-upload-", ".audio", prefs.appCtx.cacheDir) else null
         try {
@@ -199,6 +209,7 @@ class Api(private val prefs: Prefs) {
             val source: () -> InputStream = if (staged == null) open else { { staged.inputStream() } }
             val bytes = staged?.length() ?: size
             if (bytes <= 0) throw ApiError("The audio file is empty")
+            val progress = UploadProgressReporter(bytes, publish)
             val contentType = mime.substringBefore(';').trim().ifBlank { "application/octet-stream" }
             if (state.session?.size != bytes) state.reset()
             val resume = state.session != null
@@ -209,19 +220,21 @@ class Api(private val prefs: Prefs) {
                     .also { state.session = it }
             } catch (e: ApiError) {
                 if (e.status != 404 || e.message?.startsWith("Cannot POST ") != true) throw e
-                return@withContext uploadViaServer(folderId, name, contentType, bytes, source, onProgress)
+                uploadViaServer(folderId, name, contentType, bytes, source, progress)
+                return
             }
             if (!state.uploaded) {
                 try {
-                    session.send(contentType.toMediaType(), resume, source, onProgress, state::requireOwner)
+                    session.send(contentType.toMediaType(), resume, source, progress, state::requireOwner)
                     state.uploaded = true
                 } catch (e: DriveSessionExpired) {
                     // A lost final response can leave a complete file even after the session URI expires.
                     state.requireOwner()
                     try {
-                        val result = call("POST", "upload/complete", session.completion)
+                        progress.finalizing()
+                        call("POST", "upload/complete", session.completion)
                         state.reset()
-                        return@withContext result
+                        return
                     } catch (failure: ApiError) {
                         if (failure.status != 404) throw failure
                         state.reset()
@@ -230,37 +243,53 @@ class Api(private val prefs: Prefs) {
                 }
             }
             state.requireOwner()
-            val result = call("POST", "upload/complete", session.completion)
+            progress.finalizing()
+            call("POST", "upload/complete", session.completion)
             state.reset()
-            result
         } finally {
             staged?.delete()
         }
     }
 
     /** Compatibility with servers that predate direct uploads. */
-    private suspend fun uploadViaServer(folderId: String, name: String, mime: String, size: Long, open: () -> InputStream, onProgress: (Float) -> Unit): String =
-        withContext(Dispatchers.IO) {
-            var attempt = 0
-            while (true) {
-                val fileBody = object : RequestBody() {
-                    override fun contentType() = mime.toMediaType()
-                    override fun contentLength() = size
-                    override fun writeTo(sink: BufferedSink) {
-                        open().use { input ->
-                            val buf = ByteArray(32 * 1024); var sent = 0L; var n: Int
-                            while (input.read(buf).also { n = it } >= 0) { sink.write(buf, 0, n); sent += n; if (size > 0) onProgress((sent.toFloat() / size).coerceIn(0f, 1f)) }
+    private suspend fun uploadViaServer(
+        folderId: String, name: String, mime: String, size: Long, open: () -> InputStream,
+        progress: UploadProgressReporter,
+    ) {
+        var attempt = 0
+        while (true) {
+            progress.transferred(0, confirmed = true)
+            val fileBody = object : RequestBody() {
+                override fun contentType() = mime.toMediaType()
+                override fun contentLength() = size
+                override fun writeTo(sink: BufferedSink) {
+                    open().use { input ->
+                        val buffer = ByteArray(32 * 1024)
+                        var sent = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            sink.write(buffer, 0, count)
+                            sent += count
+                            progress.transferred(sent)
                         }
                     }
+                    progress.finalizing()
                 }
-                val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-                    .addFormDataPart("folderId", folderId).addFormDataPart("file", name, fileBody).build()
-                val r = http.newCall(Request.Builder().url("$base/upload").post(body).build()).execute()
-                if (r.code == 429 && attempt < 4) { val w = retryDelayMs(r, attempt++); r.close(); onProgress(0f); delay(w); continue }
-                return@withContext r.use { check(it) }
             }
-            @Suppress("UNREACHABLE_CODE") ""
+            val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+                .addFormDataPart("folderId", folderId).addFormDataPart("file", name, fileBody).build()
+            val wait = http.newCall(Request.Builder().url("$base/upload").post(body).build()).execute().use { response ->
+                if (response.code == 429 && attempt < 4) retryDelayMs(response, attempt++) else {
+                    check(response)
+                    return
+                }
+            }
+            progress.transferred(0, confirmed = true)
+            delay(wait)
         }
+    }
+
 }
 
 fun Throwable.friendly(): String = when (this) {

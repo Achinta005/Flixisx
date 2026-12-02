@@ -45,10 +45,11 @@ internal class DriveUploadSession(response: JSONObject, val size: Long) {
         .put("trackId", response.getString("trackId"))
 
     suspend fun send(
-        mime: MediaType, resume: Boolean, open: () -> InputStream, onProgress: (Float) -> Unit,
+        mime: MediaType, resume: Boolean, open: () -> InputStream, progress: UploadProgressReporter,
         requireOwner: () -> Unit,
     ) {
         var offset = if (resume) confirmedOffset() else 0L
+        progress.transferred(offset, confirmed = true)
         if (offset == size) return
         val job = currentCoroutineContext()
         DataInputStream(open().buffered()).use { input ->
@@ -84,7 +85,7 @@ internal class DriveUploadSession(response: JSONObject, val size: Long) {
                                 val n = minOf(64 * 1024L, end - sent).toInt()
                                 sink.write(chunk, (sent - offset).toInt(), n)
                                 sent += n
-                                onProgress(sent.toFloat() / size)
+                                progress.transferred(sent)
                             }
                         }
                     }
@@ -92,6 +93,7 @@ internal class DriveUploadSession(response: JSONObject, val size: Long) {
                     if (accepted !in start..end) throw ApiError("Google Drive reported an unexpected upload range")
                     if (accepted == start && ++stalls >= 3) throw ApiError("Google Drive upload made no progress")
                     if (accepted > start) stalls = 0
+                    progress.transferred(accepted, confirmed = accepted < end)
                     next = accepted
                 }
                 offset = end
