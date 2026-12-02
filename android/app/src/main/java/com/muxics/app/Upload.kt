@@ -39,7 +39,6 @@ fun UploadScreen(nav: Nav) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> val fid = folderId; if (uris.isNotEmpty() && fid != null) vm.enqueueUploads(uris, fid) }
     var showPicker by remember { mutableStateOf(false) }
     val done = vm.uploads.count { it.status == UpStatus.Done }
-    val current = vm.uploads.firstOrNull { it.active }
     Column(Modifier.fillMaxSize()) {
         TopBar("Upload", { nav.back() }) {
             if (done > 0) TextButton(onClick = vm::clearFinished) { Text("Clear done", color = M.secondary, style = Ty.labelLg) }
@@ -51,7 +50,6 @@ fun UploadScreen(nav: Nav) {
             contentPadding = PaddingValues(20.dp, 4.dp, 20.dp, 190.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (vm.uploads.isNotEmpty()) item(key = "summary") { QueueSummary(vm.uploads, current) }
             item(key = "step1") { StepHeader(1, "Choose a destination folder") }
             item(key = "folders") {
                 if (vm.folders.isEmpty()) {
@@ -147,33 +145,7 @@ private fun StepHeader(n: Int, text: String) {
     }
 }
 
-/** Overall progress for the whole queue, with the file that is moving right now. */
-@Composable
-private fun QueueSummary(uploads: List<UploadItem>, current: UploadItem?) {
-    val total = uploads.size
-    val done = uploads.count { it.status == UpStatus.Done }
-    val failed = uploads.count { it.status == UpStatus.Failed }
-    val overall = ((done + uploads.filter { it.status != UpStatus.Done }.sumOf { it.progress.toDouble() }) / total).toFloat().coerceIn(0f, 1f)
-    val finished = current == null && done + failed == total
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-            .background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .55f), M.container))).padding(18.dp).animateContentSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(if (finished && failed == 0) Icons.Filled.CheckCircle else if (failed > 0 && finished) Icons.Filled.ErrorOutline else Icons.Outlined.CloudUpload, null,
-                tint = if (finished && failed == 0) M.success else if (finished) M.error else M.secondary, modifier = Modifier.size(28.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(when { finished && failed == 0 -> "All uploads complete"; finished -> "$failed failed · $done uploaded"; else -> "Uploading ${(done + 1).coerceAtMost(total)} of $total" }, style = Ty.title, color = M.onSurface)
-                if (current != null) Text(current.name, style = Ty.labelMd, color = M.onVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Text("${(overall * 100).toInt()}%", style = Ty.headlineSm, color = M.onSurface)
-        }
-        GradientBar(overall, 8.dp)
-        if (current != null) UploadMeter(current)
-    }
-}
+
 
 private fun fmtUploadSize(bytes: Long): String = when {
     bytes < 1_000 -> "$bytes B"
@@ -197,14 +169,12 @@ private fun GradientBar(progress: Float, height: Dp = 8.dp) {
     }
 }
 
+/** The one progress bar for a file in the queue, with size, time left and speed. */
 @Composable
 private fun UploadMeter(upload: UploadItem) {
     val transferring = upload.status == UpStatus.Uploading
-    if (transferring) {
-        GradientBar(upload.progress, 6.dp)
-    } else {
-        LinearProgressIndicator(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape), color = M.secondary, trackColor = M.highest)
-    }
+    if (transferring) GradientBar(upload.progress, 6.dp)
+    else LinearProgressIndicator(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape), color = M.secondary, trackColor = M.highest)
     val detail = when (upload.status) {
         UpStatus.Preparing -> "Preparing file…"
         UpStatus.Finalizing -> "Saving to your library…"
