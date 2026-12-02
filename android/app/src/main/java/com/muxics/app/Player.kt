@@ -96,7 +96,7 @@ class PlaybackService : MediaSessionService() {
 class Playback(private val ctx: Context, private val api: Api, private val offline: OfflineManager) {
     private val player = PlayerHolder.get(ctx)
     private val scope = MainScope()
-    private val byId = HashMap<String, Track>()
+    private val byId = java.util.concurrent.ConcurrentHashMap<String, Track>()
 
     var queue by mutableStateOf<List<Track>>(emptyList()); private set
     var index by mutableIntStateOf(0); private set
@@ -127,14 +127,17 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
                 index = p.currentMediaItemIndex.coerceAtLeast(0)
                 if (p.isPlaying) current?.let { if (it.id != lastReported) { lastReported = it.id; onPlayed(it) } }
                 durationMs = p.duration.takeIf { it != C.TIME_UNSET } ?: 0L
-                if (events.contains(Player.EVENT_TIMELINE_CHANGED) || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION))
+                if (events.contains(Player.EVENT_TIMELINE_CHANGED) || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                     queue = (0 until p.mediaItemCount).mapNotNull { byId[p.getMediaItemAt(it).mediaId] }
+                }
+                if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) preloadAhead()
             }
         })
         scope.launch { while (true) { positionMs = player.currentPosition; delay(500) } }
     }
 
-    private fun item(t: Track): MediaItem {
+    /** [art]: embed the cached cover bytes (disk read). Only the song about to play needs them; the rest use the cover URL. */
+    private fun item(t: Track, art: Boolean = true): MediaItem {
         byId[t.id] = t
         // Prefer the offline copy when the song has been downloaded.
         val local = offline.playbackFile(t.id)
@@ -144,8 +147,8 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
                 .apply {
                 if (t.hasCover) {
                     // Cover bytes first (cached) so the very first session publish already carries the picture; URL only as a fallback.
-                    val art = CoverCache.peek(ctx, t)
-                    if (art != null) setArtworkData(art, MediaMetadata.PICTURE_TYPE_FRONT_COVER) else setArtworkUri(Uri.parse(api.coverUrl(t.id)))
+                    val bytes = if (art) CoverCache.peek(ctx, t) else null
+                    if (bytes != null) setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER) else setArtworkUri(Uri.parse(api.coverUrl(t.id)))
                 }
             }.build()).build()
     }
@@ -159,13 +162,19 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
         scope.launch {
             // Make sure the track about to play has its cover bytes before the session first publishes (≤1.5 s, then play anyway).
             tracks.getOrNull(startIdx)?.let { first -> withTimeoutOrNull(1500) { withContext(Dispatchers.IO) { CoverCache.load(ctx, api, first) } } }
-            player.setMediaItems(tracks.map(::item), startIdx, 0L)
+            // Building hundreds of items (file checks, cover reads) must not run on the UI thread: that was the lag with big libraries.
+            val items = withContext(Dispatchers.Default) { tracks.mapIndexed { i, t -> item(t, art = i == startIdx) } }
+            player.setMediaItems(items, startIdx, 0L)
             player.prepare(); player.play()
-            preloadCovers(tracks)
+            preloadAhead()
         }
     }
 
-    /** Fetch the rest of the queue's covers in the background and swap them into their media items (metadata-only update, no re-prepare). */
+    private val coverTried = HashSet<String>()
+    /** Only the next few songs get their cover embedded; doing the whole queue floods the player with timeline updates. */
+    private fun preloadAhead() = preloadCovers(queue.drop(index + 1).take(5).filter { coverTried.add(it.id) })
+
+    /** Fetch covers in the background and swap them into their media items (metadata-only update, no re-prepare). */
     private fun preloadCovers(list: List<Track>) = scope.launch {
         for (t in list) {
             if (!t.hasCover || CoverCache.peek(ctx, t) != null) continue
