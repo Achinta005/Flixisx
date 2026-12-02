@@ -93,7 +93,7 @@ private fun Root() {
     LaunchedEffect(route) { if (firstRoute) firstRoute = false else vm.refreshIfStale() }
 
     BackHandler(enabled = vm.showPlayer) { vm.showPlayer = false }
-    BackHandler(enabled = vm.appMode == AppMode.MUSIC && !vm.showPlayer && nav.stack.size > 1) { nav.back() }
+    BackHandler(enabled = vm.appMode == AppMode.MUSIC && !vm.showPlayer && nav.canGoBack()) { nav.back() }
 
     CompositionLocalProvider(LocalUi provides ui) {
       Box(Modifier.fillMaxSize().background(M.surface)) {

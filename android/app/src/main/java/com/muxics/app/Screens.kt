@@ -44,8 +44,20 @@ class Nav {
     /** Direction of the last navigation, used to pick the page transition. */
     var forward = true; private set
     fun go(r: Route) { if (top != r) { forward = true; stack.add(r) } }
+    /** Library screen state lives here so it survives opening a folder/playlist and coming back. */
+    var libTab by mutableIntStateOf(0)
+    var libSort by mutableIntStateOf(0)
+    val songsList = androidx.compose.foundation.lazy.LazyListState()
+    val foldersList = androidx.compose.foundation.lazy.LazyListState()
+    val groupsList = androidx.compose.foundation.lazy.LazyListState()
+    /** Back from a main tab returns to Home first; false = nothing left to go back to (exit the app). */
+    fun canGoBack() = stack.size > 1 || top != Route.Home
     fun tab(r: Route) { forward = true; stack.clear(); stack.add(r) }
-    fun back(): Boolean { if (stack.size > 1) { forward = false; stack.removeAt(stack.lastIndex); return true }; return false }
+    fun back(): Boolean {
+        if (stack.size > 1) { forward = false; stack.removeAt(stack.lastIndex); return true }
+        if (top != Route.Home) { forward = false; stack.clear(); stack.add(Route.Home); return true }
+        return false
+    }
 }
 
 private val bottomPad = 190.dp
@@ -148,8 +160,8 @@ fun FolderTile(f: Folder, modifier: Modifier = Modifier, onClick: () -> Unit) {
 @Composable
 fun LibraryScreen(nav: Nav) {
     val vm = LocalVm.current; val pb = vm.playback; val ui = LocalUi.current
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    var sort by rememberSaveable { mutableIntStateOf(0) }
+    var tab by nav::libTab
+    var sort by nav::libSort
     var sortMenu by remember { mutableStateOf(false) }
     val selected = remember { mutableStateListOf<String>() }
     val selecting = selected.isNotEmpty()
@@ -178,7 +190,7 @@ fun LibraryScreen(nav: Nav) {
             }
             when (tab) {
                 0 -> if (list.isEmpty()) EmptyState(Icons.Outlined.LibraryMusic, "Nothing here", if (all.isEmpty()) "Upload some media to get started." else "No songs match this filter.", if (all.isEmpty()) "Upload media" else null) { nav.go(Route.Upload) }
-                else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                else LazyColumn(Modifier.fillMaxSize(), state = nav.songsList, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (!selecting) item(key = "hero") {
                         Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .65f), M.container))).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             Row(Modifier.fillMaxWidth()) {
@@ -197,7 +209,7 @@ fun LibraryScreen(nav: Nav) {
                             onLong = { if (t.id !in selected) selected.add(t.id) }, onMore = { ui.open(Req.TrackMenu(t)) })
                     }
                 }
-                1 -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                1 -> LazyColumn(Modifier.fillMaxSize(), state = nav.foldersList, contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(22.dp)) {
                     item { SettingsGroup("Create") { SettingsRow(Icons.Filled.CreateNewFolder, "New folder", "Organise your uploads", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { ui.open(Req.CreateFolder) } } }
                     if (vm.folders.isNotEmpty()) item {
                         SettingsGroup("Your folders · ${vm.folders.size}") {
@@ -211,7 +223,7 @@ fun LibraryScreen(nav: Nav) {
                 else -> {
                     val key: (Track) -> String = if (tab == 2) { t -> t.artist } else { t -> t.album }
                     val groups = remember(all, tab) { all.groupBy(key).toList().sortedBy { it.first.lowercase() } }
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyColumn(Modifier.fillMaxSize(), state = nav.groupsList, contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(groups, key = { it.first }) { (name, ts) ->
                             Row(Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(16.dp)).background(M.container).clickable { nav.go(Route.Group(if (tab == 2) "artist" else "album", name)) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Cover(ts.first(), 52.dp, if (tab == 2) 26.dp else 10.dp); Spacer(Modifier.width(14.dp))
