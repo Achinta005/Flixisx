@@ -29,7 +29,8 @@ enum class OfflineQuality(val label: String, val sub: String, val kbps: Int) {
  * so quality is never lowered for no gain and a transcode failure just keeps the original.
  */
 object Transcoder {
-    private const val TIMEOUT_US = 10_000L
+    private const val POLL_US = 1_000L
+    private const val EOS_POLL_US = 10_000L
 
     /** @return true when [out] was written; false = keep [input] as is. [onProgress] gets 0f..1f. */
     suspend fun toAac(input: File, out: File, targetKbps: Int, onProgress: (Float) -> Unit): Boolean {
@@ -59,27 +60,37 @@ object Transcoder {
 
             while (!encDone) {
                 coroutineContext.ensureActive()
-                // feed decoder
-                if (!inDone) {
+                // Keep the decoder fed before waiting for its next PCM buffer.
+                while (!inDone) {
                     val i = dec.dequeueInputBuffer(0)
-                    if (i >= 0) {
-                        val buf = dec.getInputBuffer(i)!!
-                        val n = ex.readSampleData(buf, 0)
-                        if (n < 0) { dec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inDone = true }
-                        else { dec.queueInputBuffer(i, 0, n, ex.sampleTime, 0); ex.advance() }
+                    if (i < 0) break
+                    coroutineContext.ensureActive()
+                    val buf = dec.getInputBuffer(i)!!
+                    val n = ex.readSampleData(buf, 0)
+                    if (n < 0) {
+                        dec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inDone = true
+                    } else {
+                        dec.queueInputBuffer(i, 0, n, ex.sampleTime, 0)
+                        ex.advance()
                     }
                 }
                 // drain decoder → encoder
                 if (!decDone && encFmtReady && !encInDone) {
-                    val o = dec.dequeueOutputBuffer(info, 1_000L)
+                    val o = dec.dequeueOutputBuffer(info, POLL_US)
                     when {
                         o >= 0 -> {
                             val pcm = dec.getOutputBuffer(o)!!
                             var left = info.size; var off = info.offset
                             val eos = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                             while (left > 0) {
-                                val ei = enc!!.dequeueInputBuffer(TIMEOUT_US)
-                                if (ei < 0) { drainEncoder(enc, mux!!, outTrack, info) { outTrack = it; muxStarted = true }; coroutineContext.ensureActive(); continue }
+                                val ei = enc!!.dequeueInputBuffer(POLL_US)
+                                if (ei < 0) {
+                                    // Draining promptly frees encoder output buffers under backpressure.
+                                    drainEncoder(enc, mux!!, outTrack, info) { outTrack = it; muxStarted = true }
+                                    coroutineContext.ensureActive()
+                                    continue
+                                }
                                 val eb = enc.getInputBuffer(ei)!!
                                 val n = minOf(left, eb.capacity())
                                 pcm.limit(off + n); pcm.position(off); eb.clear(); eb.put(pcm)
@@ -93,7 +104,7 @@ object Transcoder {
                         o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {}
                     }
                 } else if (!encFmtReady) {
-                    val o = dec.dequeueOutputBuffer(info, 1_000L)
+                    val o = dec.dequeueOutputBuffer(info, POLL_US)
                     if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         val f = dec.outputFormat
                         val rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
@@ -112,11 +123,11 @@ object Transcoder {
                     } else if (o >= 0) dec.releaseOutputBuffer(o, false) // data before format (shouldn't happen)
                 }
                 if (decDone && !encInDone) {
-                    val ei = enc!!.dequeueInputBuffer(TIMEOUT_US)
+                    val ei = enc!!.dequeueInputBuffer(POLL_US)
                     if (ei >= 0) { enc.queueInputBuffer(ei, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM); encInDone = true }
                 }
                 if (encFmtReady) {
-                    encDone = drainEncoder(enc!!, mux!!, outTrack, info, if (encInDone) TIMEOUT_US else 0L) { outTrack = it; muxStarted = true }
+                    encDone = drainEncoder(enc!!, mux!!, outTrack, info, if (encInDone) EOS_POLL_US else 0L) { outTrack = it; muxStarted = true }
                 }
             }
             ok = muxStarted

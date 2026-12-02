@@ -146,8 +146,8 @@ class Api(private val prefs: Prefs) {
     suspend fun folders() = call("GET", "folders")
     suspend fun playlists() = call("GET", "playlists")
     suspend fun playlist(id: String) = call("GET", "playlists/$id")
-    /** Whole library in one request (needs the server's /sync route; callers fall back if it 404s). */
-    suspend fun sync() = call("GET", "sync")
+    /** Older servers ignore the filter and return the full snapshot, which also includes playlist orders. */
+    suspend fun playlistOrders() = call("GET", "sync?playlistOrdersOnly=1")
     /** Flixisx: import/refresh videos from the Drive video folder. Returns {added, updated, removed, ...}. */
     suspend fun profile() = call("GET", "profile")
     suspend fun setPhoto(dataUri: String) = call("POST", "profile/photo", JSONObject().put("image", dataUri))

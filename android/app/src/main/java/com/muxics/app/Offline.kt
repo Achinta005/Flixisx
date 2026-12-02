@@ -236,7 +236,7 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
     private suspend fun cachePlaylistOrder() {
         val orders = HashMap<String, List<String>>()
         try {
-            val playlists = JSONObject(api.sync()).getJSONArray("playlists")
+            val playlists = JSONObject(api.playlistOrders()).getJSONArray("playlists")
             for (i in 0 until playlists.length()) {
                 val playlist = playlists.getJSONObject(i)
                 val tracks = playlist.getJSONArray("trackIds")
@@ -292,20 +292,24 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
 
     private suspend fun enqueue(ids: Collection<String>, owner: String, generation: Int): Int {
         if (ids.isEmpty() || generation != queueGeneration) return 0
-        pins = withContext(Dispatchers.IO) {
-            val w = db.writableDatabase
-            w.beginTransaction()
-            try {
-                ids.forEach {
-                    w.insertWithOnConflict("pins", null, ContentValues().apply {
-                        put("song_id", it); put("owner", owner)
-                    }, SQLiteDatabase.CONFLICT_IGNORE)
+        val newPins = ids.toSet() - pins[owner].orEmpty()
+        if (newPins.isNotEmpty()) {
+            // Keep the in-memory and committed pin sets in sync when Offline mode is toggled mid-write.
+            withContext(NonCancellable) {
+                withContext(Dispatchers.IO) {
+                    val w = db.writableDatabase
+                    w.beginTransaction()
+                    try {
+                        newPins.forEach {
+                            w.insertWithOnConflict("pins", null, ContentValues().apply {
+                                put("song_id", it); put("owner", owner)
+                            }, SQLiteDatabase.CONFLICT_IGNORE)
+                        }
+                        w.setTransactionSuccessful()
+                    } finally { w.endTransaction() }
                 }
-                w.setTransactionSuccessful()
-            } finally {
-                w.endTransaction()
+                pins = pins + (owner to (pins[owner].orEmpty() + newPins))
             }
-            readPins()
         }
         // A new batch can arrive while jobs from the previous batch are cleaning up.
         active.values.filter { it.isCancelled }.joinAll()
