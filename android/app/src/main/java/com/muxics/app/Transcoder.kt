@@ -45,7 +45,7 @@ object Transcoder {
             val mime = inFmt.getString(MediaFormat.KEY_MIME) ?: return false
             val durUs = if (inFmt.containsKey(MediaFormat.KEY_DURATION)) inFmt.getLong(MediaFormat.KEY_DURATION) else 0L
             if (durUs <= 0L) return false
-            val srcKbps = input.length() * 8_000.0 / (durUs / 1000.0)
+            val srcKbps = input.length() * 8_000.0 / durUs
             // Not worth it: already small enough (VBR/ABR overhead gets a 15 % margin).
             if (srcKbps <= targetKbps * 1.15) return false
             ex.selectTrack(track)
@@ -61,7 +61,7 @@ object Transcoder {
                 coroutineContext.ensureActive()
                 // feed decoder
                 if (!inDone) {
-                    val i = dec.dequeueInputBuffer(TIMEOUT_US)
+                    val i = dec.dequeueInputBuffer(0)
                     if (i >= 0) {
                         val buf = dec.getInputBuffer(i)!!
                         val n = ex.readSampleData(buf, 0)
@@ -71,7 +71,7 @@ object Transcoder {
                 }
                 // drain decoder → encoder
                 if (!decDone && encFmtReady && !encInDone) {
-                    val o = dec.dequeueOutputBuffer(info, TIMEOUT_US)
+                    val o = dec.dequeueOutputBuffer(info, 1_000L)
                     when {
                         o >= 0 -> {
                             val pcm = dec.getOutputBuffer(o)!!
@@ -93,7 +93,7 @@ object Transcoder {
                         o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {}
                     }
                 } else if (!encFmtReady) {
-                    val o = dec.dequeueOutputBuffer(info, TIMEOUT_US)
+                    val o = dec.dequeueOutputBuffer(info, 1_000L)
                     if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         val f = dec.outputFormat
                         val rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
@@ -116,7 +116,7 @@ object Transcoder {
                     if (ei >= 0) { enc.queueInputBuffer(ei, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM); encInDone = true }
                 }
                 if (encFmtReady) {
-                    encDone = drainEncoder(enc!!, mux!!, outTrack, info) { outTrack = it; muxStarted = true }
+                    encDone = drainEncoder(enc!!, mux!!, outTrack, info, if (encInDone) TIMEOUT_US else 0L) { outTrack = it; muxStarted = true }
                 }
             }
             ok = muxStarted
@@ -136,10 +136,10 @@ object Transcoder {
     }
 
     /** Pull encoded AAC out of [enc] into [mux]. Returns true at end of stream. */
-    private inline fun drainEncoder(enc: MediaCodec, mux: MediaMuxer, track: Int, info: MediaCodec.BufferInfo, started: (Int) -> Unit): Boolean {
+    private inline fun drainEncoder(enc: MediaCodec, mux: MediaMuxer, track: Int, info: MediaCodec.BufferInfo, timeoutUs: Long = 0L, started: (Int) -> Unit): Boolean {
         var t = track
         while (true) {
-            val o = enc.dequeueOutputBuffer(info, 0)
+            val o = enc.dequeueOutputBuffer(info, timeoutUs)
             when {
                 o == MediaCodec.INFO_TRY_AGAIN_LATER -> return false
                 o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> { t = mux.addTrack(enc.outputFormat); mux.start(); started(t) }

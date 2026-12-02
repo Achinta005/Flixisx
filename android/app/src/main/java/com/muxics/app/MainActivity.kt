@@ -83,7 +83,7 @@ private fun Root() {
     val flixNav = remember { FlixNav() }   // kept here so Movies keeps its place while Music is showing
     var req by remember { mutableStateOf<Req?>(null) }
     val ui = remember { Ui { req = it } }
-    // Android 13+ needs a runtime permission for the playback notification.
+    // Android 13+ needs a runtime permission for playback and offline download notifications.
     val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33) notif.launch(Manifest.permission.POST_NOTIFICATIONS) }
 

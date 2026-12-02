@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.compose.runtime.*
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
@@ -39,9 +40,10 @@ class ToastState {
 enum class AppMode { MUSIC, VIDEO }
 
 class Vm(app: Application) : AndroidViewModel(app) {
-    val prefs = Prefs(app)
-    val api = Api(prefs)
-    val dl = OfflineManager(app, api, prefs)
+    private val muxics = app as MuxicsApp
+    val prefs = muxics.prefs
+    val api = muxics.api
+    val dl = muxics.offline
     val playback = Playback(app, api, dl)
     val toast = ToastState()
 
@@ -91,6 +93,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     }
 
     fun logout() {
+        dl.cancelAll()
         viewModelScope.launch { runCatching { api.logout() } }
         PlayerHolder.get(getApplication<Application>()).run { stop(); clearMediaItems() }
         Session.clear(getApplication<Application>()); authed = false
@@ -169,7 +172,12 @@ class Vm(app: Application) : AndroidViewModel(app) {
     private fun markPlayed(t: Track) { played = (listOf(t.id) + played.filter { it != t.id }).take(20); prefs.played = played }
 
     init {
-        Session.onExpired = { authed = false }
+        Session.onExpired = {
+            ContextCompat.getMainExecutor(app).execute {
+                dl.cancelAll()
+                authed = false
+            }
+        }
         playback.onPlayed = ::markPlayed
         runCatching {
             prefs.cache("tracks")?.let { tracks = parseTracks(it); playback.restore(tracks) }
@@ -201,9 +209,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 prefs.putCache("tracks", tr); prefs.putCache("folders", fo)
                 p.getOrNull()?.let { playlists = parsePlaylists(it); prefs.putCache("playlists", it) }
                 if (p.isFailure && !offline && !silent) say("Playlists unavailable — the server may need updating", "error")
+                dl.syncLibrary(tracks)
                 runCatching { JSONObject(api.profile()).let { updateRemotePhoto(if (it.isNull("photoUrl")) null else it.optString("photoUrl").takeIf { u -> u.isNotBlank() }) } }
                 offline = false; lastRefresh = SystemClock.elapsedRealtime()
-                if (dl.enabled) syncOffline()
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) { offline = true; if (!silent && (loaded || tracks.isEmpty())) fail(e) }
             loading = false; loaded = true
@@ -264,36 +272,6 @@ class Vm(app: Application) : AndroidViewModel(app) {
         PlaylistDetail(summary, (0 until ids.length()).mapNotNull { byId[ids.getString(it)] })
     }
     suspend fun reorder(p: Playlist, ids: List<String>) { runCatching { api.reorderPlaylist(p.id, ids) }.onFailure(::fail) }
-
-    // ── offline ──
-    /** Cache playlist order for offline use, then make pins follow the server (deleted songs/playlists, new members). */
-    private fun syncOffline() = viewModelScope.launch {
-        runCatching {
-            val orders = HashMap<String, List<String>>()
-            runCatching {
-                val arr = JSONObject(api.sync()).getJSONArray("playlists")
-                for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); val a = o.getJSONArray("trackIds"); orders[o.getString("_id")] = (0 until a.length()).map { a.getString(it) } }
-            }.onFailure {
-                // Older server without /sync: fetch each playlist.
-                for (p in playlists) runCatching { orders[p.id] = parsePlaylistDetail(api.playlist(p.id)).tracks.map { it.id } }
-            }
-            withContext(Dispatchers.IO) { orders.forEach { (id, l) -> dl.putKv("plo_$id", JSONArray(l).toString()) } }
-            reconcileOffline()
-        }
-    }
-
-    /**
-     * Offline mode keeps all MUSIC: drop songs deleted on the server, download any missing song (honours Wi-Fi only).
-     * Movies are never auto-downloaded (1-10 GB each); the player's Download button is the explicit opt-in for those.
-     */
-    private suspend fun reconcileOffline() {
-        val everything = tracks.map { it.id }.toSet()          // deletion check must see movies too
-        val gone = dl.pins.values.flatten().filter { it !in everything }.toSet()
-        if (gone.isNotEmpty()) dl.dropSongs(gone)
-        // Undo what an earlier build queued: library-pinned movies (frees their files; movies you downloaded yourself stay).
-        dl.release(tracks.filter { it.kind == "video" }.map { it.id }, OWNER_LIBRARY)
-        dl.enqueue(tracks.filter { it.kind != "video" }.map { it.id }, OWNER_LIBRARY)
-    }
 
     // ── tracks ──
     /** Hide immediately, delete on the server after the Undo window. */

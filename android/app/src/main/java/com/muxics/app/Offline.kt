@@ -2,17 +2,25 @@ package com.muxics.app
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.util.Log
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.Call
 import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 
 /**
  * Local database for offline playback:
@@ -20,15 +28,20 @@ import java.io.File
  *  pins      – which owner ("playlist:<id>", "folder:<id>", "song:<id>", "library") wants a song offline
  *  kv        – cached metadata (playlist track order) so playlists open without the server
  */
-class OfflineDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "offline.db", null, 2) {
+class OfflineDb(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, "offline.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE downloads(song_id TEXT PRIMARY KEY, size INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE downloads(song_id TEXT PRIMARY KEY, size INTEGER NOT NULL, lossy INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE pins(song_id TEXT NOT NULL, owner TEXT NOT NULL, PRIMARY KEY(song_id, owner))")
         db.execSQL("CREATE INDEX idx_pins_owner ON pins(owner)")
         db.execSQL("CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT NOT NULL)")
     }
-    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {
-        if (o < 2) db.execSQL("ALTER TABLE downloads ADD COLUMN lossy INTEGER NOT NULL DEFAULT 0")
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // Some version 2 databases were created without the lossy column.
+        val hasLossy = db.rawQuery("PRAGMA table_info(downloads)", null).use { columns ->
+            val name = columns.getColumnIndexOrThrow("name")
+            generateSequence { if (columns.moveToNext()) columns.getString(name) else null }.any { it == "lossy" }
+        }
+        if (!hasLossy) db.execSQL("ALTER TABLE downloads ADD COLUMN lossy INTEGER NOT NULL DEFAULT 0")
     }
 }
 
@@ -43,86 +56,108 @@ const val OWNER_LIBRARY = "library"
  */
 class OfflineManager(private val ctx: Context, private val api: Api, private val prefs: Prefs) {
     private val db = OfflineDb(ctx)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val pinChanges = Mutex()
+    private val transfers = Semaphore(2)
+    private val encoders = Semaphore(1)
     val dir = File(ctx.filesDir, "offline").apply { mkdirs() }
 
     var enabled by mutableStateOf(prefs.offlineEnabled); private set
     var wifiOnly by mutableStateOf(prefs.wifiOnly); private set
     var quality by mutableStateOf(OfflineQuality.of(prefs.offlineQuality)); private set
-    /** One transcode at a time: it is CPU/battery heavy and this keeps memory flat. */
-    private val transcodeLock = kotlinx.coroutines.sync.Semaphore(1)
-    /** songId -> bytes, for fully downloaded songs. */
-    var done by mutableStateOf<Map<String, Long>>(emptyMap()); private set
-    /** owner -> pinned song ids. */
-    var pins by mutableStateOf<Map<String, Set<String>>>(emptyMap()); private set
-    /** Downloaded songs that were compressed on this device (the server still has the original quality). */
-    var lossy by mutableStateOf<Set<String>>(emptySet()); private set
-    val progress = mutableStateMapOf<String, Float>()
-    val waiting = mutableStateListOf<String>()
+    private val saved = mutableStateMapOf<String, Long>()
+    private var pins = emptyMap<String, Set<String>>()
+    private val lossy = mutableStateMapOf<String, Boolean>()
+    private val songProgress = mutableStateMapOf<String, Float>()
+    val progress: Map<String, Float> get() = songProgress
+    private val waiting = mutableStateListOf<String>()
     var failed by mutableStateOf<Set<String>>(emptySet()); private set
     var batchTotal by mutableIntStateOf(0); private set
     var batchDone by mutableIntStateOf(0); private set
     var usageBytes by mutableLongStateOf(0L); private set
+    var preparingLibrary by mutableStateOf(false); private set
+    var waitingForNetwork by mutableStateOf(false); private set
 
+    private var librarySync: Job? = null
+    private var pendingEnqueues = 0
+    private var queueGeneration = 0
     private val active = HashMap<String, Job>()
     private val calls = HashMap<String, Call>()
+    private val interruptedCalls = HashSet<Call>()
+    private var localSaves = 0
 
-    val busy: Boolean get() = active.isNotEmpty() || waiting.isNotEmpty()
+    val savingLocally: Boolean get() = localSaves > 0
+
+    val busy: Boolean get() = progress.isNotEmpty() || waiting.isNotEmpty()
+    val hasWork: Boolean get() = busy || preparingLibrary || pendingEnqueues > 0
     val batchProgress: Float get() {
         if (batchTotal == 0) return 0f
         return ((batchDone + progress.values.sum()) / batchTotal).coerceIn(0f, 1f)
     }
 
-    init {
-        scope.launch {
-            withContext(Dispatchers.IO) {
-                File(dir, ".nomedia").runCatching { if (!exists()) createNewFile() }
-                dir.listFiles()?.filter { it.name.endsWith(".part") || it.name.endsWith(".enc") }?.forEach { it.delete() }
-                // forget rows whose file vanished
-                val w = db.writableDatabase
-                val rows = ArrayList<String>()
-                w.rawQuery("SELECT song_id FROM downloads", null).use { while (it.moveToNext()) rows += it.getString(0) }
-                rows.filter { !File(dir, "$it.dat").exists() }.forEach { w.delete("downloads", "song_id=?", arrayOf(it)) }
+    private val initialized = scope.launch {
+        val existing = withContext(Dispatchers.IO) {
+            File(dir, ".nomedia").runCatching { if (!exists()) createNewFile() }
+            dir.listFiles()?.filter { it.name.endsWith(".part") || it.name.endsWith(".enc") }?.forEach { it.delete() }
+            val w = db.writableDatabase
+            val rows = mutableMapOf<String, Long>()
+            val compressed = mutableSetOf<String>()
+            val missing = mutableListOf<String>()
+            w.rawQuery("SELECT song_id,size,lossy FROM downloads", null).use { r ->
+                while (r.moveToNext()) {
+                    val id = r.getString(0)
+                    if (!File(dir, "$id.dat").isFile) {
+                        missing += id
+                    } else {
+                        rows[id] = r.getLong(1)
+                        if (r.getInt(2) == 1) compressed += id
+                    }
+                }
             }
-            reload(); refreshUsage()
+            missing.forEach { w.delete("downloads", "song_id=?", arrayOf(it)) }
+            Triple(rows, compressed, readPins())
         }
+        saved.putAll(existing.first)
+        existing.second.forEach { lossy[it] = true }
+        pins = existing.third
+        usageBytes = saved.values.sum()
     }
 
-    // ── settings ──
-    fun updateEnabled(v: Boolean) { enabled = v; prefs.offlineEnabled = v }
-    fun updateWifiOnly(v: Boolean) { wifiOnly = v; prefs.wifiOnly = v }
+    fun updateEnabled(v: Boolean) {
+        enabled = v
+        prefs.offlineEnabled = v
+        if (v) syncLibrary() else cancelAll()
+    }
+
+    fun updateWifiOnly(v: Boolean) {
+        wifiOnly = v
+        prefs.wifiOnly = v
+        checkNetwork()
+    }
+
     /** Applies to songs downloaded from now on; existing files are kept as they are. */
     fun updateQuality(q: OfflineQuality) { quality = q; prefs.offlineQuality = q.name }
 
-    // ── state ──
-    private suspend fun reload() {
-        val d = withContext(Dispatchers.IO) {
-            val r = db.readableDatabase
-            val d = HashMap<String, Long>(); val l = HashSet<String>()
-            r.rawQuery("SELECT song_id,size,lossy FROM downloads", null).use { while (it.moveToNext()) { d[it.getString(0)] = it.getLong(1); if (it.getInt(2) == 1) l += it.getString(0) } }
-            val p = HashMap<String, MutableSet<String>>()
-            r.rawQuery("SELECT owner,song_id FROM pins", null).use { while (it.moveToNext()) p.getOrPut(it.getString(0)) { HashSet() }.add(it.getString(1)) }
-            Triple(d, p, l)
+    private fun readPins(): Map<String, Set<String>> {
+        val result = HashMap<String, MutableSet<String>>()
+        db.readableDatabase.rawQuery("SELECT owner,song_id FROM pins", null).use {
+            while (it.moveToNext()) result.getOrPut(it.getString(0)) { HashSet() }.add(it.getString(1))
         }
-        done = d.first; pins = d.second; lossy = d.third
-    }
-
-    suspend fun refreshUsage() {
-        usageBytes = withContext(Dispatchers.IO) { dir.listFiles()?.filter { it.isFile && it.name != ".nomedia" }?.sumOf { it.length() } ?: 0L }
+        return result
     }
 
     /** Any usable connection (ignores the Wi-Fi-only download setting). */
     fun isOnline(): Boolean {
-        val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return false
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
     /** File to play: a compressed copy is used only while offline; online we stream the original quality. */
     fun playbackFile(id: String): File? = localFile(id)?.takeIf { id !in lossy || !isOnline() }
 
-    fun localFile(id: String): File? = if (id in done) File(dir, "$id.dat").takeIf { it.exists() } else null
-    fun isDone(id: String) = id in done
+    fun localFile(id: String): File? = if (id in saved) File(dir, "$id.dat").takeIf { it.exists() } else null
+    fun isDone(id: String) = id in saved
     fun isWorking(id: String) = id in progress || id in waiting
     fun ownersOf(id: String): List<String> = pins.filterValues { id in it }.keys.toList()
 
@@ -133,165 +168,386 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
     }
 
     fun networkAllowed(): Boolean {
-        val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return false
-        val net = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(net) ?: return false
-        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return false
-        return !(wifiOnly && cm.isActiveNetworkMetered)
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            (!wifiOnly || caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
     }
 
-    // ── metadata kv ──
+    internal fun checkNetwork() {
+        waitingForNetwork = busy && !networkAllowed()
+        if (waitingForNetwork) {
+            calls.values.forEach { call ->
+                interruptedCalls.add(call)
+                call.cancel()
+            }
+        }
+        pump()
+    }
+
     fun putKv(k: String, v: String) {
         db.writableDatabase.insertWithOnConflict("kv", null, ContentValues().apply { put("k", k); put("v", v) }, SQLiteDatabase.CONFLICT_REPLACE)
     }
+
     fun getKv(k: String): String? =
         db.readableDatabase.rawQuery("SELECT v FROM kv WHERE k=?", arrayOf(k)).use { if (it.moveToFirst()) it.getString(0) else null }
 
-    // ── download / release ──
-    /** Pin [ids] to [owner] and download what is missing. [onResult]: songs queued, or -1 if blocked (offline / Wi-Fi only). */
-    fun download(ids: Collection<String>, owner: String, onResult: (Int) -> Unit = {}) {
-        scope.launch { onResult(enqueue(ids, owner)) }
+    /** Start from the settings toggle, or reuse the tracks an ordinary library refresh already fetched. */
+    fun syncLibrary(tracks: List<Track>? = null) {
+        if (!enabled || librarySync?.isActive == true) return
+        preparingLibrary = true
+        if (tracks == null || tracks.any { it.kind != "video" && it.id !in saved && !isWorking(it.id) }) {
+            startDownloadService()
+        }
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                var fresh = true
+                val library = tracks ?: try {
+                    parseTracks(api.tracks())
+                } catch (e: IOException) {
+                    fresh = false
+                    prefs.cache("tracks")?.let(::parseTracks) ?: throw e
+                }
+                initialized.join()
+                pinChanges.withLock {
+                    if (fresh) {
+                        val currentIds = library.mapTo(HashSet()) { it.id }
+                        val removed = pins.values.flatten().filter { it !in currentIds }.toSet()
+                        unpin(removed, null)
+                        val libraryVideos = library.filter { it.kind == "video" && it.id in pins[OWNER_LIBRARY].orEmpty() }
+                        unpin(libraryVideos.map { it.id }, OWNER_LIBRARY)
+                    }
+                    enqueue(library.filter { it.kind != "video" }.map { it.id }, OWNER_LIBRARY, queueGeneration)
+                }
+                // Playlist metadata does not need to delay the first song transfer.
+                if (fresh) cachePlaylistOrder()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("OfflineManager", "Could not sync the offline library", e)
+            } finally {
+                if (librarySync === currentCoroutineContext().job) preparingLibrary = false
+            }
+        }
+        librarySync = job
+        job.start()
     }
 
-    suspend fun enqueue(ids: Collection<String>, owner: String): Int {
-        if (!networkAllowed()) return -1
+    private suspend fun cachePlaylistOrder() {
+        val orders = HashMap<String, List<String>>()
+        try {
+            val playlists = JSONObject(api.sync()).getJSONArray("playlists")
+            for (i in 0 until playlists.length()) {
+                val playlist = playlists.getJSONObject(i)
+                val tracks = playlist.getJSONArray("trackIds")
+                orders[playlist.getString("_id")] = List(tracks.length()) { tracks.getString(it) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            for (playlist in parsePlaylists(api.playlists())) {
+                try {
+                    orders[playlist.id] = parsePlaylistDetail(api.playlist(playlist.id)).tracks.map { it.id }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("OfflineManager", "Could not cache playlist order", e)
+                }
+            }
+        }
         withContext(Dispatchers.IO) {
+            orders.forEach { (id, ids) -> putKv("plo_$id", JSONArray(ids).toString()) }
+        }
+    }
+
+    private fun startDownloadService() {
+        try {
+            ctx.startForegroundService(Intent(ctx, OfflineDownloadService::class.java))
+        } catch (e: IllegalStateException) {
+            Log.w("OfflineManager", "Could not start the offline download service", e)
+        }
+    }
+
+    /** Pin [ids] to [owner] and download what is missing. [onResult] gets the queued count, or -1 if blocked. */
+    fun download(ids: Collection<String>, owner: String, onResult: (Int) -> Unit = {}) {
+        if (!networkAllowed()) {
+            onResult(-1)
+            return
+        }
+        val generation = queueGeneration
+        pendingEnqueues++
+        startDownloadService()
+        scope.launch {
+            try {
+                initialized.join()
+                val added = pinChanges.withLock {
+                    enqueue(ids, owner, generation)
+                }
+                onResult(added)
+            } finally {
+                pendingEnqueues--
+            }
+        }
+    }
+
+    private suspend fun enqueue(ids: Collection<String>, owner: String, generation: Int): Int {
+        if (ids.isEmpty() || generation != queueGeneration) return 0
+        pins = withContext(Dispatchers.IO) {
             val w = db.writableDatabase
             w.beginTransaction()
             try {
-                ids.forEach { w.insertWithOnConflict("pins", null, ContentValues().apply { put("song_id", it); put("owner", owner) }, SQLiteDatabase.CONFLICT_IGNORE) }
+                ids.forEach {
+                    w.insertWithOnConflict("pins", null, ContentValues().apply {
+                        put("song_id", it); put("owner", owner)
+                    }, SQLiteDatabase.CONFLICT_IGNORE)
+                }
                 w.setTransactionSuccessful()
-            } finally { w.endTransaction() }
+            } finally {
+                w.endTransaction()
+            }
+            readPins()
         }
-        val idle = !busy
-        var added = 0
-        for (id in ids) { if (id in done || id in active || id in waiting) continue; waiting += id; added++ }
-        if (idle) { batchTotal = 0; batchDone = 0; failed = emptySet() }
-        batchTotal += added
-        reload(); pump()
-        return added
+        // A new batch can arrive while jobs from the previous batch are cleaning up.
+        active.values.filter { it.isCancelled }.joinAll()
+        if (generation != queueGeneration) return 0
+        val queued = waiting.toHashSet()
+        val added = ids.distinct().filter { it !in saved && it !in active && it !in queued }
+        if (added.isEmpty()) return 0
+        addToBatch(added)
+        return added.size
     }
 
     fun retryFailed() {
-        if (!networkAllowed()) return
-        val ids = failed.toList(); failed = emptySet()
-        ids.forEach { if (it !in waiting && it !in active) waiting += it }
-        batchTotal += ids.size; pump()
+        if (failed.isEmpty()) return
+        val ids = failed.filter { it !in saved && !isWorking(it) }
+        if (ids.isEmpty()) return
+        addToBatch(ids)
+        startDownloadService()
+    }
+
+    private fun addToBatch(ids: List<String>) {
+        if (!busy) {
+            batchTotal = 0
+            batchDone = 0
+            failed = emptySet()
+        } else {
+            val retrying = failed.intersect(ids.toSet())
+            batchDone -= retrying.size
+            batchTotal -= retrying.size
+            failed = failed - retrying
+        }
+        waiting.addAll(ids)
+        batchTotal += ids.size
+        checkNetwork()
     }
 
     private fun pump() {
-        while (active.size < 2 && waiting.isNotEmpty()) {
+        if (waiting.isEmpty() || waitingForNetwork) return
+        // A song being encoded can overlap two network transfers without increasing server concurrency.
+        while (active.size < 3 && waiting.isNotEmpty()) {
             val id = waiting.removeAt(0)
-            active[id] = scope.launch { runDownload(id) }
+            songProgress[id] = 0f
+            val job = scope.launch(start = CoroutineStart.LAZY) { runDownload(id, quality) }
+            active[id] = job
+            job.start()
         }
     }
 
-    private suspend fun runDownload(id: String) {
-        val final = File(dir, "$id.dat"); val tmp = File(dir, "$id.dat.part")
-        progress[id] = 0f
-        var ok = false; var cancelled = false
-        try {
-            withContext(Dispatchers.IO) {
-                // Server sheds bulk downloads (503/429) when busy or low on memory: wait as told and retry.
-                var attempt = 0
-                while (true) {
-                    ensureActive()
-                    val req = Request.Builder().url(api.streamUrl(id)).header("X-Flixisx-Purpose", "download").build()
-                    val call = api.http.newCall(req); calls[id] = call
-                    val busy = call.execute().use { r ->
-                        if (r.code == 503 || r.code == 429) {
+    private suspend fun transfer(id: String, tmp: File, downloadShare: Float) = transfers.withPermit {
+        val request = Request.Builder().url(api.streamUrl(id)).header("X-Flixisx-Purpose", "download").build()
+        var attempt = 0
+        while (true) {
+            while (!networkAllowed()) delay(1000)
+            val call = api.http.newCall(request)
+            calls[id] = call
+            val retryAfter = try {
+                withContext(Dispatchers.IO) {
+                    call.execute().use { response ->
+                        if (response.code == 503 || response.code == 429) {
                             if (attempt >= 8) throw ApiError("Server busy")
-                            val w = (r.header("Retry-After")?.trim()?.toLongOrNull()?.times(1000) ?: (2000L shl minOf(attempt, 4))).coerceIn(1000L, 30_000L)
-                            attempt++; return@use w
+                            val wait = response.header("Retry-After")?.trim()?.toLongOrNull()?.times(1000)
+                            val fallback = 2000L shl minOf(attempt++, 4)
+                            return@use (wait ?: fallback).coerceIn(1000L, 30_000L)
                         }
-                        if (!r.isSuccessful) throw ApiError("HTTP ${r.code}")
-                        val body = r.body ?: throw ApiError("Empty response")
+                        if (!response.isSuccessful) throw ApiError("HTTP ${response.code}")
+                        val body = response.body ?: throw ApiError("Empty response")
                         val total = body.contentLength()
-                        val dlShare = if (quality.kbps > 0) 0.7f else 1f
-                        body.byteStream().use { input -> tmp.outputStream().use { out ->
-                            val buf = ByteArray(32 * 1024); var got = 0L; var n: Int; var last = 0L
-                            while (input.read(buf).also { n = it } >= 0) {
-                                ensureActive(); out.write(buf, 0, n); got += n
-                                if (total > 0) { val now = System.nanoTime(); if (now - last > 250_000_000L) { last = now; progress[id] = (got.toFloat() / total).coerceIn(0f, 1f) * dlShare } }
+                        var received = 0L
+                        var last = 0L
+                        body.byteStream().use { input ->
+                            tmp.outputStream().use { out ->
+                                val buffer = ByteArray(128 * 1024)
+                                while (true) {
+                                    ensureActive()
+                                    val read = input.read(buffer)
+                                    if (read < 0) break
+                                    out.write(buffer, 0, read)
+                                    received += read
+                                    val now = System.nanoTime()
+                                    if (total > 0 && now - last >= 250_000_000L) {
+                                        last = now
+                                        val fraction = (received.toFloat() / total).coerceIn(0f, 1f) * downloadShare
+                                        withContext(Dispatchers.Main) { songProgress[id] = fraction }
+                                    }
+                                }
                             }
-                        } }
+                        }
+                        if (received == 0L || (total >= 0L && received != total)) throw ApiError("Incomplete download")
                         0L
                     }
-                    if (busy == 0L) break
-                    delay(busy)
                 }
-                // Compress to AAC to save space (skipped when the song is already small / unsupported).
-                val q = quality
-                var wasConverted = false
-                if (q.kbps > 0) {
-                    val enc = File(dir, "$id.dat.enc")
-                    val converted = transcodeLock.withPermit {
-                        Transcoder.toAac(tmp, enc, q.kbps) { progress[id] = 0.7f + it * 0.3f }
+            } catch (e: IOException) {
+                if (call !in interruptedCalls && networkAllowed()) throw e
+                songProgress[id] = 0f
+                continue
+            } finally {
+                calls.remove(id)
+                interruptedCalls.remove(call)
+            }
+            if (retryAfter == 0L) break
+            delay(retryAfter)
+        }
+        songProgress[id] = downloadShare
+    }
+
+    private suspend fun runDownload(id: String, q: OfflineQuality) {
+        val final = File(dir, "$id.dat")
+        val tmp = File(dir, "$id.dat.part")
+        val encoded = File(dir, "$id.dat.enc")
+        var savedFile = false
+        var localSave = false
+        try {
+            val downloadShare = if (q.kbps > 0) 0.7f else 1f
+            transfer(id, tmp, downloadShare)
+            localSave = true
+            localSaves++
+            val compressed = q.kbps > 0 && encoders.withPermit {
+                withContext(Dispatchers.IO) {
+                    var last = 0L
+                    Transcoder.toAac(tmp, encoded, q.kbps) {
+                        val now = System.nanoTime()
+                        if (now - last >= 250_000_000L) {
+                            last = now
+                            songProgress[id] = downloadShare + it * (1f - downloadShare)
+                        }
+                    } && encoded.length() in 1 until tmp.length()
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            withContext(NonCancellable) {
+                val size = withContext(Dispatchers.IO) {
+                    val source = if (compressed) encoded else tmp
+                    if (!source.renameTo(final)) throw ApiError("Couldn't save file")
+                    try {
+                        db.writableDatabase.replaceOrThrow("downloads", null, ContentValues().apply {
+                            put("song_id", id); put("size", final.length()); put("lossy", if (compressed) 1 else 0)
+                        })
+                    } catch (e: Exception) {
+                        final.delete()
+                        throw e
                     }
-                    if (converted && enc.length() > 0 && enc.length() < tmp.length()) { tmp.delete(); enc.renameTo(tmp); wasConverted = true } else enc.delete()
+                    final.length()
                 }
-                if (!tmp.renameTo(final)) throw ApiError("Couldn't save file")
-                db.writableDatabase.insertWithOnConflict("downloads", null, ContentValues().apply { put("song_id", id); put("size", final.length()); put("lossy", if (wasConverted) 1 else 0) }, SQLiteDatabase.CONFLICT_REPLACE)
+                if (compressed) lossy[id] = true
+                usageBytes += size - (saved.put(id, size) ?: 0L)
+                savedFile = true
             }
-            ok = true
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            cancelled = !currentCoroutineContext().isActive || e is CancellationException
-            tmp.delete()
-            if (cancelled && e is CancellationException) { finish(id, ok, cancelled); throw e }
-        }
-        finish(id, ok, cancelled)
-    }
-
-    private suspend fun finish(id: String, ok: Boolean, cancelled: Boolean) = withContext(NonCancellable) {
-        calls.remove(id); progress.remove(id); active.remove(id)
-        if (!cancelled) { batchDone++; if (!ok) failed = failed + id }
-        reload(); refreshUsage(); pump()
-    }
-
-    fun remove(ids: Collection<String>, owner: String, onResult: (Int) -> Unit = {}) { scope.launch { onResult(release(ids, owner)) } }
-
-    /** Unpin [ids] from [owner]; delete files nobody else still wants. Returns how many files were deleted. */
-    suspend fun release(ids: Collection<String>, owner: String): Int {
-        val orphans = withContext(Dispatchers.IO) {
-            val w = db.writableDatabase
-            ids.filter { id ->
-                w.delete("pins", "song_id=? AND owner=?", arrayOf(id, owner))
-                DatabaseUtils.queryNumEntries(w, "pins", "song_id=?", arrayOf(id)) == 0L
+            Log.w("OfflineManager", "Offline download failed", e)
+        } finally {
+            val job = currentCoroutineContext().job
+            withContext(NonCancellable) {
+                withContext(Dispatchers.IO) {
+                    tmp.delete()
+                    encoded.delete()
+                }
+                songProgress.remove(id)
+                active.remove(id)
+                if (localSave) localSaves--
+                if (job.isActive) {
+                    batchDone++
+                    if (!savedFile) failed = failed + id
+                }
+                checkNetwork()
             }
         }
-        deleteSongs(orphans)
-        return orphans.size
     }
 
-    /** Songs removed from the server: drop every pin and the file. */
-    suspend fun dropSongs(ids: Collection<String>) {
-        withContext(Dispatchers.IO) { val w = db.writableDatabase; ids.forEach { w.delete("pins", "song_id=?", arrayOf(it)) } }
-        deleteSongs(ids.toList())
-    }
-
-    private suspend fun deleteSongs(ids: List<String>) {
-        ids.forEach { id -> waiting.remove(id); active[id]?.cancel(); calls[id]?.cancel() }
-        withContext(Dispatchers.IO) {
-            val w = db.writableDatabase
-            ids.forEach { id -> File(dir, "$id.dat").delete(); File(dir, "$id.dat.part").delete(); w.delete("downloads", "song_id=?", arrayOf(id)) }
+    fun remove(ids: Collection<String>, owner: String, onResult: (Int) -> Unit = {}) {
+        scope.launch {
+            initialized.join()
+            onResult(pinChanges.withLock { unpin(ids, owner) })
         }
-        reload(); refreshUsage()
+    }
+
+    /** Remove the requested pins, then remove any files without an owner. */
+    private suspend fun unpin(ids: Collection<String>, owner: String?): Int {
+        if (ids.isEmpty()) return 0
+        return withContext(NonCancellable) {
+            val orphans = withContext(Dispatchers.IO) {
+                val w = db.writableDatabase
+                ids.filter { id ->
+                    if (owner == null) w.delete("pins", "song_id=?", arrayOf(id))
+                    else w.delete("pins", "song_id=? AND owner=?", arrayOf(id, owner))
+                    DatabaseUtils.queryNumEntries(w, "pins", "song_id=?", arrayOf(id)) == 0L
+                }
+            }
+            val jobs = orphans.mapNotNull { active[it] }
+            val removedPending = orphans.count { waiting.remove(it) } + jobs.count { it.isActive }
+            batchTotal = (batchTotal - removedPending).coerceAtLeast(0)
+            jobs.forEach { it.cancel() }
+            orphans.forEach { calls[it]?.cancel() }
+            jobs.joinAll()
+            pins = withContext(Dispatchers.IO) {
+                val w = db.writableDatabase
+                orphans.forEach { id ->
+                    File(dir, "$id.dat").delete()
+                    w.delete("downloads", "song_id=?", arrayOf(id))
+                }
+                readPins()
+            }
+            orphans.forEach { id ->
+                usageBytes -= saved.remove(id) ?: 0L
+                lossy.remove(id)
+            }
+            failed = failed - orphans.toSet()
+            orphans.size
+        }
     }
 
     fun cancelAll() {
-        waiting.clear(); calls.values.forEach { it.cancel() }; active.values.forEach { it.cancel() }
-        batchTotal = 0; batchDone = 0
+        queueGeneration++
+        librarySync?.cancel()
+        waiting.clear()
+        active.values.toList().forEach { it.cancel() }
+        calls.values.forEach { it.cancel() }
+        batchTotal = 0
+        batchDone = 0
+        failed = emptySet()
+        waitingForNetwork = false
     }
 
     /** Settings → Clear cache: remove every offline copy and all pins. Library metadata stays. */
     fun clearAll(onDone: () -> Unit = {}) {
+        cancelAll()
         scope.launch {
-            cancelAll()
-            withContext(Dispatchers.IO) {
-                dir.listFiles()?.filter { it.isFile && it.name != ".nomedia" }?.forEach { it.delete() }
-                val w = db.writableDatabase; w.delete("downloads", null, null); w.delete("pins", null, null)
+            initialized.join()
+            pinChanges.withLock {
+                active.values.toList().joinAll()
+                withContext(Dispatchers.IO) {
+                    dir.listFiles()?.filter { it.isFile && it.name != ".nomedia" }?.forEach { it.delete() }
+                    val w = db.writableDatabase
+                    w.delete("downloads", null, null)
+                    w.delete("pins", null, null)
+                }
+                saved.clear()
+                lossy.clear()
+                pins = emptyMap()
+                usageBytes = 0
             }
-            failed = emptySet(); reload(); refreshUsage(); onDone()
+            onDone()
         }
     }
 }
