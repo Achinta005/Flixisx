@@ -116,6 +116,7 @@ class OfflineDownloadService : Service() {
 
     private fun statusText() = when {
         downloads.waitingForNetwork && !downloads.savingLocally -> if (downloads.wifiOnly) "Waiting for Wi-Fi" else "Waiting for a connection"
+        downloads.finishingLocally -> "Saving on this device · ${downloads.batchPercent()}%"
         downloads.busy -> "${downloads.batchDone} of ${downloads.batchTotal} processed · ${downloads.batchPercent()}%"
         else -> "Syncing the offline library…"
     }

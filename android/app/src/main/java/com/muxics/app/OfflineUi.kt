@@ -49,6 +49,7 @@ fun OfflineSettingsCard() {
                 LinearProgressIndicator(progress = { if (dl.busy) dl.batchProgress else frac }, Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = M.secondary, trackColor = M.highest)
                 when {
                     dl.waitingForNetwork -> Text(if (dl.wifiOnly) "Waiting for Wi-Fi" else "Waiting for a connection", style = Ty.labelMd, color = M.onVariant)
+                    dl.finishingLocally -> Text("Saving on this device…", style = Ty.labelMd, color = M.secondary)
                     dl.busy -> Text("Downloading ${dl.batchDone}/${dl.batchTotal}…", style = Ty.labelMd, color = M.secondary)
                     dl.preparingLibrary -> Text("Syncing the offline library…", style = Ty.labelMd, color = M.secondary)
                     dl.failed.isNotEmpty() -> SoftButton("Retry ${dl.failed.size} failed", Icons.Outlined.Refresh) { dl.retryFailed() }

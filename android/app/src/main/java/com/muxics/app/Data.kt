@@ -112,6 +112,18 @@ class Api(private val prefs: Prefs) {
     private val base get() = "${prefs.serverUrl}/api/flixisx"
 
     fun streamUrl(id: String) = "$base/stream/$id"
+    // Signed media URLs already authorize the request. Keep the app's login out of it.
+    internal val workerMediaHttp: OkHttpClient by lazy {
+        http.newBuilder().apply {
+            interceptors().clear()
+            authenticator(Authenticator.NONE)
+            followRedirects(false)
+        }.build()
+    }
+
+    internal suspend fun offlineTickets(ids: List<String>) =
+        JSONObject(call("POST", "stream/tickets", JSONObject().put("ids", JSONArray(ids))))
+
     fun coverUrl(id: String, v: Int = 0) = "$base/tracks/$id/cover" + if (v > 0) "?v=$v" else ""
 
     private suspend fun call(method: String, path: String, body: JSONObject? = null): String = withContext(Dispatchers.IO) {

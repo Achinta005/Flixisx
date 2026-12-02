@@ -1,5 +1,6 @@
 package com.muxics.app
 
+import android.app.ActivityManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -8,6 +9,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
@@ -16,6 +18,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.Call
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -59,7 +63,14 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val pinChanges = Mutex()
     private val transfers = Semaphore(2)
-    private val encoders = Semaphore(1)
+    private val encoders = OfflineEncoders(
+        if (ctx.getSystemService(ActivityManager::class.java).isLowRamDevice ||
+            Runtime.getRuntime().availableProcessors() < 4) 1 else 2,
+    )
+    private val ticketLookup = Mutex()
+    private data class MediaTicket(val url: HttpUrl?, val expiresAt: Long)
+    private val tickets = HashMap<String, MediaTicket>()
+    private var ticketRetryAt = 0L
     val dir = File(ctx.filesDir, "offline").apply { mkdirs() }
 
     var enabled by mutableStateOf(prefs.offlineEnabled); private set
@@ -84,9 +95,10 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
     private val active = HashMap<String, Job>()
     private val calls = HashMap<String, Call>()
     private val interruptedCalls = HashSet<Call>()
-    private var localSaves = 0
+    private var localSaves by mutableIntStateOf(0)
 
     val savingLocally: Boolean get() = localSaves > 0
+    val finishingLocally: Boolean get() = savingLocally && localSaves == progress.size && waiting.isEmpty()
 
     val busy: Boolean get() = progress.isNotEmpty() || waiting.isNotEmpty()
     val hasWork: Boolean get() = busy || preparingLibrary || pendingEnqueues > 0
@@ -347,8 +359,8 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
 
     private fun pump() {
         if (waiting.isEmpty() || waitingForNetwork) return
-        // A song being encoded can overlap two network transfers without increasing server concurrency.
-        while (active.size < 3 && waiting.isNotEmpty()) {
+        // Allow local encoding to overlap transfers while keeping network concurrency at two.
+        while (active.size < 2 + encoders.capacity && waiting.isNotEmpty()) {
             val id = waiting.removeAt(0)
             songProgress[id] = 0f
             val job = scope.launch(start = CoroutineStart.LAZY) { runDownload(id, quality) }
@@ -357,53 +369,95 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
         }
     }
 
+    private suspend fun mediaTicket(id: String): HttpUrl? = ticketLookup.withLock {
+        val now = SystemClock.elapsedRealtime()
+        tickets[id]?.takeIf { it.expiresAt > now }?.let { return@withLock it.url }
+        if (ticketRetryAt > now) return@withLock null
+
+        val ids = (listOf(id) + active.keys + waiting.take(30)).distinct().take(32)
+        val response = try {
+            api.offlineTickets(ids)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiError) {
+            ticketRetryAt = now + if (e.status == 404) 30 * 60_000 else 60_000
+            return@withLock null
+        } catch (_: Exception) {
+            ticketRetryAt = now + 60_000
+            return@withLock null
+        }
+        val expires = (response.optLong("expiresIn").coerceIn(0, 900) - 30) * 1_000
+        if (expires <= 0) {
+            ticketRetryAt = now + 60_000
+            return@withLock null
+        }
+        val urls = response.optJSONObject("tickets")
+        for (track in ids) {
+            val url = urls?.optString(track)?.toHttpUrlOrNull()?.takeIf {
+                it.isHttps && it.username.isEmpty() && it.password.isEmpty() &&
+                    it.encodedPath == "/__gateway/flixisx-media" && it.queryParameter("ticket") != null
+            }
+            tickets[track] = MediaTicket(url, now + expires)
+        }
+        tickets[id]?.url
+    }
+
     private suspend fun transfer(id: String, tmp: File, downloadShare: Float) = transfers.withPermit {
-        val request = Request.Builder().url(api.streamUrl(id)).header("X-Flixisx-Purpose", "download").build()
-        var attempt = 0
+        val partial = OfflineTransfer(tmp)
+        var busyAttempts = 0
+        var networkAttempts = 0
+        var restartAttempts = 0
+        var standardRoute = false
         while (true) {
             while (!networkAllowed()) delay(1000)
-            val call = api.http.newCall(request)
+            val ticket = if (standardRoute) null else mediaTicket(id)
+            val offset = partial.offset()
+            val request = Request.Builder().url(ticket?.toString() ?: api.streamUrl(id))
+                .header("X-Flixisx-Purpose", "download")
+                .header("Accept-Encoding", "identity")
+                .apply {
+                    if (offset > 0) {
+                        header("Range", "bytes=$offset-")
+                        header("X-Flixisx-Resume", "1")
+                    }
+                }.build()
+            val call = (if (ticket == null) api.http else api.workerMediaHttp).newCall(request)
             calls[id] = call
             val retryAfter = try {
                 withContext(Dispatchers.IO) {
                     call.execute().use { response ->
-                        if (response.code == 503 || response.code == 429) {
-                            if (attempt >= 8) throw ApiError("Server busy")
-                            val wait = response.header("Retry-After")?.trim()?.toLongOrNull()?.times(1000)
-                            val fallback = 2000L shl minOf(attempt++, 4)
-                            return@use (wait ?: fallback).coerceIn(1000L, 30_000L)
+                        if (ticket != null && response.code in setOf(401, 403, 404)) {
+                            standardRoute = true
+                            return@use 1L
                         }
-                        if (!response.isSuccessful) throw ApiError("HTTP ${response.code}")
-                        val body = response.body ?: throw ApiError("Empty response")
-                        val total = body.contentLength()
-                        var received = 0L
-                        var last = 0L
-                        body.byteStream().use { input ->
-                            tmp.outputStream().use { out ->
-                                val buffer = ByteArray(128 * 1024)
-                                while (true) {
-                                    ensureActive()
-                                    val read = input.read(buffer)
-                                    if (read < 0) break
-                                    out.write(buffer, 0, read)
-                                    received += read
-                                    val now = System.nanoTime()
-                                    if (total > 0 && now - last >= 250_000_000L) {
-                                        last = now
-                                        val fraction = (received.toFloat() / total).coerceIn(0f, 1f) * downloadShare
-                                        withContext(Dispatchers.Main) { songProgress[id] = fraction }
-                                    }
-                                }
+                        if (response.code == 503 || response.code == 429) {
+                            if (busyAttempts >= 8) throw ApiError("Server busy")
+                            val wait = response.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1, 30)
+                            val fallback = 2000L shl minOf(busyAttempts++, 4)
+                            return@use ((wait?.times(1000) ?: fallback).coerceAtMost(30_000))
+                        }
+                        if (response.code == 502 || response.code == 504) throw IOException("Media gateway unavailable")
+                        val saved = if (offset > 0 && (response.code == 412 || response.code == 416)) {
+                            partial.restart()
+                            false
+                        } else {
+                            if (!response.isSuccessful) throw ApiError("HTTP ${response.code}")
+                            partial.write(response, offset) { received, total ->
+                                val fraction = (received.toFloat() / total).coerceIn(0f, 1f) * downloadShare
+                                withContext(Dispatchers.Main) { songProgress[id] = fraction }
                             }
                         }
-                        if (received == 0L || (total >= 0L && received != total)) throw ApiError("Incomplete download")
-                        0L
+                        if (saved) 0L else {
+                            if (++restartAttempts > 1) throw ApiError("Could not verify the resumed download")
+                            1L
+                        }
                     }
                 }
             } catch (e: IOException) {
-                if (call !in interruptedCalls && networkAllowed()) throw e
-                songProgress[id] = 0f
-                continue
+                currentCoroutineContext().ensureActive()
+                if (call in interruptedCalls || !networkAllowed()) continue
+                if (networkAttempts >= 3) throw e
+                1000L shl networkAttempts++
             } finally {
                 calls.remove(id)
                 interruptedCalls.remove(call)
@@ -425,17 +479,15 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
             transfer(id, tmp, downloadShare)
             localSave = true
             localSaves++
-            val compressed = q.kbps > 0 && encoders.withPermit {
-                withContext(Dispatchers.IO) {
-                    var last = 0L
-                    Transcoder.toAac(tmp, encoded, q.kbps) {
-                        val now = System.nanoTime()
-                        if (now - last >= 250_000_000L) {
-                            last = now
-                            songProgress[id] = downloadShare + it * (1f - downloadShare)
-                        }
-                    } && encoded.length() in 1 until tmp.length()
-                }
+            val compressed = q.kbps > 0 && withContext(Dispatchers.IO) {
+                var last = 0L
+                Transcoder.toAac(tmp, encoded, q.kbps, encoders) {
+                    val now = System.nanoTime()
+                    if (now - last >= 250_000_000L) {
+                        last = now
+                        songProgress[id] = downloadShare + it * (1f - downloadShare)
+                    }
+                } && encoded.length() in 1 until tmp.length()
             }
             currentCoroutineContext().ensureActive()
             withContext(NonCancellable) {
@@ -523,6 +575,8 @@ class OfflineManager(private val ctx: Context, private val api: Api, private val
 
     fun cancelAll() {
         queueGeneration++
+        tickets.clear()
+        ticketRetryAt = 0
         librarySync?.cancel()
         waiting.clear()
         active.values.toList().forEach { it.cancel() }
