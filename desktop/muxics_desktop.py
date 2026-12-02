@@ -22,6 +22,7 @@ import re
 import time
 import unicodedata
 import uuid
+from urllib.parse import parse_qs, urlsplit
 
 import gi
 import requests
@@ -150,6 +151,12 @@ class Session:
 SESSION = Session()
 
 
+class ApiError(RuntimeError):
+    def __init__(self, message, status):
+        super().__init__(message)
+        self.status = status
+
+
 def api(method, path, **kw):
     timeout = kw.pop("timeout", 30)
     extra = kw.pop("headers", None) or {}
@@ -171,7 +178,7 @@ def api(method, path, **kw):
             msg = r.text
         if isinstance(msg, list):
             msg = "; ".join(msg)
-        raise RuntimeError(msg or f"HTTP {r.status_code}")
+        raise ApiError(msg or f"HTTP {r.status_code}", r.status_code)
     return r.json() if r.content else None
 
 
@@ -210,6 +217,97 @@ class ProgressBody:
                 self.cb(sent, self.total)
         yield self.tail
         self.cb(self.total, self.total)
+
+
+def drive_upload(folder_id, path, cb=lambda _sent, _total: None):
+    size = os.path.getsize(path)
+    mime = audio_mime(path)
+    if not size:
+        raise ValueError("The audio file is empty")
+    try:
+        session = api("POST", "/upload/session", json={
+            "folderId": folder_id, "name": os.path.basename(path),
+            "mimeType": mime, "size": size, "allowDuplicate": True,
+        })
+    except ApiError as err:
+        if err.status != 404 or not str(err).startswith("Cannot POST "):
+            raise
+        body = ProgressBody({"folderId": folder_id, "allowDuplicate": "1"}, path, mime, cb)
+        return api("POST", "/upload", data=body, headers={"Content-Type": body.content_type}, timeout=600)
+
+    url = session["url"]
+    parsed = urlsplit(url)
+    if (parsed.scheme != "https" or parsed.hostname not in ("www.googleapis.com", "content.googleapis.com")
+            or parsed.port not in (None, 443) or parsed.username is not None or parsed.password is not None
+            or parsed.path != "/upload/drive/v3/files" or not parse_qs(parsed.query).get("upload_id")):
+        raise RuntimeError("Invalid Google Drive upload URL")
+
+    def send(content_range, data):
+        try:
+            with requests.put(url, data=data, headers={"Content-Type": mime, "Content-Range": content_range},
+                              allow_redirects=False, timeout=(15, 120)) as response:
+                code = response.status_code
+                if code in (200, 201):
+                    return size
+                if code == 308:
+                    value = response.headers.get("Range")
+                    if not value:
+                        return 0
+                    match = re.fullmatch(r"bytes=0-(\d+)", value)
+                    if not match or int(match[1]) >= size - 1:
+                        raise RuntimeError("Google Drive reported an invalid upload range")
+                    return int(match[1]) + 1
+                if code in (408, 429) or 500 <= code <= 599:
+                    return None
+                if code in (404, 410):
+                    raise RuntimeError("Google Drive upload expired. Start this upload again.")
+                raise RuntimeError(f"Google Drive rejected the upload (HTTP {code})")
+        except requests.RequestException:
+            # A network error may occur after Drive already wrote some of this chunk.
+            return None
+
+    def confirmed_offset():
+        for attempt in range(3):
+            accepted = send(f"bytes */{size}", b"")
+            if accepted is not None:
+                return accepted
+            time.sleep(2 ** attempt)
+        raise RuntimeError("Could not resume the Google Drive upload")
+
+    with open(path, "rb") as source:
+        offset = 0
+        while offset < size:
+            wanted = min(4 * 1024 * 1024, size - offset)
+            data = source.read(wanted)
+            if len(data) != wanted:
+                raise RuntimeError("Audio file changed during upload")
+            end = offset + wanted
+            if end == size and source.read(1):
+                raise RuntimeError("Audio file changed during upload")
+            start = offset
+            stalls = 0
+            while start < end:
+                accepted = send(f"bytes {start}-{end - 1}/{size}", data[start - offset:])
+                if accepted is None:
+                    accepted = confirmed_offset()
+                if not start <= accepted <= end:
+                    raise RuntimeError("Google Drive reported an unexpected upload range")
+                stalls = stalls + 1 if accepted == start else 0
+                if stalls >= 3:
+                    raise RuntimeError("Google Drive upload made no progress")
+                start = accepted
+                cb(start, size)
+            offset = end
+
+    # The completion request is idempotent by track ID, so retry if the response was lost.
+    completion = {"trackId": session["trackId"], "fileId": session["fileId"]}
+    for attempt in range(3):
+        try:
+            return api("POST", "/upload/complete", json=completion, timeout=120)
+        except (ApiError, requests.RequestException) as err:
+            if (isinstance(err, ApiError) and err.status < 500 and err.status != 429) or attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
 
 
 def fmt_dur(s):
@@ -512,6 +610,7 @@ class App(Gtk.Window):
             ("New folder…", self.new_folder, True),
             None,
             ("Rename…", self.rename_folder, has),
+            ("Import music from Drive", self.import_drive_music, has),
             ("Delete…", self.delete_folder, has),
             None,
             ("Refresh", self.load_folders, True),
@@ -729,6 +828,18 @@ class App(Gtk.Window):
     
         self.bg(lambda: api("GET", f"/folders/{fid}/tracks"), done, "Loading tracks…")
 
+    def import_drive_music(self):
+        if not self.cur:
+            return
+        folder_id = self.cur["_id"]
+
+        def done(result):
+            self.load_folders(folder_id)
+            self.say(f"Imported {result['added']} tracks from Drive")
+
+        self.bg(lambda: api("POST", "/music/import-drive", json={"folderId": folder_id}, timeout=120),
+                done, "Importing from Drive…")
+
     def upload(self, *_):
         d = Gtk.FileChooserDialog(title="Upload music", transient_for=self, action=Gtk.FileChooserAction.OPEN)
         d.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Upload", Gtk.ResponseType.OK)
@@ -769,10 +880,7 @@ class App(Gtk.Window):
                     continue
                 GLib.idle_add(self.say, f"Uploading {i}/{len(paths)}: {base}")
                 try:
-                    with open(p, "rb") as fh:
-                        # allowDuplicate: the user already chose to keep/replace, so the server must not refuse it
-                        api("POST", "/upload", data={"folderId": fid, "allowDuplicate": "1"},
-                            files={"file": (base, fh, audio_mime(p))}, timeout=600)
+                    drive_upload(fid, p)
                     lib.append({"_id": None, "title": os.path.splitext(base)[0], "artist": "", "folderId": fid,
                                 "size": os.path.getsize(p)})
                     if action == "replace" and old_id:
@@ -929,8 +1037,7 @@ class App(Gtk.Window):
                         GLib.idle_add(self.yt_set, sent / total,
                                       f"Uploading to “{fname}” {sent / total * 100:.0f}% · {fmt_size(spd)}/s")
 
-                body = ProgressBody({"folderId": fid, "allowDuplicate": "1"}, path, audio_mime(files[0]), up_cb)
-                api("POST", "/upload", data=body, headers={"Content-Type": body.content_type}, timeout=600)
+                drive_upload(fid, path, up_cb)
                 if replace_id:
                     api("DELETE", f"/tracks/{replace_id}")
                 return files[0]

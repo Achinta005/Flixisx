@@ -50,12 +50,20 @@ fun UploadScreen(nav: Nav) {
                 }
             }
             item {
-                Text("Upload to folder", style = Ty.labelLg, color = M.onVariant)
+                Text("Destination folder", style = Ty.labelLg, color = M.onVariant)
                 Spacer(Modifier.height(8.dp))
                 if (vm.folders.isEmpty()) SoftButton("Create a folder first", Icons.Filled.CreateNewFolder, Modifier.fillMaxWidth()) { ui.open(Req.CreateFolder) }
                 else androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(vm.folders, key = { it.id }) { f -> Chip(f.name, f.id == folderId) { folderId = f.id } }
                     item { Chip("+ New", false) { ui.open(Req.CreateFolder) } }
+                }
+            }
+            if (folderId != null) item {
+                OutlinedButton(
+                    onClick = { folderId?.let(vm::importDriveMusic) },
+                    enabled = !vm.driveMusicImporting,
+                ) {
+                    Text(if (vm.driveMusicImporting) "Importing from Drive…" else "Import from Drive")
                 }
             }
             if (vm.uploads.isNotEmpty()) item { Text("Upload queue · ${vm.uploads.size}", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(top = 4.dp)) }

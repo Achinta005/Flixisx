@@ -10,6 +10,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.InputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -102,7 +104,7 @@ class Prefs(ctx: Context) {
 }
 
 // ── API ───────────────────────────────────────────────────────────────────
-class ApiError(message: String) : Exception(message)
+class ApiError(message: String, val status: Int? = null) : Exception(message)
 
 class Api(private val prefs: Prefs) {
     val http: OkHttpClient = Session.client(prefs.appCtx)
@@ -132,7 +134,7 @@ class Api(private val prefs: Prefs) {
         val s = r.body?.string().orEmpty()
         if (!r.isSuccessful) {
             val msg = runCatching { JSONObject(s).optString("message") }.getOrNull()?.takeIf { it.isNotBlank() }
-            throw ApiError(msg ?: when (r.code) { 404 -> "Not found on the server (is it updated?)"; 429 -> "Server is busy, try again in a moment"; else -> "Server error (${r.code})" })
+            throw ApiError(msg ?: when (r.code) { 404 -> "Not found on the server (is it updated?)"; 429 -> "Server is busy, try again in a moment"; else -> "Server error (${r.code})" }, r.code)
         }
         return s
     }
@@ -172,8 +174,60 @@ class Api(private val prefs: Prefs) {
     suspend fun editTrack(id: String, title: String, artist: String, album: String) =
         call("PATCH", "tracks/$id", JSONObject().put("title", title).put("artist", artist).put("album", album))
 
-    /** Multipart upload with byte-level progress (0f..1f). Retries up to 4 times when the server answers 429 (rate limited). */
-    suspend fun upload(folderId: String, name: String, mime: String, size: Long, open: () -> java.io.InputStream, onProgress: (Float) -> Unit): String =
+    suspend fun importDriveMusic(folderId: String) = call("POST", "music/import-drive", JSONObject().put("folderId", folderId))
+
+    internal suspend fun upload(
+        folderId: String, name: String, mime: String, size: Long, state: DriveUploadState,
+        open: () -> InputStream, onProgress: (Float) -> Unit,
+    ): String = withContext(Dispatchers.IO) {
+        state.requireOwner()
+        val staged = if (size <= 0) File.createTempFile("drive-upload-", ".audio", prefs.appCtx.cacheDir) else null
+        try {
+            if (staged != null) open().use { input -> staged.outputStream().use { input.copyTo(it) } }
+            val source: () -> InputStream = if (staged == null) open else { { staged.inputStream() } }
+            val bytes = staged?.length() ?: size
+            if (bytes <= 0) throw ApiError("The audio file is empty")
+            val contentType = mime.substringBefore(';').trim().ifBlank { "application/octet-stream" }
+            if (state.session?.size != bytes) state.reset()
+            val resume = state.session != null
+            val session = state.session ?: try {
+                val body = JSONObject().put("folderId", folderId).put("name", name)
+                    .put("mimeType", contentType).put("size", bytes)
+                DriveUploadSession(JSONObject(call("POST", "upload/session", body)), bytes)
+                    .also { state.session = it }
+            } catch (e: ApiError) {
+                if (e.status != 404 || e.message?.startsWith("Cannot POST ") != true) throw e
+                return@withContext uploadViaServer(folderId, name, contentType, bytes, source, onProgress)
+            }
+            if (!state.uploaded) {
+                try {
+                    session.send(contentType.toMediaType(), resume, source, onProgress, state::requireOwner)
+                    state.uploaded = true
+                } catch (e: DriveSessionExpired) {
+                    // A lost final response can leave a complete file even after the session URI expires.
+                    state.requireOwner()
+                    try {
+                        val result = call("POST", "upload/complete", session.completion)
+                        state.reset()
+                        return@withContext result
+                    } catch (failure: ApiError) {
+                        if (failure.status != 404) throw failure
+                        state.reset()
+                        throw ApiError(e.message ?: "Google Drive upload expired")
+                    }
+                }
+            }
+            state.requireOwner()
+            val result = call("POST", "upload/complete", session.completion)
+            state.reset()
+            result
+        } finally {
+            staged?.delete()
+        }
+    }
+
+    /** Compatibility with servers that predate direct uploads. */
+    private suspend fun uploadViaServer(folderId: String, name: String, mime: String, size: Long, open: () -> InputStream, onProgress: (Float) -> Unit): String =
         withContext(Dispatchers.IO) {
             var attempt = 0
             while (true) {

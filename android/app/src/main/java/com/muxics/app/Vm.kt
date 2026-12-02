@@ -17,6 +17,7 @@ class UploadItem(val uri: Uri, val name: String, val size: Long, val mime: Strin
     var status by mutableStateOf(UpStatus.Queued); var progress by mutableFloatStateOf(0f); var error by mutableStateOf<String?>(null)
     /** Smoothed upload speed in bytes/second (0 while idle). */
     var speed by mutableFloatStateOf(0f)
+    internal val driveUpload = DriveUploadState()
     internal var lastT = 0L; internal var lastB = 0f
     val sentBytes: Long get() = (progress * size).toLong()
     /** Seconds left at the current speed, or -1 if unknown. */
@@ -293,6 +294,26 @@ class Vm(app: Application) : AndroidViewModel(app) {
     }
 
     // ── upload ──
+    var driveMusicImporting by mutableStateOf(false); private set
+
+    fun importDriveMusic(folderId: String) {
+        if (driveMusicImporting) return
+        viewModelScope.launch {
+            driveMusicImporting = true
+            try {
+                val result = JSONObject(api.importDriveMusic(folderId))
+                say("Imported ${tracksLabel(result.getInt("added"))} from Drive", "success")
+                refresh(silent = true).join()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                fail(e)
+            } finally {
+                driveMusicImporting = false
+            }
+        }
+    }
+
     fun enqueueUploads(uris: List<Uri>, folderId: String) {
         val cr = getApplication<Application>().contentResolver
         uris.forEach { u ->
@@ -314,7 +335,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 item.status = UpStatus.Uploading
                 val cr = getApplication<Application>().contentResolver
                 runCatching {
-                    api.upload(item.folderId, item.name, item.mime, item.size, { cr.openInputStream(item.uri)!! }) { p ->
+                    api.upload(item.folderId, item.name, item.mime, item.size, item.driveUpload, {
+                        cr.openInputStream(item.uri) ?: throw java.io.IOException("Could not open the audio file")
+                    }) { p ->
                         // Called per 32 KB chunk: update the UI ~4x/second and derive a smoothed speed.
                         val now = SystemClock.elapsedRealtime(); val bytes = p * item.size
                         if (item.lastT == 0L) { item.lastT = now; item.lastB = bytes }
