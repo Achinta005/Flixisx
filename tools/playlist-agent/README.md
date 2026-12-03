@@ -10,3 +10,7 @@ After uploading new songs, let an AI agent file them into playlists.
 5. `node curator.js apply plan.json` shows a dry run; add `--write` to apply.
 
 Existing playlists are only ever added to (never emptied); unknown ids and names are skipped with a warning.
+
+Progress logs (`[1.8s] Connected…`, `Reading playlists…`, counts, what is being written) go to stderr, so
+`node curator.js export > brief.txt` keeps the file clean while you still see what is happening.
+If you see a TLS/connection error, allow your IP in Atlas > Network Access and retry.
