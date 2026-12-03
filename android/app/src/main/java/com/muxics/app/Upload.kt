@@ -38,12 +38,14 @@ fun UploadScreen(nav: Nav) {
     LaunchedEffect(vm.folders) { if (folderId == null || vm.folders.none { it.id == folderId }) folderId = vm.folders.firstOrNull()?.id }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> val fid = folderId; if (uris.isNotEmpty() && fid != null) vm.enqueueUploads(uris, fid) }
     var showPicker by remember { mutableStateOf(false) }
+    var showDevice by remember { mutableStateOf(false) }
     val done = vm.uploads.count { it.status == UpStatus.Done }
     Column(Modifier.fillMaxSize()) {
         TopBar("Upload", { nav.back() }) {
             if (done > 0) TextButton(onClick = vm::clearFinished) { Text("Clear done", color = M.secondary, style = Ty.labelLg) }
         }
         val folderName = vm.folders.firstOrNull { it.id == folderId }?.name
+        if (showDevice) DeviceAudioSheet(folderName, { uris -> folderId?.let { vm.enqueueUploads(uris, it) } }, { pick.launch(arrayOf("audio/*")) }) { showDevice = false }
         if (showPicker) FolderPickerSheet(vm.folders, folderId, { folderId = it.id; showPicker = false }, { showPicker = false; ui.open(Req.CreateFolder) }) { showPicker = false }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -83,13 +85,13 @@ fun UploadScreen(nav: Nav) {
                             drawRoundRect(dash.copy(alpha = if (enabled) .8f else .35f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(24.dp.toPx()),
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(18f, 14f))))
                         }
-                        .clickable(enabled = enabled) { pick.launch(arrayOf("audio/*")) }.padding(vertical = 30.dp, horizontal = 24.dp),
+                        .clickable(enabled = enabled) { showDevice = true }.padding(vertical = 30.dp, horizontal = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Box(Modifier.size(68.dp).clip(CircleShape).background(M.gradient), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.CloudUpload, null, tint = Color.White, modifier = Modifier.size(32.dp)) }
-                    Text("Tap to choose audio files", style = Ty.headlineSm, color = M.onSurface)
+                    Text("Choose songs from your phone", style = Ty.headlineSm, color = M.onSurface)
                     Text(if (folderName != null) "They will be added to \"$folderName\"" else "Create a folder to start uploading", style = Ty.labelMd, color = M.secondary)
-                    Text("MP3 · FLAC · WAV · M4A · OPUS — pick several at once", style = Ty.labelSm, color = M.onVariant)
+                    Text("Newest downloads first · search · pick several at once", style = Ty.labelSm, color = M.onVariant)
                 }
             }
             if (vm.uploads.isNotEmpty()) item(key = "queueHeader") {
