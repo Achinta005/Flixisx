@@ -50,6 +50,7 @@ class Nav {
     val songsList = androidx.compose.foundation.lazy.LazyListState()
     val foldersList = androidx.compose.foundation.lazy.LazyListState()
     val groupsList = androidx.compose.foundation.lazy.LazyListState()
+    val playlistsGrid = androidx.compose.foundation.lazy.grid.LazyGridState()
     /** Back from a main tab returns to Home first; false = nothing left to go back to (exit the app). */
     fun canGoBack() = stack.size > 1 || top != Route.Home
     fun tab(r: Route) { forward = true; stack.clear(); stack.add(r) }
@@ -247,7 +248,7 @@ fun PlaylistsScreen(nav: Nav) {
     val totalTracks = vm.playlists.sumOf { it.trackCount }; val totalDur = vm.playlists.sumOf { it.totalDuration }
     Column(Modifier.fillMaxSize().padding(top = headerContentTop())) {
         ScreenTitle("Playlists", "Your collections")
-        LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyVerticalGrid(GridCells.Fixed(2), state = nav.playlistsGrid, contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (vm.playlists.isNotEmpty()) item(span = { GridItemSpan(2) }) {
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .65f), M.container))).padding(vertical = 16.dp, horizontal = 8.dp)) {
                     Row(Modifier.fillMaxWidth()) {

@@ -130,7 +130,22 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun setVideoFolder(n: String) { driveVideoFolder = n; prefs.driveVideoFolder = n }
 
     var played by mutableStateOf(prefs.played); private set
-    private fun markPlayed(t: Track) { played = (listOf(t.id) + played.filter { it != t.id }).take(20); prefs.played = played }
+    private fun markPlayed(t: Track) { played = (listOf(t.id) + played.filter { it != t.id }).take(20); prefs.played = played; reportPlay(t) }
+
+    // Listening behaviour for the server's AI mood playlists: batched, best-effort (a failed send is retried with the next batch).
+    private val pendingPlays = ArrayList<Pair<String, Long>>()
+    private var playFlush: Job? = null
+    private fun reportPlay(t: Track) {
+        pendingPlays.add(t.id to System.currentTimeMillis())
+        if (playFlush?.isActive == true) return
+        playFlush = viewModelScope.launch {
+            delay(30_000)
+            val batch = pendingPlays.take(100)
+            if (batch.isEmpty()) return@launch
+            if (runCatching { api.reportPlays(batch) }.isSuccess) pendingPlays.removeAll(batch.toSet())
+            else while (pendingPlays.size > 300) pendingPlays.removeAt(0)
+        }
+    }
 
     init {
         playback.onPlayed = ::markPlayed

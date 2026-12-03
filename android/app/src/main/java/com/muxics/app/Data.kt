@@ -171,6 +171,9 @@ class Api(private val prefs: Prefs) {
     suspend fun deletePlaylist(id: String) = call("DELETE", "playlists/$id")
     suspend fun addToPlaylist(id: String, trackIds: List<String>) =
         call("POST", "playlists/$id/tracks", JSONObject().put("trackIds", JSONArray(trackIds)))
+    /** Tells the server which songs were played (id + start time ms); it uses them to tune the daily AI mood playlists. */
+    suspend fun reportPlays(plays: List<Pair<String, Long>>) =
+        call("POST", "plays", JSONObject().put("plays", JSONArray(plays.map { JSONObject().put("trackId", it.first).put("at", it.second) })))
     suspend fun removeFromPlaylist(id: String, trackId: String) = call("DELETE", "playlists/$id/tracks/$trackId")
     suspend fun reorderPlaylist(id: String, trackIds: List<String>) =
         call("PATCH", "playlists/$id/order", JSONObject().put("trackIds", JSONArray(trackIds)))
