@@ -93,47 +93,6 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var offline by mutableStateOf(false); private set
     var loaded by mutableStateOf(false); private set
     val serverUrl = Config.BASE_URL
-    /** False → show the login screen. */
-    var authed by mutableStateOf(Session.access != null); private set
-    val userEmail: String? get() = Session.email
-
-    class AuthResult(val error: String? = null, val info: String? = null)
-
-    /** Sign in (or register, then sign in). Wipes cached data if a different account was last on this device. */
-    suspend fun authenticate(register: Boolean, name: String, email: String, password: String): AuthResult {
-        val mail = email.lowercase()
-        try {
-            if (register) {
-                api.register(name, mail, password)
-                val ok = runCatching { api.login(mail, password) }
-                if (ok.isFailure) return AuthResult(info = "Account created. Check your email to verify it, then sign in.")
-                completeLogin(ok.getOrThrow(), mail)
-            } else completeLogin(api.login(mail, password), mail)
-        } catch (e: CancellationException) { throw e
-        } catch (e: Exception) { return AuthResult(error = e.friendly()) }
-        return AuthResult()
-    }
-
-    private fun completeLogin(body: String, mail: String) {
-        val d = org.json.JSONObject(body).getJSONObject("data")
-        val uid = d.getJSONObject("user").getString("id"); val s = d.getJSONObject("session")
-        if (Session.cacheOwner != null && Session.cacheOwner != uid) wipeLocal()
-        Session.save(getApplication<Application>(), s.getString("access_token"), s.getString("refresh_token"), uid, mail)
-        authed = true
-        refresh()
-    }
-
-    private fun wipeLocal() {
-        prefs.wipeUserData(); dl.clearAll()
-        tracks = emptyList(); allFolders = emptyList(); playlists = emptyList(); recent = emptyList(); played = emptyList(); loaded = false
-    }
-
-    fun logout() {
-        dl.cancelAll()
-        viewModelScope.launch { runCatching { api.logout() } }
-        PlayerHolder.get(getApplication<Application>()).run { stop(); clearMediaItems() }
-        Session.clear(getApplication<Application>()); authed = false
-    }
     private var refreshJob: Job? = null
     val uploads = mutableStateListOf<UploadItem>()
     var recent by mutableStateOf(prefs.recent); private set
@@ -163,40 +122,6 @@ class Vm(app: Application) : AndroidViewModel(app) {
     /** Full-screen audio Now Playing; lives here so the Movies mini-player can open it for a song. */
     var showPlayer by mutableStateOf(false)
 
-    // ── profile photo (shared by Music and Movies) ──
-    val avatarFile: java.io.File get() = java.io.File(getApplication<Application>().filesDir, "avatar.jpg")
-    var avatarV by mutableLongStateOf(prefs.avatarV); private set
-    /** The account's photo on Cloudinary (so it also shows on a new phone). */
-    var remotePhoto by mutableStateOf<String?>(prefs.cache("photo_url")?.takeIf { it.isNotBlank() }); private set
-    private fun updateRemotePhoto(u: String?) { remotePhoto = u; prefs.putCache("photo_url", u ?: "") }
-    /** Pick → square-crop → 384px JPEG, kept on the phone and uploaded to the account. */
-    fun setAvatar(uri: Uri) {
-        viewModelScope.launch {
-            val jpeg = withContext(Dispatchers.IO) { runCatching { encodeAvatar(uri) }.getOrNull() }
-            if (jpeg == null) { say("Couldn't read that image", "error"); return@launch }
-            withContext(Dispatchers.IO) { avatarFile.writeBytes(jpeg) }
-            avatarV = System.currentTimeMillis(); prefs.avatarV = avatarV
-            runCatching { api.setPhoto("data:image/jpeg;base64," + android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP)) }
-                .onSuccess { updateRemotePhoto(JSONObject(it).optString("photoUrl").takeIf { u -> u.isNotBlank() }); say("Profile photo updated", "success") }.onFailure { say("Saved on this phone, but upload failed", "error") }
-        }
-    }
-    fun removeAvatar() {
-        avatarFile.delete(); avatarV = 0L; prefs.avatarV = 0L; updateRemotePhoto(null)
-        viewModelScope.launch { runCatching { api.removePhoto() }; say("Profile photo removed") }
-    }
-    private fun encodeAvatar(uri: Uri): ByteArray {
-        val cr = getApplication<Application>().contentResolver
-        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        cr.openInputStream(uri)!!.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
-        var sample = 1; while (bounds.outWidth / (sample * 2) >= 768 && bounds.outHeight / (sample * 2) >= 768) sample *= 2
-        var bmp = cr.openInputStream(uri)!!.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }) }!!
-        val rot = runCatching { cr.openInputStream(uri)!!.use { android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1) } }.getOrDefault(1)
-        val deg = when (rot) { 6 -> 90f; 3 -> 180f; 8 -> 270f; else -> 0f }
-        val side = minOf(bmp.width, bmp.height)
-        val m = android.graphics.Matrix().apply { postRotate(deg); val sc = 384f / side; postScale(sc, sc) }
-        bmp = android.graphics.Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, m, true)
-        return java.io.ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
-    }
     var watchlist by mutableStateOf(prefs.watchlist); private set
     fun toggleWatchlist(id: String) { watchlist = if (id in watchlist) watchlist - id else watchlist + id; prefs.watchlist = watchlist }
     var vprogress by mutableStateOf(prefs.vprogress); private set
@@ -208,12 +133,6 @@ class Vm(app: Application) : AndroidViewModel(app) {
     private fun markPlayed(t: Track) { played = (listOf(t.id) + played.filter { it != t.id }).take(20); prefs.played = played }
 
     init {
-        Session.onExpired = {
-            ContextCompat.getMainExecutor(app).execute {
-                dl.cancelAll()
-                authed = false
-            }
-        }
         playback.onPlayed = ::markPlayed
         runCatching {
             prefs.cache("tracks")?.let { tracks = parseTracks(it); playback.restore(tracks) }
@@ -233,7 +152,6 @@ class Vm(app: Application) : AndroidViewModel(app) {
      */
     fun refresh(silent: Boolean = false): Job {
         refreshJob?.cancel()
-        if (!authed) return viewModelScope.launch { }
         return viewModelScope.launch {
             if (!silent) loading = true
             try {
@@ -246,7 +164,6 @@ class Vm(app: Application) : AndroidViewModel(app) {
                 p.getOrNull()?.let { playlists = parsePlaylists(it); prefs.putCache("playlists", it) }
                 if (p.isFailure && !offline && !silent) say("Playlists unavailable — the server may need updating", "error")
                 dl.syncLibrary(tracks)
-                runCatching { JSONObject(api.profile()).let { updateRemotePhoto(if (it.isNull("photoUrl")) null else it.optString("photoUrl").takeIf { u -> u.isNotBlank() }) } }
                 offline = false; lastRefresh = SystemClock.elapsedRealtime()
             } catch (e: CancellationException) { throw e
             } catch (e: Exception) { offline = true; if (!silent && (loaded || tracks.isEmpty())) fail(e) }

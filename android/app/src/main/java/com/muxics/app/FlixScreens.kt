@@ -130,22 +130,6 @@ fun ModeSwitcher(modifier: Modifier = Modifier) {
     }
 }
 
-/** Profile photo (local file first, then the account's photo from the server), initial letter underneath. */
-@Composable
-fun ProfileAvatar(size: Dp, modifier: Modifier = Modifier) {
-    val vm = LocalVm.current; val ctx = androidx.compose.ui.platform.LocalContext.current
-    val v = vm.avatarV
-    val model = remember(v, vm.remotePhoto) {
-        val b = coil.request.ImageRequest.Builder(ctx)
-        if (v > 0 && vm.avatarFile.exists()) b.data(vm.avatarFile).memoryCacheKey("avatar$v").diskCacheKey("avatar$v").build()
-        else b.data(vm.remotePhoto).build()   // Cloudinary URL (null → just the initial)
-    }
-    Box(modifier.size(size).clip(CircleShape).background(M.gradientDiag), contentAlignment = Alignment.Center) {
-        Text((vm.userEmail?.firstOrNull() ?: 'F').uppercase(), style = Ty.labelLg, color = Color.White)
-        AsyncImage(model = model, contentDescription = "Profile photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-    }
-}
-
 /** One header for both halves of the app (same height, same position) so switching Music ⇄ Movies reads as a transition. */
 @Composable
 fun AppHeader(modifier: Modifier = Modifier, onProfile: () -> Unit) {
@@ -158,7 +142,7 @@ fun AppHeader(modifier: Modifier = Modifier, onProfile: () -> Unit) {
             Image(androidx.compose.ui.res.painterResource(R.drawable.ic_brand_mark), null, Modifier.fillMaxSize().padding(3.dp))
         }
         Spacer(Modifier.weight(1f)); ModeSwitcher(); Spacer(Modifier.weight(1f))
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onProfile), contentAlignment = Alignment.Center) { ProfileAvatar(36.dp) }
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onProfile), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Settings, "Settings", tint = M.onVariant, modifier = Modifier.size(24.dp)) }
     }
 }
 

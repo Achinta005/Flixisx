@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 /** Every sheet / dialog the app can show, requested from anywhere via LocalUi. */
 sealed interface Req {
     data class TrackMenu(val t: Track, val inPlaylist: Playlist? = null, val onRemoved: () -> Unit = {}) : Req
+    data object SleepTimer : Req
     data class AddToPlaylist(val tracks: List<Track>, val done: () -> Unit = {}) : Req
     data class CreatePlaylist(val thenAdd: List<Track> = emptyList(), val done: () -> Unit = {}) : Req
     data class EditTrack(val t: Track) : Req
@@ -45,13 +46,14 @@ fun SheetHost(req: Req?, close: () -> Unit) {
     when (req) {
         null -> {}
         is Req.TrackMenu -> {
-            val ui = LocalUi.current; val t = req.t
+            val ui = LocalUi.current; val t = req.t; val fromPlayer = vm.showPlayer
             Sheet(close) {
                 Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Cover(t, 56.dp, 12.dp); Spacer(Modifier.width(14.dp))
                     Column { Text(t.title, style = Ty.headlineSm, color = M.onSurface, maxLines = 1); Text("${t.artist} · ${t.album}", style = Ty.labelMd, color = M.onVariant, maxLines = 1)
                         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { Badge(fmtSize(t.size), M.outline) } }
                 }
+                if (fromPlayer) SheetAction(Icons.Outlined.Bedtime, "Sleep timer", if (pb.sleepActive) (if (pb.sleepAtSongEnd) "Stops after this song" else "Stops in ${fmtTime(((pb.sleepLeftMs ?: 0) + 999) / 1000)}") else "Stop playback after a while") { close(); ui.open(Req.SleepTimer) }
                 SheetAction(Icons.Outlined.PlaylistPlay, "Play next", "Top of queue") { pb.playNext(t); vm.say("Playing next", "success"); close() }
                 SheetAction(Icons.Outlined.QueueMusic, "Add to queue", "End of queue") { pb.enqueue(t); vm.say("Added to queue", "success"); close() }
                 SheetAction(Icons.Outlined.PlaylistAdd, "Add to playlist") { close(); ui.open(Req.AddToPlaylist(listOf(t))) }
@@ -68,6 +70,13 @@ fun SheetHost(req: Req?, close: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 SheetAction(Icons.Outlined.DeleteOutline, "Delete track", "Removes the file from your storage", danger = true) { close(); ui.open(Req.DeleteTracks(listOf(t))) }
             }
+        }
+        is Req.SleepTimer -> Sheet(close) {
+            Text("Sleep timer", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 4.dp))
+            Text(if (pb.sleepAtSongEnd) "Music stops after this song" else pb.sleepLeftMs?.let { "Music stops in ${fmtTime((it + 999) / 1000)}" } ?: "Choose when music should stop", style = Ty.labelMd, color = if (pb.sleepActive) M.secondary else M.onVariant, modifier = Modifier.padding(bottom = 10.dp))
+            for (m in listOf(5, 10, 15, 30, 45, 60)) SheetAction(Icons.Outlined.Bedtime, "$m minutes") { pb.sleepIn(m); vm.say("Sleep timer: $m min", "success"); close() }
+            SheetAction(Icons.Outlined.MusicNote, "End of this song") { pb.sleepAtEndOfSong(); vm.say("Stopping after this song", "success"); close() }
+            if (pb.sleepActive) SheetAction(Icons.Outlined.Close, "Turn off timer", danger = true) { pb.cancelSleep(); vm.say("Sleep timer off"); close() }
         }
         is Req.AddToPlaylist -> {
             val ui = LocalUi.current

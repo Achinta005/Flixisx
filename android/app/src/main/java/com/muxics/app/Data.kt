@@ -97,10 +97,6 @@ class Prefs(ctx: Context) {
     var vprogress: Map<String, Float>
         get() = sp.getString("vprogress", "")!!.split(',').mapNotNull { it.split(':').let { p -> if (p.size == 2) p[1].toFloatOrNull()?.let { f -> p[0] to f } else null } }.toMap()
         set(v) = sp.edit().putString("vprogress", v.entries.joinToString(",") { "${it.key}:${it.value}" }).apply()
-    /** Version of the profile photo (timestamp); 0 = none set from this phone. */
-    var avatarV: Long
-        get() = sp.getLong("avatar_v", 0L)
-        set(v) = sp.edit().putLong("avatar_v", v).apply()
     var driveVideoFolder: String
         get() = sp.getString("drive_video_folder", "Movie Archives")!!
         set(v) = sp.edit().putString("drive_video_folder", v).apply()
@@ -157,11 +153,6 @@ class Api(private val prefs: Prefs) {
         return s
     }
 
-    suspend fun login(email: String, password: String) = call("POST", "auth/login", JSONObject().put("email", email).put("password", password))
-    suspend fun register(name: String, email: String, password: String) =
-        call("POST", "auth/register", JSONObject().put("fullName", name).put("email", email).put("password", password))
-    suspend fun logout() = call("POST", "auth/logout")
-
     suspend fun tracks() = call("GET", "tracks")
     suspend fun folders() = call("GET", "folders")
     suspend fun playlists() = call("GET", "playlists")
@@ -169,9 +160,6 @@ class Api(private val prefs: Prefs) {
     /** Older servers ignore the filter and return the full snapshot, which also includes playlist orders. */
     suspend fun playlistOrders() = call("GET", "sync?playlistOrdersOnly=1")
     /** Flixisx: import/refresh videos from the Drive video folder. Returns {added, updated, removed, ...}. */
-    suspend fun profile() = call("GET", "profile")
-    suspend fun setPhoto(dataUri: String) = call("POST", "profile/photo", JSONObject().put("image", dataUri))
-    suspend fun removePhoto() = call("DELETE", "profile/photo")
     suspend fun syncVideos(folder: String) = call("POST", "video/sync", JSONObject().put("folder", folder))
 
     suspend fun createFolder(name: String) = call("POST", "folders", JSONObject().put("name", name))

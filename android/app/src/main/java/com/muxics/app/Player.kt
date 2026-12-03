@@ -121,6 +121,9 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
                 android.util.Log.e("MuxicsPlayer", "Playback error: ${error.errorCodeName}", error)
                 if (player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.prepare(); player.play() }
             }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (sleepAtSongEnd && !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) cancelSleep()
+            }
             override fun onEvents(p: Player, events: Player.Events) {
                 isPlaying = p.isPlaying; buffering = p.playbackState == Player.STATE_BUFFERING
                 shuffle = p.shuffleModeEnabled; repeat = p.repeatMode
@@ -200,6 +203,39 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
         durationMs = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
         lastReported = current?.id
     }
+    // ── sleep timer ──
+    /** Milliseconds left on the sleep timer; null = off. */
+    var sleepLeftMs by mutableStateOf<Long?>(null); private set
+    /** True when the timer is "end of this song". */
+    var sleepAtSongEnd by mutableStateOf(false); private set
+    private var sleepJob: kotlinx.coroutines.Job? = null
+    val sleepActive get() = sleepLeftMs != null || sleepAtSongEnd
+
+    fun cancelSleep() {
+        sleepJob?.cancel(); sleepJob = null; sleepLeftMs = null; sleepAtSongEnd = false
+        player.pauseAtEndOfMediaItems = false; player.volume = 1f
+    }
+    /** Pause playback after [minutes] (fading out over the last 10 s). */
+    fun sleepIn(minutes: Int) {
+        cancelSleep()
+        val end = android.os.SystemClock.elapsedRealtime() + minutes * 60_000L
+        sleepLeftMs = minutes * 60_000L
+        sleepJob = scope.launch {
+            while (true) {
+                val left = end - android.os.SystemClock.elapsedRealtime()
+                if (left <= 0) break
+                sleepLeftMs = left
+                player.volume = if (left < 10_000) (left / 10_000f).coerceIn(0f, 1f) else 1f
+                kotlinx.coroutines.delay(500)
+            }
+            player.pause(); cancelSleep()
+        }
+    }
+    /** Pause when the current song finishes. */
+    fun sleepAtEndOfSong() {
+        cancelSleep(); sleepAtSongEnd = true; player.pauseAtEndOfMediaItems = true
+    }
+
     /** Underlying ExoPlayer (video surface + track info). */
     val exo get() = player
     fun stop() { player.stop(); player.clearMediaItems(); queue = emptyList() }

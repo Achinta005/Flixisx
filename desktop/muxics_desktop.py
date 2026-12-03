@@ -47,105 +47,18 @@ class AuthError(RuntimeError):
 
 
 class Session:
-    """Per-user Muxics account session: JWT access/refresh tokens persisted in ~/.config/muxics-manager.
+    """No accounts any more: the library is shared and the server needs no credentials."""
 
-    The password is never stored; only the tokens (file mode 0600).
-    """
-
-    PATH = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
-                        "muxics-manager", "session.json")
-
-    def __init__(self):
-        self.lock = threading.Lock()
-        self.access = self.refresh_tok = self.email = None
-        try:
-            with open(self.PATH) as fh:
-                d = json.load(fh)
-            if d.get("base") == BASE_URL:
-                self.access, self.refresh_tok, self.email = d.get("access"), d.get("refresh"), d.get("email")
-        except (OSError, ValueError):
-            pass
-
-    @property
-    def active(self):
-        return bool(self.refresh_tok or self.access)
-
-    def _save(self):
-        os.makedirs(os.path.dirname(self.PATH), mode=0o700, exist_ok=True)
-        fd = os.open(self.PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as fh:
-            json.dump({"base": BASE_URL, "email": self.email, "access": self.access,
-                       "refresh": self.refresh_tok}, fh)
-
-    def clear(self):
-        self.access = self.refresh_tok = None
-        try:
-            os.remove(self.PATH)
-        except OSError:
-            pass
-
-    def _store(self, body, email=None):
-        d = body.get("data", body)
-        s = d.get("session", d)
-        if not s.get("access_token"):
-            raise AuthError("Unexpected login response from server")
-        self.access = s["access_token"]
-        self.refresh_tok = s.get("refresh_token") or self.refresh_tok
-        if email:
-            self.email = email
-        self._save()
-
-    @staticmethod
-    def _post(path, payload):
-        r = requests.post(f"{API}/auth/{path}", json=payload, timeout=30)
-        if not r.ok:
-            try:
-                msg = r.json().get("message", r.text)
-            except Exception:
-                msg = r.text
-            if isinstance(msg, list):
-                msg = "; ".join(msg)
-            raise AuthError(msg or f"HTTP {r.status_code}")
-        return r.json()
-
-    def login(self, email, password):
-        with self.lock:
-            self._store(self._post("login", {"email": email.strip().lower(), "password": password}),
-                        email.strip().lower())
-
-    def logout(self):
-        try:
-            if self.access:
-                requests.post(f"{API}/auth/logout", headers={"Authorization": f"Bearer {self.access}"}, timeout=10)
-        except requests.RequestException:
-            pass
-        self.clear()
-
-    def _expiring(self, leeway=60):
-        try:
-            seg = self.access.split(".")[1]
-            exp = json.loads(base64.urlsafe_b64decode(seg + "=" * (-len(seg) % 4)))["exp"]
-            return exp - time.time() < leeway
-        except Exception:
-            return True
-
-    def refresh(self):
-        with self.lock:
-            if not self.refresh_tok:
-                raise AuthError("Session expired - please sign in again")
-            try:
-                self._store(self._post("refresh", {"refresh_token": self.refresh_tok}))
-            except AuthError:
-                self.clear()
-                raise AuthError("Session expired - please sign in again")
+    active = True
 
     def headers(self):
-        """Bearer header, refreshing the access token first if it is (nearly) expired."""
-        if not self.active:
-            raise AuthError("Not signed in")
-        if not self.access or self._expiring():
-            self.refresh()
-        return {"Authorization": f"Bearer {self.access}"}
+        return {}
+
+    def refresh(self):
+        pass
+
+    def clear(self):
+        pass
 
 
 SESSION = Session()
@@ -449,16 +362,6 @@ class App(Gtk.Window):
         b.set_tooltip_text("Refresh")
         b.connect("clicked", lambda *_: self.load_folders())
         hb.pack_end(b)
-        self.acct = Gtk.MenuButton(label="Sign in")
-        self.acct.set_tooltip_text("Account")
-        hb.pack_start(self.acct)
-        acct_menu = Gtk.Menu()
-        for lbl, cb in (("Switch account…", lambda *_: self.sign_in()), ("Sign out", lambda *_: self.sign_out())):
-            mi = Gtk.MenuItem(label=lbl)
-            mi.connect("activate", cb)
-            acct_menu.append(mi)
-        acct_menu.show_all()
-        self.acct.set_popup(acct_menu)
 
         paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, position=260)
         root.pack_start(paned, True, True, 0)
@@ -520,68 +423,13 @@ class App(Gtk.Window):
         self.show_all()
         GLib.idle_add(self.start_session)
 
-    # ---------- account ----------
+    # ---------- startup ----------
     def start_session(self):
-        """Connect on launch: saved session -> MUXICS_EMAIL/MUXICS_PASSWORD env -> login dialog."""
-        if SESSION.active:
-            self.after_login()
-            return False
-        email, pw = os.environ.get("MUXICS_EMAIL"), os.environ.get("MUXICS_PASSWORD")
-        if email and pw:
-            try:
-                SESSION.login(email, pw)
-                self.after_login()
-                return False
-            except Exception as e:  # noqa: BLE001
-                self.error(f"Auto sign-in failed: {e}")
-        self.sign_in()
+        self.load_folders()
         return False
 
-    def after_login(self):
-        self.acct.set_label(SESSION.email or "Account")
+    def sign_in(self, *_):  # kept for legacy error paths; AuthError is never raised without accounts
         self.load_folders()
-
-    def sign_in(self, *_):
-        d = Gtk.Dialog(title="Sign in to Muxics", transient_for=self, modal=True)
-        d.add_buttons("Quit" if not SESSION.active else "Cancel", Gtk.ResponseType.CANCEL,
-                      "Sign in", Gtk.ResponseType.OK)
-        d.set_default_response(Gtk.ResponseType.OK)
-        grid = Gtk.Grid(row_spacing=8, column_spacing=8, margin=12)
-        em = Gtk.Entry(text=os.environ.get("MUXICS_EMAIL") or SESSION.email or "", width_chars=34,
-                       activates_default=True)
-        pw = Gtk.Entry(visibility=False, width_chars=34, activates_default=True)
-        msg = Gtk.Label(xalign=0)
-        for i, (lbl, w) in enumerate((("Email", em), ("Password", pw))):
-            grid.attach(Gtk.Label(label=lbl, xalign=1), 0, i, 1, 1)
-            grid.attach(w, 1, i, 1, 1)
-        grid.attach(msg, 1, 2, 1, 1)
-        d.get_content_area().add(grid)
-        d.show_all()
-        while True:
-            resp = d.run()
-            if resp != Gtk.ResponseType.OK:
-                d.destroy()
-                if not SESSION.active:
-                    Gtk.main_quit()
-                return
-            try:
-                SESSION.login(em.get_text(), pw.get_text())
-                break
-            except Exception as e:  # noqa: BLE001
-                msg.set_text(str(e))
-        d.destroy()
-        self.folders, self.cur = [], None
-        self.fstore.clear()
-        self.tstore.clear()
-        self.after_login()
-
-    def sign_out(self, *_):
-        SESSION.logout()
-        self.acct.set_label("Sign in")
-        self.folders, self.cur = [], None
-        self.fstore.clear()
-        self.tstore.clear()
-        self.sign_in()
 
     # ---------- helpers ----------
     def popup(self, event, items):

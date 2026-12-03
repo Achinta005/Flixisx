@@ -364,31 +364,14 @@ fun StatCell(value: String, label: String, modifier: Modifier) {
     }
 }
 
-/** One settings page for the whole app: profile, then Music settings, then Movies settings. */
+/** One settings page for the whole app: server, then Music settings, then Movies settings. */
 @Composable
 fun SettingsScreen(onUpload: () -> Unit) {
     val vm = LocalVm.current
     val songs = vm.visibleTracks
     val usedBytes = remember(songs) { songs.sumOf { it.size } }
-    val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri -> if (uri != null) vm.setAvatar(uri) }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         item { Text("Settings", style = Ty.headlineLg, color = M.onSurface, modifier = Modifier.padding(start = 4.dp, top = 4.dp)) }
-        // Profile
-        item {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(M.container).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.clickable { pick.launch("image/*") }) {
-                    ProfileAvatar(96.dp)
-                    Box(Modifier.align(Alignment.BottomEnd).size(32.dp).clip(CircleShape).background(M.secondaryContainer).border(3.dp, M.container, CircleShape), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.PhotoCamera, "Change photo", tint = Color(0xFF00363E), modifier = Modifier.size(16.dp))
-                    }
-                }
-                Text(vm.userEmail ?: "Signed in", style = Ty.title, color = M.onSurface)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SoftButton("Change photo", Icons.Outlined.PhotoCamera) { pick.launch("image/*") }
-                    if (vm.avatarV > 0) SoftButton("Remove", Icons.Outlined.DeleteOutline, danger = true) { vm.removeAvatar() }
-                }
-            }
-        }
         // One server for both halves of the app: its status comes first.
         item {
             SettingsGroup("Server") {
@@ -396,13 +379,6 @@ fun SettingsScreen(onUpload: () -> Unit) {
                     if (vm.offline) Icons.Outlined.CloudOff else Icons.Outlined.CloudDone, if (vm.offline) "Can't reach server" else "Connected",
                     if (vm.offline) "Showing your last synced library" else vm.serverUrl.removePrefix("https://"), tint = if (vm.offline) M.error else M.success,
                 )
-            }
-        }
-        item {
-            SettingsGroup("Account") {
-                SettingsRow(Icons.Outlined.Info, "Private library", "Your Music and Movies are visible only to this account", tint = M.primary)
-                SettingsRow(Icons.Outlined.CloudOff, "Sign out", "Sign in again to see your library", tint = M.error,
-                    trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { vm.logout() }
             }
         }
         // ── Music ──
