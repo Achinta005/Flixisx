@@ -118,7 +118,7 @@ internal class NewPipeYouTubeMusicAdapter(private val client: OkHttpClient) : Yo
     private fun InfoItem.toResult(filter: YouTubeMusicFilter): YouTubeMusicResult? {
         val title = name?.takeIf { it.isNotBlank() } ?: return null
         val sourceUrl = url ?: return null
-        val artwork = thumbnails.lastOrNull { it.url.startsWith("https://") }?.url
+        val artwork = thumbnails.lastOrNull { it.url.startsWith("https://") }?.url?.let(::sharperArt)
         return when (this) {
             is StreamInfoItem -> {
                 if (streamType != StreamType.VIDEO_STREAM && streamType != StreamType.AUDIO_STREAM) return null
@@ -231,3 +231,7 @@ private val YouTubeMusicFilter.extractorFilter: String
 
 private fun HttpUrl.isYouTubeMedia() =
     isHttps && (host == "googlevideo.com" || host.endsWith(".googlevideo.com"))
+
+/** Google-hosted thumbnails accept a size suffix; ask for a larger JPEG so covers aren't blurry. */
+private fun sharperArt(url: String): String =
+    if ("googleusercontent.com" in url || "ggpht.com" in url) url.replace(Regex("=[wsh]\\d.*$"), "=w544-h544-l90-rj") else url

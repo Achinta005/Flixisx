@@ -339,7 +339,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
             val id = o.getString("id")
             if (!java.io.File(ytDir, "$id.m4a").exists()) continue
             ytSaved += Track(
-                id = "youtube:$id", title = o.getString("title"), artist = o.optString("artist"), album = "", duration = o.optInt("duration"),
+                id = "youtube:$id", title = o.getString("title"), artist = o.optString("artist"), album = o.optString("album"), duration = o.optInt("duration"),
                 folderId = "", mimeType = "audio/mp4", size = 0, hasCover = true, youtubeVideoId = id, externalArtworkUrl = o.optString("art").ifBlank { null },
             )
         }
@@ -347,7 +347,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     private fun persistYtSaved() = runCatching {
         val arr = org.json.JSONArray()
-        ytSaved.forEach { arr.put(org.json.JSONObject().put("id", it.youtubeVideoId).put("title", it.title).put("artist", it.artist).put("duration", it.duration).put("art", it.externalArtworkUrl ?: "")) }
+        ytSaved.forEach { arr.put(org.json.JSONObject().put("id", it.youtubeVideoId).put("title", it.title).put("artist", it.artist).put("album", it.album).put("duration", it.duration).put("art", it.externalArtworkUrl ?: "")) }
         java.io.File(ytDir, "index.json").writeText(arr.toString())
     }
 
@@ -370,12 +370,15 @@ class Vm(app: Application) : AndroidViewModel(app) {
             }.getOrNull()
         } ?: t.externalArtworkUrl
         ytSaved.removeAll { it.youtubeVideoId == id }
-        ytSaved.add(0, t.copy(externalArtworkUrl = art, mimeType = "audio/mp4"))
+        ytSaved.add(0, t.copy(externalArtworkUrl = art, artist = ytArtist(t), album = ytAlbum(t), mimeType = "audio/mp4"))
         persistYtSaved()
     }
 
     /** videoId → 0..1 while a YouTube song is being fetched (save or upload). */
     val ytBusy = mutableStateMapOf<String, Float>()
+
+    private fun ytArtist(t: Track) = t.artist.removeSuffix(" - Topic").trim().ifBlank { "Unknown artist" }
+    private fun ytAlbum(t: Track) = t.album.ifBlank { t.title }
 
     private fun ytFileName(t: Track) = (listOf(t.artist, t.title).filter { it.isNotBlank() }.joinToString(" - ").ifBlank { "track" })
         .replace(Regex("[\\\\/:*?\"<>|]"), "_").take(120) + ".m4a"
@@ -385,6 +388,14 @@ class Vm(app: Application) : AndroidViewModel(app) {
         val dir = java.io.File(getApplication<Application>().cacheDir, "yt").apply { mkdirs() }
         val f = java.io.File(dir, "$id.m4a")
         youtubeMusic.downloadAudio(id, f) { ytBusy[id] = it }
+        withContext(Dispatchers.IO) {
+            val jpeg = t.externalArtworkUrl?.let { url -> runCatching {
+                val bytes = java.net.URL(url).openStream().use { it.readBytes() }
+                val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                java.io.ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
+            }.getOrNull() }
+            Mp4Tagger.tag(f, t.title, ytArtist(t), ytAlbum(t), jpeg)
+        }
         return f
     }
 
@@ -403,7 +414,8 @@ class Vm(app: Application) : AndroidViewModel(app) {
                         put(android.provider.MediaStore.Audio.Media.DISPLAY_NAME, name)
                         put(android.provider.MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
                         put(android.provider.MediaStore.Audio.Media.TITLE, t.title)
-                        put(android.provider.MediaStore.Audio.Media.ARTIST, t.artist)
+                        put(android.provider.MediaStore.Audio.Media.ARTIST, ytArtist(t))
+                        put(android.provider.MediaStore.Audio.Media.ALBUM, ytAlbum(t))
                         put(android.provider.MediaStore.Audio.Media.RELATIVE_PATH, "Music/Flixisx")
                         put(android.provider.MediaStore.Audio.Media.IS_PENDING, 1)
                     }

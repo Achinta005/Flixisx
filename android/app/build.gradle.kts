@@ -14,8 +14,8 @@ android {
         applicationId = (project.findProperty("appId") as String?) ?: "com.soundcloud.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 33
-        versionName = "2.9.0"
+        versionCode = 34
+        versionName = "2.9.1"
     }
     buildFeatures { buildConfig = true }
     // GitHub repo ("owner/name") whose latest Release drives in-app updates; override with -PupdateRepo=owner/name.
