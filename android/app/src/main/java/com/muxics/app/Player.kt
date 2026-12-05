@@ -164,6 +164,11 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
     private fun item(t: Track, art: Boolean = true): MediaItem {
         byId[t.id] = t
         if (t.youtubeVideoId != null) {
+            val saved = java.io.File(ctx.filesDir, "yt_saved/${t.youtubeVideoId}.m4a").takeIf { it.exists() }
+            if (saved != null) return MediaItem.Builder().setMediaId(t.id).setUri(Uri.fromFile(saved)).setMimeType("audio/mp4").setTag(t)
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist)
+                    .setArtworkUri(t.externalArtworkUrl?.let(Uri::parse)).build())
+                .build()
             val uri = Uri.Builder().scheme(YOUTUBE_AUDIO_SCHEME).authority("track").appendPath(t.youtubeVideoId).build()
             return MediaItem.Builder().setMediaId(t.id).setUri(uri).setTag(t)
                 .setMediaMetadata(MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist)

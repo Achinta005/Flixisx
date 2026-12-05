@@ -1,0 +1,296 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bottom Navigation Redesign — Flixisx</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#13131A',
+        'surface-container-lowest': '#0E0E15',
+        'surface-container-low': '#1B1B22',
+        'surface-container': '#1F1F26',
+        'surface-container-high': '#2A2931',
+        'surface-container-highest': '#34343C',
+        'on-surface': '#E4E1EC',
+        'on-surface-variant': '#CCC3D7',
+        'outline': '#958DA1',
+        'outline-variant': '#34343C',
+        'primary': '#D3BBFF',
+        'on-primary': '#3F008D',
+        'primary-container': '#6D28D9',
+        'on-primary-container': '#F7EDFF',
+        'secondary': '#5DE6FF',
+        'on-secondary': '#001F25',
+        'secondary-container': '#00CBE6',
+        'on-secondary-container': '#001F25',
+        'tertiary': '#AE0059',
+        'on-tertiary': '#FFFFFF',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'success': '#22C55E',
+        'on-success': '#052E16',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '16px',
+        'section': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Manrope"', 'sans-serif'],
+        'title': ['"Manrope"', 'sans-serif'],
+        'body': ['"Manrope"', 'sans-serif'],
+        'label': ['"Manrope"', 'sans-serif'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '180ms',
+        'dock-slide': '260ms',
+        'shimmer': '1400ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'dock-slide': '0ms',
+        'shimmer': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'dock-slide': 'cubic-bezier(0.22, 1, 0.36, 1)',
+        'shimmer': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    .glass-dock {
+      background: rgba(27, 27, 34, 0.85);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+    }
+    .selected-pill {
+      background: linear-gradient(135deg, rgba(211, 187, 255, 0.18), rgba(93, 230, 255, 0.18));
+      border: 1px solid rgba(211, 187, 255, 0.35);
+      box-shadow: 0 6px 18px rgba(93, 230, 255, 0.16);
+      transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out;
+    }
+    .tab-label-fade {
+      animation: labelFadeIn 220ms ease-out forwards;
+    }
+    @keyframes labelFadeIn {
+      from { opacity: 0; transform: translateX(-4px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary-container selection:text-on-primary-container">
+  <div class="min-h-[884px] w-full max-w-[412px] mx-auto bg-surface flex flex-col justify-between relative" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Section: Status Bar + Header + Stacked Dock States -->
+    <div class="flex flex-col">
+      <!-- Android Status Bar -->
+      <div class="flex items-center justify-between px-gutter-md pt-gutter-sm pb-gutter-xs text-on-surface-variant">
+        <span class="font-label text-label-md tabular-nums" data-design-text-token="label-md">9:41</span>
+        <div class="flex items-center gap-gutter-xs" aria-hidden="true">
+          <span class="material-symbols-outlined text-[16px]">signal_cellular_alt</span>
+          <span class="material-symbols-outlined text-[16px]">wifi</span>
+          <span class="material-symbols-outlined text-[16px]">battery_full</span>
+        </div>
+      </div>
+
+      <!-- Screen Header -->
+      <header class="px-gutter-md pt-gutter-sm pb-gutter-md flex flex-col gap-gutter-xs">
+        <h1 class="font-headline text-headline-lg text-on-surface" data-design-text-token="headline-lg">Bottom Navigation</h1>
+        <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">
+          Floating glass dock • 6 tabs • tap any tab to preview smooth pill transition
+        </p>
+      </header>
+
+      <!-- Stacked Dock States -->
+      <main class="flex flex-col gap-gutter-lg pb-gutter-lg">
+
+        <!-- State 1: Home Selected -->
+        <section class="flex flex-col gap-gutter-sm" aria-label="State 1: Home selected">
+          <div class="px-gutter-md flex items-center justify-between">
+            <span class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">State 1 — Home selected</span>
+            <span class="font-label text-label-sm text-secondary" data-design-text-token="label-sm">Default</span>
+          </div>
+          <div class="px-[12px]">
+            <nav data-dock="1" data-active="home" aria-label="Navigation dock state 1" class="glass-dock h-[68px] rounded-full px-1 flex items-center justify-between"></nav>
+          </div>
+        </section>
+
+        <!-- State 2: Playlists Selected -->
+        <section class="flex flex-col gap-gutter-sm" aria-label="State 2: Playlists selected">
+          <div class="px-gutter-md flex items-center justify-between">
+            <span class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">State 2 — Playlists selected</span>
+            <span class="font-label text-label-sm text-outline" data-design-text-token="label-sm">Expanded pill</span>
+          </div>
+          <div class="px-[12px]">
+            <nav data-dock="2" data-active="playlists" aria-label="Navigation dock state 2" class="glass-dock h-[68px] rounded-full px-1 flex items-center justify-between"></nav>
+          </div>
+        </section>
+
+        <!-- State 3: YouTube Selected -->
+        <section class="flex flex-col gap-gutter-sm" aria-label="State 3: YouTube selected">
+          <div class="px-gutter-md flex items-center justify-between">
+            <span class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">State 3 — YouTube selected</span>
+            <span class="font-label text-label-sm text-primary" data-design-text-token="label-sm">Gradient badge</span>
+          </div>
+          <div class="px-[12px]">
+            <nav data-dock="3" data-active="youtube" aria-label="Navigation dock state 3" class="glass-dock h-[68px] rounded-full px-1 flex items-center justify-between"></nav>
+          </div>
+        </section>
+
+        <!-- Variant: Library Notification Dot -->
+        <section class="flex flex-col gap-gutter-sm" aria-label="Variant: Library notification dot">
+          <div class="px-gutter-md flex items-center justify-between">
+            <span class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">Variant — Library notification dot</span>
+            <span class="font-label text-label-sm text-primary" data-design-text-token="label-sm">Unread badge</span>
+          </div>
+          <div class="px-[12px]">
+            <nav data-dock="4" data-active="home" data-library-dot="true" aria-label="Navigation dock with Library dot" class="glass-dock h-[68px] rounded-full px-1 flex items-center justify-between"></nav>
+          </div>
+        </section>
+
+      </main>
+    </div>
+
+    <!-- Bottom-Anchored Dock + System Gesture Bar Preview -->
+    <footer class="flex flex-col pt-gutter-md bg-gradient-to-t from-surface-container-lowest/80 to-transparent">
+      <div class="px-gutter-md pb-gutter-xs flex items-center justify-between">
+        <span class="font-label text-label-sm text-outline" data-design-text-token="label-sm">Live system gesture bar alignment (8px inset)</span>
+      </div>
+      <div class="px-[12px] pb-[8px]">
+        <nav data-dock="5" data-active="youtube" data-library-dot="true" aria-label="Live bottom dock" class="glass-dock h-[68px] rounded-full px-1 flex items-center justify-between"></nav>
+      </div>
+      <!-- Android System Gesture Bar -->
+      <div class="h-6 flex items-center justify-center">
+        <div class="w-28 h-1 rounded-full bg-outline/55" aria-hidden="true"></div>
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    const TABS = [
+      { id: 'home', label: 'Home', icon: 'home' },
+      { id: 'search', label: 'Search', icon: 'search' },
+      { id: 'library', label: 'Library', icon: 'library_music' },
+      { id: 'playlists', label: 'Playlists', icon: 'queue_music' },
+      { id: 'youtube', label: 'YouTube', icon: 'play_arrow', isYouTube: true },
+      { id: 'settings', label: 'Settings', icon: 'settings' },
+    ];
+
+    function renderDock(navEl) {
+      const activeId = navEl.getAttribute('data-active') || 'home';
+      const hasLibraryDot = navEl.getAttribute('data-library-dot') === 'true';
+      navEl.innerHTML = '';
+
+      TABS.forEach((tab) => {
+        const isSelected = tab.id === activeId;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.setAttribute('aria-label', tab.label);
+        if (isSelected) {
+          btn.setAttribute('aria-current', 'page');
+          btn.className = 'selected-pill inline-flex items-center justify-center gap-gutter-xs h-[52px] px-3 rounded-full text-secondary shrink-0';
+        } else {
+          btn.className = 'relative inline-flex items-center justify-center min-w-[48px] min-h-[48px] rounded-full text-outline hover:text-on-surface transition-colors duration-state-change shrink-0';
+        }
+
+        if (tab.isYouTube) {
+          const badge = document.createElement('span');
+          badge.className = isSelected
+            ? 'inline-flex items-center justify-center w-5 h-5 rounded-full bg-gradient-to-br from-error via-tertiary to-primary-container shrink-0'
+            : 'inline-flex items-center justify-center w-5 h-5 rounded-full bg-surface-container-highest text-outline shrink-0';
+          badge.setAttribute('aria-hidden', 'true');
+          const icon = document.createElement('span');
+          icon.className = isSelected
+            ? 'material-symbols-outlined text-[13px] text-on-tertiary'
+            : 'material-symbols-outlined text-[13px] text-outline';
+          icon.style.fontVariationSettings = "'FILL' 1";
+          icon.textContent = 'play_arrow';
+          badge.appendChild(icon);
+          btn.appendChild(badge);
+        } else {
+          const icon = document.createElement('span');
+          icon.className = 'material-symbols-outlined text-[22px] shrink-0';
+          icon.setAttribute('aria-hidden', 'true');
+          if (isSelected) {
+            icon.style.fontVariationSettings = "'FILL' 1";
+          }
+          icon.textContent = tab.icon;
+          btn.appendChild(icon);
+        }
+
+        if (isSelected) {
+          const label = document.createElement('span');
+          label.className = 'font-label text-label-md text-secondary whitespace-nowrap tab-label-fade';
+          label.setAttribute('data-design-text-token', 'label-md');
+          label.textContent = tab.label;
+          btn.appendChild(label);
+        }
+
+        if (tab.id === 'library' && hasLibraryDot && !isSelected) {
+          const dot = document.createElement('span');
+          dot.className = 'absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-secondary ring-2 ring-surface-container-low';
+          dot.setAttribute('aria-label', 'New items in Library');
+          btn.appendChild(dot);
+        }
+
+        btn.addEventListener('click', () => {
+          navEl.setAttribute('data-active', tab.id);
+          renderDock(navEl);
+        });
+
+        navEl.appendChild(btn);
+      });
+    }
+
+    document.querySelectorAll('nav[data-dock]').forEach(renderDock);
+  </script>
+
+
+</body></html>

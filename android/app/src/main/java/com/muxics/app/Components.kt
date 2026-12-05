@@ -341,7 +341,7 @@ data class DockItem(val label: String, val icon: androidx.compose.ui.graphics.ve
 @Composable
 fun GlassDock(items: List<DockItem>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(34.dp)
     // A fade behind the dock: page content dissolves into the background before it reaches the dock, so it never collides with the labels.
     Box(modifier.fillMaxWidth().drawBehind {
         // drawn upward past the bounds, so the fade costs no layout height (no gap above the dock)
@@ -350,7 +350,7 @@ fun GlassDock(items: List<DockItem>, selected: Int, modifier: Modifier = Modifie
     }) {
       Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 10.dp)) {
         Row(
-            Modifier.fillMaxWidth().height(64.dp)
+            Modifier.fillMaxWidth().height(68.dp)
                 .shadow(20.dp, shape, ambientColor = Color.Black, spotColor = Color.Black).clip(shape)
                 .background(Brush.verticalGradient(listOf(Color(0xF0262633), Color(0xF5171721))))
                 .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .35f), Color.White.copy(alpha = .06f))), shape)
@@ -359,18 +359,24 @@ fun GlassDock(items: List<DockItem>, selected: Int, modifier: Modifier = Modifie
         ) {
             items.forEachIndexed { i, it ->
                 val sel = i == selected
-                val tint by androidx.compose.animation.animateColorAsState(if (sel) Color.White else Color.White.copy(alpha = .62f), tween(150), label = "dockTint")
-                val pill by androidx.compose.animation.animateColorAsState(if (sel) Color.White.copy(alpha = .16f) else Color.Transparent, tween(180), label = "dockPill")
-                val scale by androidx.compose.animation.core.animateFloatAsState(if (sel) 1.08f else 1f, tween(150), label = "dockScale")
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().padding(vertical = 6.dp, horizontal = 2.dp).clip(RoundedCornerShape(22.dp)).background(pill)
-                        .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
-                            if (!sel) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onSelect(i) }
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(if (sel) it.activeIcon else it.icon, it.label, tint = tint, modifier = Modifier.size(24.dp).graphicsLayer { scaleX = scale; scaleY = scale })
-                    Text(it.label, style = Ty.labelSm, color = tint, maxLines = 1)
+                val tint by androidx.compose.animation.animateColorAsState(if (sel) M.secondary else M.outline, tween(180), label = "dockTint")
+                val w by androidx.compose.animation.core.animateFloatAsState(if (sel) 2.3f else 1f, tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(.22f, 1f, .36f, 1f)), label = "dockW")
+                val pillShape = RoundedCornerShape(50)
+                Box(Modifier.weight(w).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                    Row(
+                        Modifier.height(48.dp).fillMaxWidth(if (sel) .94f else 1f).clip(pillShape)
+                            .then(if (sel) Modifier.background(Brush.linearGradient(listOf(M.primary.copy(alpha = .20f), M.secondary.copy(alpha = .20f))), pillShape)
+                                .border(1.dp, M.primary.copy(alpha = .35f), pillShape) else Modifier)
+                            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
+                                if (!sel) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); onSelect(i) }
+                            },
+                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(if (sel) it.activeIcon else it.icon, it.label, tint = tint, modifier = Modifier.size(22.dp))
+                        androidx.compose.animation.AnimatedVisibility(sel) {
+                            Text(it.label, style = Ty.labelSm, color = tint, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 5.dp))
+                        }
+                    }
                 }
             }
         }

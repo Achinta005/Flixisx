@@ -1,0 +1,527 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YouTube Music — Flixisx</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#13131A',
+        'surface-container-lowest': '#0E0E15',
+        'surface-container-low': '#1B1B22',
+        'surface-container': '#1F1F26',
+        'surface-container-high': '#2A2931',
+        'surface-container-highest': '#34343C',
+        'on-surface': '#E4E1EC',
+        'on-surface-variant': '#CCC3D7',
+        'outline': '#958DA1',
+        'outline-variant': '#34343C',
+        'primary': '#D3BBFF',
+        'on-primary': '#3F008D',
+        'primary-container': '#6D28D9',
+        'on-primary-container': '#F7EDFF',
+        'secondary': '#5DE6FF',
+        'on-secondary': '#001F25',
+        'secondary-container': '#00CBE6',
+        'on-secondary-container': '#001F25',
+        'tertiary': '#AE0059',
+        'on-tertiary': '#FFFFFF',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'success': '#22C55E',
+        'on-success': '#052E16',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '16px',
+        'section': '24px',
+      },
+      fontFamily: {
+        'headline': ['"Manrope"', 'sans-serif'],
+        'title': ['"Manrope"', 'sans-serif'],
+        'body': ['"Manrope"', 'sans-serif'],
+        'label': ['"Manrope"', 'sans-serif'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '180ms',
+        'dock-slide': '260ms',
+        'shimmer': '1400ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'dock-slide': '0ms',
+        'shimmer': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'dock-slide': 'cubic-bezier(0.22, 1, 0.36, 1)',
+        'shimmer': 'ease-in-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    @keyframes eqBar1 {
+      0%, 100% { transform: scaleY(0.35); }
+      50% { transform: scaleY(1); }
+    }
+    @keyframes eqBar2 {
+      0%, 100% { transform: scaleY(0.9); }
+      50% { transform: scaleY(0.3); }
+    }
+    @keyframes eqBar3 {
+      0%, 100% { transform: scaleY(0.5); }
+      50% { transform: scaleY(0.95); }
+    }
+    .eq-bar-1 { transform-origin: bottom; animation: eqBar1 0.85s ease-in-out infinite; }
+    .eq-bar-2 { transform-origin: bottom; animation: eqBar2 0.7s ease-in-out infinite; }
+    .eq-bar-3 { transform-origin: bottom; animation: eqBar3 0.95s ease-in-out infinite; }
+    @keyframes shimmerMove {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+    .shimmer-sweep::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(211, 187, 255, 0.08), transparent);
+      animation: shimmerMove 1.4s ease-in-out infinite;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary-container selection:text-on-primary-container">
+  <div class="min-h-[884px] w-full max-w-[412px] mx-auto bg-surface flex flex-col relative pb-[192px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Android Status Bar -->
+    <div class="flex items-center justify-between px-gutter-md pt-gutter-sm pb-gutter-xs text-on-surface-variant">
+      <span class="font-label text-label-md tabular-nums" data-design-text-token="label-md">9:41</span>
+      <div class="flex items-center gap-gutter-xs" aria-hidden="true">
+        <span class="material-symbols-outlined text-[16px]">signal_cellular_alt</span>
+        <span class="material-symbols-outlined text-[16px]">wifi</span>
+        <span class="material-symbols-outlined text-[16px]">battery_full</span>
+      </div>
+    </div>
+
+    <!-- Top App Bar -->
+    <header class="flex items-center justify-between px-gutter-md py-gutter-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="inline-flex items-center justify-center w-8 h-8 rounded-full bg-gradient-to-br from-error via-tertiary to-primary-container shadow-sm" aria-hidden="true">
+          <span class="material-symbols-outlined text-[18px] text-on-tertiary" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+        </span>
+        <h1 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">YouTube Music</h1>
+      </div>
+
+      <!-- Connected Account Chip -->
+      <button data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-gutter-sm rounded-full bg-surface-container-low border border-outline/20 pl-gutter-sm pr-gutter-md py-gutter-xs min-h-[36px] text-on-surface transition-colors duration-state-change hover:bg-surface-container">
+        <span class="w-2 h-2 rounded-full bg-success shrink-0" aria-hidden="true"></span>
+        <span class="font-label text-label-md" data-design-text-token="label-md">Connected</span>
+      </button>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex flex-col gap-gutter-lg px-gutter-md pt-gutter-xs">
+
+      <!-- Search & Filter Chips -->
+      <section class="flex flex-col gap-gutter-sm" aria-label="Search YouTube Music">
+        <!-- COMPONENT: searchbar-standard -->
+        <form id="yt-search-form" data-component-id="searchbar-standard" data-component-type="searchbar" data-component-variant="standard" role="search" class="flex items-center gap-gutter-sm rounded-full bg-surface-container-low px-gutter-md min-h-[52px] border border-outline/15 focus-within:border-primary/50 focus-within:bg-surface-container transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0" aria-hidden="true">search</span>
+          <input id="yt-search-input" type="search" aria-label="Search YouTube Music" placeholder="Search YouTube Music" value="Midnight Pulse" class="w-full bg-transparent border-0 p-0 font-body text-body-md text-on-surface placeholder:text-outline focus:ring-0">
+          <button id="yt-search-clear" type="button" aria-label="Clear search" class="inline-flex items-center justify-center w-8 h-8 rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface shrink-0 transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
+        </form>
+
+        <!-- Filter Chips -->
+        <div class="flex items-center gap-gutter-sm overflow-x-auto no-scrollbar py-gutter-xs" role="group" aria-label="Filter results">
+          <button data-component-id="chip-filter-selected" data-component-type="chip" data-component-variant="filter" aria-pressed="true" type="button" class="yt-filter-chip inline-flex items-center justify-center rounded-full bg-primary-container text-on-primary-container px-gutter-md py-gutter-sm min-h-[36px] font-label text-label-md shrink-0 transition-colors duration-state-change">
+            <span data-design-text-token="label-md">Songs</span>
+          </button>
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" class="yt-filter-chip inline-flex items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant border border-outline/30 px-gutter-md py-gutter-sm min-h-[36px] font-label text-label-md shrink-0 transition-colors duration-state-change hover:bg-surface-container-high hover:text-on-surface">
+            <span data-design-text-token="label-md">Albums</span>
+          </button>
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" class="yt-filter-chip inline-flex items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant border border-outline/30 px-gutter-md py-gutter-sm min-h-[36px] font-label text-label-md shrink-0 transition-colors duration-state-change hover:bg-surface-container-high hover:text-on-surface">
+            <span data-design-text-token="label-md">Artists</span>
+          </button>
+          <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" class="yt-filter-chip inline-flex items-center justify-center rounded-full bg-surface-container-low text-on-surface-variant border border-outline/30 px-gutter-md py-gutter-sm min-h-[36px] font-label text-label-md shrink-0 transition-colors duration-state-change hover:bg-surface-container-high hover:text-on-surface">
+            <span data-design-text-token="label-md">Playlists</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Top Result Hero Card -->
+      <section class="flex flex-col gap-gutter-sm" aria-labelledby="top-result-heading">
+        <h2 id="top-result-heading" class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Top result</h2>
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="relative rounded-xl overflow-hidden bg-surface-container-low aspect-square w-full">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCWRUpNJEUS4xxL6HONbYdmpQrnNOmviQHFhFpGhUqRtjfZlX4Uze2NFMGiMHBZEPJZN22LBOz_QV0ANt05nHAxTkSoe_ZuU2tSrge51ULFZQmddH_CRs2mrSFAB1i67fBIWmo2dbVRARPZuWsPcIBb7Q_mIUfdT2MyKoKHMpe6A4811EH-NgtLMz2zwxlAskwBHlb_rlX9gAFEDYc8D08LZ1YoJHbtmOuMN5VlleH75tvVwTj2ttqAoYsn" alt="Midnight City album cover" class="w-full h-full object-cover">
+          <!-- Gradient Scrim -->
+          <div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-surface-container-lowest/60 to-transparent" aria-hidden="true"></div>
+
+          <!-- Hero Content Overlay -->
+          <div class="absolute inset-x-0 bottom-0 p-gutter-md flex items-end justify-between gap-gutter-md">
+            <div class="flex flex-col gap-gutter-xs min-w-0">
+              <span class="inline-flex items-center self-start rounded-full bg-surface-container-high/80 backdrop-blur-md px-gutter-sm py-0.5 font-label text-label-sm text-primary" data-design-text-token="label-sm">Top Match</span>
+              <h3 class="font-headline text-headline-md text-on-surface truncate" data-design-text-token="headline-md">Midnight City</h3>
+              <p class="font-body text-body-md text-on-surface-variant truncate" data-design-text-token="body-md">M83 • Song • 4:03</p>
+              <div class="pt-gutter-xs">
+                <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center gap-gutter-xs rounded-full bg-surface-container-high/90 backdrop-blur-md text-on-surface px-gutter-md py-gutter-xs min-h-[36px] border border-outline/25 font-label text-label-md transition-colors duration-state-change hover:bg-surface-container-highest">
+                  <span class="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">library_add</span>
+                  <span data-design-text-token="label-md">Add to library</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Big Circular Cyan Play Button -->
+            <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Play Midnight City" class="inline-flex items-center justify-center w-14 h-14 rounded-full bg-secondary text-on-secondary shrink-0 shadow-[0_8px_24px_rgba(93,230,255,0.28)] transition-transform duration-state-change hover:bg-secondary-container active:scale-95">
+              <span class="material-symbols-outlined text-[28px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span>
+            </button>
+          </div>
+        </article>
+      </section>
+
+      <!-- Songs List -->
+      <section class="flex flex-col gap-gutter-sm" aria-labelledby="songs-heading">
+        <div class="flex items-center justify-between">
+          <h2 id="songs-heading" class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Songs</h2>
+          <span class="font-label text-label-md text-primary" data-design-text-token="label-md">3 results</span>
+        </div>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <!-- Row 1: Currently Playing -->
+          <div class="flex items-center gap-gutter-sm p-gutter-sm rounded-lg bg-surface-container-low">
+            <div class="relative w-14 h-14 rounded-md overflow-hidden shrink-0">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAdMTfP1LVAhLVFW7jeprjn4lYsORyBhajNlPFNjnkscgSEITZa23DYgyJ8YLiABzKrGhUVzSFDYSkqxD_5r31IHO_LmRUNLTDICFTN1shMSN0R7j9HXvx41kogKDFeu68I5nE2eqCMZ4F-mRy8XxO_2aoOV2vZVvyO7FJi4aPFPoKsktfp8rOF_furKJxeBRdmMS0U0Y34A5sOiInpRkzd5qIP7vOAxB0xM-ZEdOCFYR6m1U_AFg" alt="Midnight Pulse cover" class="w-full h-full object-cover">
+              <div class="absolute inset-0 bg-surface-container-lowest/70 flex items-end justify-center gap-1 pb-3.5" aria-label="Currently playing">
+                <span class="w-1 h-5 rounded-full bg-secondary eq-bar-1"></span>
+                <span class="w-1 h-6 rounded-full bg-secondary eq-bar-2"></span>
+                <span class="w-1 h-4 rounded-full bg-secondary eq-bar-3"></span>
+              </div>
+            </div>
+            <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+              <div class="flex items-center gap-gutter-xs">
+                <span class="font-title text-title-md text-secondary truncate" data-design-text-token="title-md">Midnight Pulse</span>
+                <span class="inline-flex items-center rounded-full bg-surface-container-highest text-on-surface-variant px-1.5 py-0.5 font-label text-label-sm shrink-0" data-design-text-token="label-sm">YT</span>
+              </div>
+              <span class="font-body text-body-sm text-on-surface-variant truncate tabular-nums" data-design-text-token="body-sm">Kavinsky • 3:42</span>
+            </div>
+            <div class="flex items-center shrink-0">
+              <button type="button" aria-label="Download Midnight Pulse" class="inline-flex items-center justify-center w-10 h-10 rounded-full text-secondary hover:bg-surface-container-high transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">download_done</span>
+              </button>
+              <button type="button" aria-label="More options for Midnight Pulse" class="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-high transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">more_vert</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Row 2 -->
+          <div class="flex items-center gap-gutter-sm p-gutter-sm rounded-lg hover:bg-surface-container-low transition-colors duration-state-change">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDFEVycGC20sk9l0lBPTySPsyiYN1xd9quooZjPnuD8kQnXEjV8rtVzLq7C-pSfbReqYg1wSClB3--Jp0pgXK_7u56JL6sJhFJFBqWzDpc_y4o2H_EnTnmZMEKJNnOZSDIBZgcYhQfT79VRHEo5h56F7xvlccOeoIsdLgcQ32Cs81Ois_lAwI1niZsZN37YeN8z138vNCk9q5DCtBEdTtQ-R-CfjHw5IUZL47pqN_HLFojsHegj" alt="Neon Horizon cover" class="w-14 h-14 rounded-md object-cover shrink-0">
+            <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+              <div class="flex items-center gap-gutter-xs">
+                <span class="font-title text-title-md text-on-surface truncate" data-design-text-token="title-md">Neon Horizon</span>
+                <span class="inline-flex items-center rounded-full bg-surface-container-highest text-on-surface-variant px-1.5 py-0.5 font-label text-label-sm shrink-0" data-design-text-token="label-sm">YT</span>
+              </div>
+              <span class="font-body text-body-sm text-on-surface-variant truncate tabular-nums" data-design-text-token="body-sm">The Midnight • 4:18</span>
+            </div>
+            <div class="flex items-center shrink-0">
+              <button type="button" aria-label="Add Neon Horizon to library" class="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">library_add</span>
+              </button>
+              <button type="button" aria-label="More options for Neon Horizon" class="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-high transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">more_vert</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Row 3 -->
+          <div class="flex items-center gap-gutter-sm p-gutter-sm rounded-lg hover:bg-surface-container-low transition-colors duration-state-change">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDsU7L9MSLZcbgBv8kBKQfEHlBsts37cRCJQzIQGFffPWd_aZoAqTg28I2u2CLwfrDnQaRdeSqhdL0J0Ec3mlgaip1_yDrY-Ir0Wz_e76I6-uzoM1-e2iH3b6_Ig9vHcJSDL-h90lqtoPrfmQMKSqkZZtioRVRyEPxfxS6PgCSx7MI2xC5dyVTlRtcTjwKh0YgGU0LDnlEvJR4OtuKjMvLhZwL90W4EbhgJBfZBUWlhz7gfIoCI" alt="Velvet Static cover" class="w-14 h-14 rounded-md object-cover shrink-0">
+            <div class="flex-1 min-w-0 flex flex-col gap-0.5">
+              <div class="flex items-center gap-gutter-xs">
+                <span class="font-title text-title-md text-on-surface truncate" data-design-text-token="title-md">Velvet Static</span>
+                <span class="inline-flex items-center rounded-full bg-surface-container-highest text-on-surface-variant px-1.5 py-0.5 font-label text-label-sm shrink-0" data-design-text-token="label-sm">YT</span>
+              </div>
+              <span class="font-body text-body-sm text-on-surface-variant truncate tabular-nums" data-design-text-token="body-sm">Carpenter Brut • 3:55</span>
+            </div>
+            <div class="flex items-center shrink-0">
+              <button type="button" aria-label="Download Velvet Static" class="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">download</span>
+              </button>
+              <button type="button" aria-label="More options for Velvet Static" class="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-high transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">more_vert</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Artists & Albums Horizontal Carousel -->
+      <section class="flex flex-col gap-gutter-sm" aria-labelledby="artists-albums-heading">
+        <div class="flex items-center justify-between">
+          <h2 id="artists-albums-heading" class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Artists &amp; Albums</h2>
+          <span class="font-label text-label-md text-outline" data-design-text-token="label-md">Tap artist</span>
+        </div>
+
+        <div class="flex items-start gap-gutter-md overflow-x-auto no-scrollbar pb-gutter-xs">
+          <!-- Artist 1 -->
+          <button type="button" onclick="openArtistSheet(&#39;Kavinsky&#39;)" class="flex flex-col items-center gap-gutter-sm w-24 shrink-0 text-center group">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrA5D05yXvi-S9-k5cXpLr7ZVVOuIt10dafH5o9R5fqKcyhEVSzABhOIRW44rEAsYjBtSfg_71i80DKTFwUtBYHA-WSQ6L0ABfUVQxRyPgSFYO_ib1P5RhyE76nktNrw2hKxcKHfPwuVvHCGOCs7eJlsF879-4qoSpeAqgdLF1Q9o6enPShnR5r9Fq4K0yfL7nGv3lZ0kkdfkvsmYYYnkzwpqwtpUMFGvxa1gdxeh19l2WQymlTEmczX6x8" alt="Kavinsky" class="w-24 h-24 rounded-full object-cover border border-outline/20 group-hover:border-secondary transition-colors duration-state-change">
+            <div class="flex flex-col items-center">
+              <span class="font-label text-label-md text-on-surface truncate w-24" data-design-text-token="label-md">Kavinsky</span>
+              <span class="font-label text-label-sm text-outline" data-design-text-token="label-sm">Artist</span>
+            </div>
+          </button>
+
+          <!-- Album 1 -->
+          <div class="flex flex-col items-start gap-gutter-sm w-24 shrink-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDFEVycGC20sk9l0lBPTySPsyiYN1xd9quooZjPnuD8kQnXEjV8rtVzLq7C-pSfbReqYg1wSClB3--Jp0pgXK_7u56JL6sJhFJFBqWzDpc_y4o2H_EnTnmZMEKJNnOZSDIBZgcYhQfT79VRHEo5h56F7xvlccOeoIsdLgcQ32Cs81Ois_lAwI1niZsZN37YeN8z138vNCk9q5DCtBEdTtQ-R-CfjHw5IUZL47pqN_HLFojsHegj" alt="Endless Summer album" class="w-24 h-24 rounded-lg object-cover">
+            <div class="flex flex-col">
+              <span class="font-label text-label-md text-on-surface truncate w-24" data-design-text-token="label-md">Endless</span>
+              <span class="font-label text-label-sm text-outline" data-design-text-token="label-sm">Album</span>
+            </div>
+          </div>
+
+          <!-- Artist 2 -->
+          <button type="button" onclick="openArtistSheet(&#39;M83&#39;)" class="flex flex-col items-center gap-gutter-sm w-24 shrink-0 text-center group">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDP7H-tCFhKHPzYc2as0D25y9Xit9wG6dQarMabJsqvZK48RNuYh_6HTsG7XgUiR3KS_8gSVrzclrMyBME91Zs51E5HxAoo6S9s5cxsYNwnb1MaDfCipa1C2ri3tGc7wiYYKO7tkSXDfbLiGMUc23n9lQRo6476KVJk5f1p2M5U5H73cQ9eb2HqOEffH6CQVv5p0iENH_TezgzyLj_WkA6blqVXxyKWvx27gj0bLjT6b-1m1QyjNzvEbtQ" alt="M83" class="w-24 h-24 rounded-full object-cover border border-outline/20 group-hover:border-secondary transition-colors duration-state-change">
+            <div class="flex flex-col items-center">
+              <span class="font-label text-label-md text-on-surface truncate w-24" data-design-text-token="label-md">M83</span>
+              <span class="font-label text-label-sm text-outline" data-design-text-token="label-sm">Artist</span>
+            </div>
+          </button>
+
+          <!-- Album 2 -->
+          <div class="flex flex-col items-start gap-gutter-sm w-24 shrink-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDsU7L9MSLZcbgBv8kBKQfEHlBsts37cRCJQzIQGFffPWd_aZoAqTg28I2u2CLwfrDnQaRdeSqhdL0J0Ec3mlgaip1_yDrY-Ir0Wz_e76I6-uzoM1-e2iH3b6_Ig9vHcJSDL-h90lqtoPrfmQMKSqkZZtioRVRyEPxfxS6PgCSx7MI2xC5dyVTlRtcTjwKh0YgGU0LDnlEvJR4OtuKjMvLhZwL90W4EbhgJBfZBUWlhz7gfIoCI" alt="Night Drive album" class="w-24 h-24 rounded-lg object-cover">
+            <div class="flex flex-col">
+              <span class="font-label text-label-md text-on-surface truncate w-24" data-design-text-token="label-md">Night Drive</span>
+              <span class="font-label text-label-sm text-outline" data-design-text-token="label-sm">Album</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Inline Artist Match Drawer (toggled on artist tap) -->
+        <div id="artist-match-panel" class="hidden rounded-xl bg-surface-container p-gutter-md flex-col gap-gutter-sm border border-primary/25">
+          <div class="flex items-center justify-between">
+            <span id="artist-match-title" class="font-title text-title-md text-secondary" data-design-text-token="title-md">Songs matching Kavinsky</span>
+            <button type="button" onclick="closeArtistSheet()" aria-label="Close artist songs" class="inline-flex items-center justify-center w-8 h-8 rounded-full text-on-surface-variant hover:bg-surface-container-high">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+            </button>
+          </div>
+          <div class="flex items-center justify-between py-gutter-xs">
+            <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Midnight Pulse • 3:42</span>
+            <span class="material-symbols-outlined text-[20px] text-secondary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_circle</span>
+          </div>
+          <div class="flex items-center justify-between py-gutter-xs">
+            <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Nightcall • 4:18</span>
+            <span class="material-symbols-outlined text-[20px] text-on-surface-variant" aria-hidden="true">play_circle</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Secondary Frames: Shimmer Loading & Empty State -->
+      <section class="flex flex-col gap-gutter-sm pt-gutter-sm" aria-label="Loading and empty state previews">
+        <h2 class="font-title text-title-md text-on-surface-variant" data-design-text-token="title-md">Loading &amp; empty states</h2>
+
+        <div class="grid grid-cols-1 gap-gutter-md">
+          <!-- Shimmer Loading State -->
+          <div class="rounded-xl bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm" aria-label="Skeleton loading state">
+            <span class="font-label text-label-sm text-outline" data-design-text-token="label-sm">Loading state</span>
+            <div class="flex items-center gap-gutter-sm">
+              <div class="relative w-14 h-14 rounded-md bg-surface-container-high overflow-hidden shimmer-sweep shrink-0"></div>
+              <div class="flex-1 flex flex-col gap-gutter-xs">
+                <div class="relative h-4 w-3/4 rounded-full bg-surface-container-high overflow-hidden shimmer-sweep"></div>
+                <div class="relative h-3 w-1/2 rounded-full bg-surface-container overflow-hidden shimmer-sweep"></div>
+              </div>
+            </div>
+            <div class="flex items-center gap-gutter-sm">
+              <div class="relative w-14 h-14 rounded-md bg-surface-container-high overflow-hidden shimmer-sweep shrink-0"></div>
+              <div class="flex-1 flex flex-col gap-gutter-xs">
+                <div class="relative h-4 w-2/3 rounded-full bg-surface-container-high overflow-hidden shimmer-sweep"></div>
+                <div class="relative h-3 w-2/5 rounded-full bg-surface-container overflow-hidden shimmer-sweep"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Empty State Secondary Frame -->
+          <div class="rounded-xl bg-surface-container-low p-gutter-lg flex flex-col items-center justify-center text-center gap-gutter-sm">
+            <div class="w-12 h-12 rounded-full bg-surface-container-high flex items-center justify-center text-outline">
+              <span class="material-symbols-outlined text-[24px]" aria-hidden="true">search_off</span>
+            </div>
+            <p class="font-title text-title-md text-on-surface" data-design-text-token="title-md">No results found</p>
+            <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Check your spelling or try a different track or artist.</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Fixed Bottom Chrome: Mini-Player + Floating Glass Dock + System Gesture Bar -->
+    <div class="fixed bottom-0 inset-x-0 max-w-[412px] mx-auto z-30 flex flex-col pointer-events-none">
+
+      <!-- Mini-Player Docked Above Bottom Navigation -->
+      <div class="px-gutter-md pb-gutter-sm pointer-events-auto">
+        <div class="relative rounded-lg bg-surface-container/95 backdrop-blur-xl overflow-hidden shadow-[0_12px_28px_rgba(0,0,0,0.45)] border-t border-white/[0.06]">
+          <!-- Thin Cyan Progress Line on Top -->
+          <div class="w-full h-0.5 bg-surface-container-highest" role="progressbar" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100" aria-label="Playback progress">
+            <div class="h-full w-[62%] bg-secondary"></div>
+          </div>
+
+          <div class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrAdMTfP1LVAhLVFW7jeprjn4lYsORyBhajNlPFNjnkscgSEITZa23DYgyJ8YLiABzKrGhUVzSFDYSkqxD_5r31IHO_LmRUNLTDICFTN1shMSN0R7j9HXvx41kogKDFeu68I5nE2eqCMZ4F-mRy8XxO_2aoOV2vZVvyO7FJi4aPFPoKsktfp8rOF_furKJxeBRdmMS0U0Y34A5sOiInpRkzd5qIP7vOAxB0xM-ZEdOCFYR6m1U_AFg" alt="Midnight Pulse" class="w-11 h-11 rounded-sm object-cover shrink-0">
+            <div class="flex-1 min-w-0 flex flex-col">
+              <span class="font-title text-title-md text-on-surface truncate" data-design-text-token="title-md">Midnight Pulse</span>
+              <span class="font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">Kavinsky</span>
+            </div>
+            <div class="flex items-center gap-gutter-xs shrink-0">
+              <button id="mini-play-btn" type="button" aria-label="Pause" class="inline-flex items-center justify-center w-11 h-11 rounded-full text-on-surface hover:bg-surface-container-high transition-colors duration-state-change">
+                <span id="mini-play-icon" class="material-symbols-outlined text-[24px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">pause</span>
+              </button>
+              <button type="button" aria-label="Next track" class="inline-flex items-center justify-center w-11 h-11 rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[24px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">skip_next</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Floating Glass Dock (YouTube Selected) -->
+      <nav aria-label="Primary navigation" class="px-[12px] pb-gutter-sm pointer-events-auto">
+        <div class="h-[68px] rounded-full bg-surface-container-low/85 backdrop-blur-xl border-t border-white/[0.08] shadow-[0_12px_32px_rgba(0,0,0,0.5)] px-1 flex items-center justify-between">
+          <!-- Home -->
+          <button type="button" aria-label="Home" class="inline-flex items-center justify-center min-w-[48px] min-h-[48px] rounded-full text-outline hover:text-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">home</span>
+          </button>
+          <!-- Search -->
+          <button type="button" aria-label="Search" class="inline-flex items-center justify-center min-w-[48px] min-h-[48px] rounded-full text-outline hover:text-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">search</span>
+          </button>
+          <!-- Library -->
+          <button type="button" aria-label="Library" class="inline-flex items-center justify-center min-w-[48px] min-h-[48px] rounded-full text-outline hover:text-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">library_music</span>
+          </button>
+          <!-- Playlists -->
+          <button type="button" aria-label="Playlists" class="inline-flex items-center justify-center min-w-[48px] min-h-[48px] rounded-full text-outline hover:text-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">queue_music</span>
+          </button>
+          <!-- YouTube (Selected Pill) -->
+          <button type="button" aria-current="page" class="inline-flex items-center justify-center gap-gutter-xs h-[52px] px-3 rounded-full border border-primary/35 text-secondary shadow-[0_6px_18px_rgba(93,230,255,0.16)] transition-all duration-dock-slide" style="background: linear-gradient(135deg, rgba(211, 187, 255, 0.18), rgba(93, 230, 255, 0.18));">
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-gradient-to-br from-error via-tertiary to-primary-container shrink-0" aria-hidden="true">
+              <span class="material-symbols-outlined text-[13px] text-on-tertiary" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+            </span>
+            <span class="font-label text-label-md text-secondary whitespace-nowrap" data-design-text-token="label-md">YouTube</span>
+          </button>
+          <!-- Settings -->
+          <button type="button" aria-label="Settings" class="inline-flex items-center justify-center min-w-[48px] min-h-[48px] rounded-full text-outline hover:text-on-surface transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">settings</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- Android System Gesture Bar -->
+      <div class="h-5 flex items-center justify-center bg-surface/80 backdrop-blur-md">
+        <div class="w-28 h-1 rounded-full bg-outline/50" aria-hidden="true"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    const clearBtn = document.getElementById('yt-search-clear');
+    const searchInput = document.getElementById('yt-search-input');
+    if (clearBtn && searchInput) {
+      clearBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        searchInput.focus();
+      });
+    }
+
+    const filterChips = document.querySelectorAll('.yt-filter-chip');
+    filterChips.forEach((chip) => {
+      chip.addEventListener('click', () => {
+        filterChips.forEach((c) => {
+          c.setAttribute('aria-pressed', 'false');
+          c.classList.remove('bg-primary-container', 'text-on-primary-container');
+          c.classList.add('bg-surface-container-low', 'text-on-surface-variant', 'border', 'border-outline/30');
+        });
+        chip.setAttribute('aria-pressed', 'true');
+        chip.classList.remove('bg-surface-container-low', 'text-on-surface-variant', 'border', 'border-outline/30');
+        chip.classList.add('bg-primary-container', 'text-on-primary-container');
+      });
+    });
+
+    const miniPlayBtn = document.getElementById('mini-play-btn');
+    const miniPlayIcon = document.getElementById('mini-play-icon');
+    if (miniPlayBtn && miniPlayIcon) {
+      miniPlayBtn.addEventListener('click', () => {
+        const isPlaying = miniPlayIcon.textContent.trim() === 'pause';
+        miniPlayIcon.textContent = isPlaying ? 'play_arrow' : 'pause';
+        miniPlayBtn.setAttribute('aria-label', isPlaying ? 'Play' : 'Pause');
+      });
+    }
+
+    function openArtistSheet(name) {
+      const panel = document.getElementById('artist-match-panel');
+      const title = document.getElementById('artist-match-title');
+      if (panel && title) {
+        title.textContent = 'Songs matching ' + name;
+        panel.classList.remove('hidden');
+        panel.classList.add('flex');
+      }
+    }
+
+    function closeArtistSheet() {
+      const panel = document.getElementById('artist-match-panel');
+      if (panel) {
+        panel.classList.add('hidden');
+        panel.classList.remove('flex');
+      }
+    }
+  </script>
+
+
+</body></html>

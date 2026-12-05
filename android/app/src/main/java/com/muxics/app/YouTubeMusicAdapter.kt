@@ -54,15 +54,19 @@ internal data class YouTubeMusicPage(
 internal interface YouTubeMusicAdapter {
     suspend fun search(query: String, filter: YouTubeMusicFilter): YouTubeMusicPage
     suspend fun collection(result: YouTubeMusicResult.Collection): YouTubeMusicPage
+    suspend fun suggestions(query: String): List<String>
 
     // Called by Media3 on its loader thread. Resolve only when the track is about to be read.
     @Throws(IOException::class)
     fun audioUrl(videoId: String): String
     fun discardAudioUrl(videoId: String)
+
+    /** Downloads the best m4a (AAC) stream for [videoId] into [dest]; returns the file's MIME type. */
+    suspend fun downloadAudio(videoId: String, dest: java.io.File, onProgress: (Float) -> Unit): String
 }
 
 /** Owns the extractor's request, catalog and stream handling. The rest of the app uses app models. */
-internal class NewPipeYouTubeMusicAdapter(client: OkHttpClient) : YouTubeMusicAdapter {
+internal class NewPipeYouTubeMusicAdapter(private val client: OkHttpClient) : YouTubeMusicAdapter {
     private val service by lazy {
         val extractorClient = client.newBuilder().callTimeout(15, TimeUnit.SECONDS).build()
         NewPipe.init(OkHttpDownloader(extractorClient))
@@ -78,6 +82,10 @@ internal class NewPipeYouTubeMusicAdapter(client: OkHttpClient) : YouTubeMusicAd
             val first = extractor.initialPage
             page(first.items, first.nextPage, filter, extractor::getPage)
         }
+
+    override suspend fun suggestions(query: String): List<String> = withContext(Dispatchers.IO) {
+        service.suggestionExtractor.suggestionList(query).filter { it.isNotBlank() }.take(8)
+    }
 
     override suspend fun collection(result: YouTubeMusicResult.Collection): YouTubeMusicPage {
         if (result.type == YouTubeMusicFilter.ARTISTS) return search(result.title, YouTubeMusicFilter.SONGS)
@@ -150,6 +158,46 @@ internal class NewPipeYouTubeMusicAdapter(client: OkHttpClient) : YouTubeMusicAd
         streams.put(videoId, resolved)
         return resolved.url
     }
+
+    override suspend fun downloadAudio(videoId: String, dest: java.io.File, onProgress: (Float) -> Unit): String =
+        withContext(Dispatchers.IO) {
+            if (!videoIdPattern.matches(videoId)) throw IOException("Invalid YouTube track ID")
+            val extractor = service.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
+            extractor.fetchPage()
+            val candidates = extractor.audioStreams
+                .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+                .filter { it.content.toHttpUrlOrNull()?.isYouTubeMedia() == true }
+            // m4a (AAC) first, best bitrate; fall back to whatever progressive audio exists.
+            val stream = candidates.filter { it.format == org.schabi.newpipe.extractor.MediaFormat.M4A }.maxByOrNull { it.averageBitrate }
+                ?: throw IOException("No m4a audio is available for this track")
+            val http = client.newBuilder().callTimeout(0, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+            val chunk = 9_000_000L
+            var start = 0L
+            var total = -1L
+            dest.outputStream().use { out ->
+                while (total < 0 || start < total) {
+                    val end = start + chunk - 1
+                    val req = okhttp3.Request.Builder().url(stream.content).header("Range", "bytes=$start-$end")
+                        .header("User-Agent", "Mozilla/5.0 (Android 14; Mobile; rv:128.0) Gecko/128.0 Firefox/128.0").build()
+                    http.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) throw IOException("YouTube refused the download (${resp.code})")
+                        if (total < 0) total = resp.header("Content-Range")?.substringAfter('/')?.toLongOrNull() ?: resp.body!!.contentLength()
+                        val body = resp.body ?: throw IOException("Empty response")
+                        val buf = ByteArray(64 * 1024)
+                        body.byteStream().use { input ->
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                start += n
+                                if (total > 0) onProgress((start.toFloat() / total).coerceIn(0f, 1f))
+                            }
+                        }
+                    }
+                }
+            }
+            "audio/mp4"
+        }
 
     override fun discardAudioUrl(videoId: String) {
         streams.remove(videoId)

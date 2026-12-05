@@ -324,6 +324,124 @@ class Vm(app: Application) : AndroidViewModel(app) {
         pump()
     }
 
+    // ── YouTube downloads ──
+    /** Songs saved from YouTube: file lives in filesDir/yt_saved so they play (and list) with no network. */
+    val ytSaved = mutableStateListOf<Track>()
+    private val ytDir get() = java.io.File(getApplication<Application>().filesDir, "yt_saved").apply { mkdirs() }
+    fun isYtSaved(videoId: String?) = videoId != null && ytSaved.any { it.youtubeVideoId == videoId }
+
+    private fun loadYtSaved() = runCatching {
+        val f = java.io.File(ytDir, "index.json")
+        if (!f.exists()) return@runCatching
+        val arr = org.json.JSONArray(f.readText())
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val id = o.getString("id")
+            if (!java.io.File(ytDir, "$id.m4a").exists()) continue
+            ytSaved += Track(
+                id = "youtube:$id", title = o.getString("title"), artist = o.optString("artist"), album = "", duration = o.optInt("duration"),
+                folderId = "", mimeType = "audio/mp4", size = 0, hasCover = true, youtubeVideoId = id, externalArtworkUrl = o.optString("art").ifBlank { null },
+            )
+        }
+    }
+
+    private fun persistYtSaved() = runCatching {
+        val arr = org.json.JSONArray()
+        ytSaved.forEach { arr.put(org.json.JSONObject().put("id", it.youtubeVideoId).put("title", it.title).put("artist", it.artist).put("duration", it.duration).put("art", it.externalArtworkUrl ?: "")) }
+        java.io.File(ytDir, "index.json").writeText(arr.toString())
+    }
+
+    fun removeYtSaved(t: Track) {
+        val id = t.youtubeVideoId ?: return
+        java.io.File(ytDir, "$id.m4a").delete(); java.io.File(ytDir, "$id.jpg").delete()
+        ytSaved.removeAll { it.youtubeVideoId == id }
+        persistYtSaved()
+        say("Removed from saved songs")
+    }
+
+    private suspend fun keepYtCopy(t: Track, src: java.io.File) = withContext(Dispatchers.IO) {
+        val id = t.youtubeVideoId!!
+        src.copyTo(java.io.File(ytDir, "$id.m4a"), overwrite = true)
+        val art = t.externalArtworkUrl?.let { url ->
+            runCatching {
+                val out = java.io.File(ytDir, "$id.jpg")
+                java.net.URL(url).openStream().use { i -> out.outputStream().use { i.copyTo(it) } }
+                Uri.fromFile(out).toString()
+            }.getOrNull()
+        } ?: t.externalArtworkUrl
+        ytSaved.removeAll { it.youtubeVideoId == id }
+        ytSaved.add(0, t.copy(externalArtworkUrl = art, mimeType = "audio/mp4"))
+        persistYtSaved()
+    }
+
+    /** videoId → 0..1 while a YouTube song is being fetched (save or upload). */
+    val ytBusy = mutableStateMapOf<String, Float>()
+
+    private fun ytFileName(t: Track) = (listOf(t.artist, t.title).filter { it.isNotBlank() }.joinToString(" - ").ifBlank { "track" })
+        .replace(Regex("[\\\\/:*?\"<>|]"), "_").take(120) + ".m4a"
+
+    private suspend fun fetchYoutube(t: Track): java.io.File {
+        val id = t.youtubeVideoId ?: throw java.io.IOException("Not a YouTube track")
+        val dir = java.io.File(getApplication<Application>().cacheDir, "yt").apply { mkdirs() }
+        val f = java.io.File(dir, "$id.m4a")
+        youtubeMusic.downloadAudio(id, f) { ytBusy[id] = it }
+        return f
+    }
+
+    fun saveYoutubeToPhone(t: Track) {
+        val id = t.youtubeVideoId ?: return
+        if (ytBusy.containsKey(id)) return
+        ytBusy[id] = 0f
+        say("Downloading “${t.title}”…")
+        viewModelScope.launch {
+            try {
+                val f = fetchYoutube(t)
+                val app = getApplication<Application>()
+                val name = ytFileName(t)
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Audio.Media.DISPLAY_NAME, name)
+                        put(android.provider.MediaStore.Audio.Media.MIME_TYPE, "audio/mp4")
+                        put(android.provider.MediaStore.Audio.Media.TITLE, t.title)
+                        put(android.provider.MediaStore.Audio.Media.ARTIST, t.artist)
+                        put(android.provider.MediaStore.Audio.Media.RELATIVE_PATH, "Music/Flixisx")
+                        put(android.provider.MediaStore.Audio.Media.IS_PENDING, 1)
+                    }
+                    val uri = app.contentResolver.insert(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: throw java.io.IOException("Could not create the file")
+                    app.contentResolver.openOutputStream(uri)!!.use { out -> f.inputStream().use { it.copyTo(out) } }
+                    app.contentResolver.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
+                } else {
+                    val dir = app.getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC) ?: app.filesDir
+                    f.copyTo(java.io.File(dir, name), overwrite = true)
+                }
+                keepYtCopy(t, f)
+                f.delete()
+                say(if (android.os.Build.VERSION.SDK_INT >= 29) "Saved to Music/Flixisx" else "Saved to the app's Music folder", "success")
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) { say("Download failed: ${e.friendly()}", "error")
+            } finally { ytBusy.remove(id) }
+        }
+    }
+
+    fun uploadYoutubeToFolder(t: Track, folderId: String) {
+        val id = t.youtubeVideoId ?: return
+        if (ytBusy.containsKey(id)) return
+        ytBusy[id] = 0f
+        say("Fetching “${t.title}” to upload…")
+        viewModelScope.launch {
+            try {
+                val f = fetchYoutube(t)
+                val named = java.io.File(f.parentFile, ytFileName(t)).also { f.renameTo(it) }
+                uploads += UploadItem(Uri.fromFile(named), named.name, named.length(), "audio/mp4", folderId)
+                pump()
+                say("Added to the upload queue", "success")
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) { say("Download failed: ${e.friendly()}", "error")
+            } finally { ytBusy.remove(id) }
+        }
+    }
+
     fun clearFinished() { uploads.removeAll { it.status == UpStatus.Done } }
     fun cancelUpload(u: UploadItem) { if (!u.active) uploads.remove(u) }
 

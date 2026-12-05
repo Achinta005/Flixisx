@@ -107,7 +107,7 @@ fun UploadScreen(nav: Nav) {
 
 /** Searchable, vertically scrolling folder list: stays tidy with any number of folders. */
 @Composable
-private fun FolderPickerSheet(folders: List<Folder>, selectedId: String?, onPick: (Folder) -> Unit, onNew: () -> Unit, onClose: () -> Unit) {
+internal fun FolderPickerSheet(folders: List<Folder>, selectedId: String?, onPick: (Folder) -> Unit, onNew: () -> Unit, onClose: () -> Unit) {
     var q by remember { mutableStateOf("") }
     val shown = remember(folders, q) { folders.filter { it.name.contains(q.trim(), ignoreCase = true) } }
     Sheet(onClose) {

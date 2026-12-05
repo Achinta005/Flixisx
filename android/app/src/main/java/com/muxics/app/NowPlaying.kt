@@ -27,6 +27,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
     val t = pb.current
     if (t == null) { LaunchedEffect(Unit) { onClose() }; return }
     var showQueue by remember { mutableStateOf(false) }
+    var showYtMenu by remember { mutableStateOf(false) }
     var drag by remember { mutableStateOf<Float?>(null) }
     val frac = drag ?: if (pb.durationMs > 0) (pb.positionMs.toFloat() / pb.durationMs).coerceIn(0f, 1f) else 0f
     val shownMs = ((drag ?: frac) * pb.durationMs).toLong()
@@ -39,7 +40,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                     Text(pb.sourceLabel.ifBlank { "Flix" }, style = Ty.labelLg, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (t.youtubeVideoId == null) IconBtn(Icons.Filled.MoreVert, "More") { ui.open(Req.TrackMenu(t)) }
-                else Spacer(Modifier.width(44.dp))
+                else IconBtn(Icons.Filled.MoreVert, "More") { showYtMenu = true }
             }
             Spacer(Modifier.weight(.6f))
             Cover(t, modifier = Modifier.fillMaxWidth().aspectRatio(1f), radius = 28.dp)
@@ -78,6 +79,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
             }
         }
     }
+    if (showYtMenu) YoutubeActionSheet(t) { showYtMenu = false }
     if (showQueue) QueueSheet { showQueue = false }
 }
 
