@@ -29,6 +29,8 @@ data class Track(
     val kind: String = "audio", val width: Int = 0, val height: Int = 0,
     /** Poster version (bumps when the server regenerates the poster) so the image cache refreshes. */
     val thumbV: Int = 0,
+    val youtubeVideoId: String? = null,
+    val externalArtworkUrl: String? = null,
 )
 data class Folder(val id: String, val name: String, val color: String, val trackCount: Int, val kind: String = "audio")
 data class Playlist(
@@ -127,6 +129,8 @@ class Api(private val prefs: Prefs) {
         JSONObject(call("POST", "stream/tickets", JSONObject().put("ids", JSONArray(ids))))
 
     fun coverUrl(id: String, v: Int = 0) = "$base/tracks/$id/cover" + if (v > 0) "?v=$v" else ""
+    fun artworkUrl(track: Track): String? =
+        track.externalArtworkUrl ?: if (track.hasCover && track.youtubeVideoId == null) coverUrl(track.id, track.thumbV) else null
 
     private suspend fun call(method: String, path: String, body: JSONObject? = null): String = withContext(Dispatchers.IO) {
         val rb = if (method == "GET" || method == "DELETE" && body == null) null else (body?.toString() ?: "{}").toRequestBody(json)

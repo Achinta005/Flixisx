@@ -23,6 +23,7 @@ class MuxicsApp : Application(), ImageLoaderFactory {
     val prefs by lazy { Prefs(this) }
     val api by lazy { Api(prefs) }
     val offline by lazy { OfflineManager(this, api, prefs) }
+    internal val youtubeMusic: YouTubeMusicAdapter by lazy { NewPipeYouTubeMusicAdapter(Session.client(this)) }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this).okHttpClient(Session.client(this)).crossfade(true)
         // Posters/covers never change for a given URL (the server versions them): keep up to 256 MB on disk and ignore HTTP cache headers.

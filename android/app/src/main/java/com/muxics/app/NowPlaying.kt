@@ -38,7 +38,8 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                     Text("PLAYING FROM", style = Ty.labelSm, color = M.onVariant)
                     Text(pb.sourceLabel.ifBlank { "Flix" }, style = Ty.labelLg, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                IconBtn(Icons.Filled.MoreVert, "More") { ui.open(Req.TrackMenu(t)) }
+                if (t.youtubeVideoId == null) IconBtn(Icons.Filled.MoreVert, "More") { ui.open(Req.TrackMenu(t)) }
+                else Spacer(Modifier.width(44.dp))
             }
             Spacer(Modifier.weight(.6f))
             Cover(t, modifier = Modifier.fillMaxWidth().aspectRatio(1f), radius = 28.dp)
@@ -46,9 +47,10 @@ fun NowPlayingScreen(onClose: () -> Unit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(t.title, style = Ty.headlineMd, color = M.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("${t.artist} · ${t.album}", style = Ty.bodyMd, color = M.onVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val subtitle = if (t.album.isBlank()) t.artist else "${t.artist} · ${t.album}"
+                    Text(subtitle, style = Ty.bodyMd, color = M.onVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                IconBtn(Icons.Outlined.PlaylistAdd, "Add to playlist", M.secondary) { ui.open(Req.AddToPlaylist(listOf(t))) }
+                if (t.youtubeVideoId == null) IconBtn(Icons.Outlined.PlaylistAdd, "Add to playlist", M.secondary) { ui.open(Req.AddToPlaylist(listOf(t))) }
             }
             Spacer(Modifier.height(10.dp))
             Slider(

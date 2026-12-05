@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.*
 import androidx.media3.common.*
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -12,6 +13,9 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionToken
 import kotlinx.coroutines.*
+import java.io.IOException
+
+private const val YOUTUBE_AUDIO_SCHEME = "youtube-music"
 
 /** One ExoPlayer for the whole process; the service wraps it in a MediaSession for notification/lock-screen controls. */
 object PlayerHolder {
@@ -38,6 +42,14 @@ object PlayerHolder {
         val upstream = androidx.media3.datasource.DefaultDataSource.Factory(app, http)
         val cached = androidx.media3.datasource.cache.CacheDataSource.Factory().setCache(cache(app)).setUpstreamDataSourceFactory(upstream)
             .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        val playbackDataSource = ResolvingDataSource.Factory(cached) { spec ->
+            if (spec.uri.scheme != YOUTUBE_AUDIO_SCHEME) spec
+            else {
+                val videoId = spec.uri.lastPathSegment ?: throw IOException("Missing YouTube track ID")
+                val url = (app as MuxicsApp).youtubeMusic.audioUrl(videoId)
+                spec.withUri(Uri.parse(url))
+            }
+        }
         // Deeper buffer than the default (50s ≈ a few MB on a phone) so Drive/network hiccups don't stall video; start fast, resume fast.
         val load = androidx.media3.exoplayer.DefaultLoadControl.Builder()
             .setBufferDurationsMs(30_000, 120_000, 1_500, 3_000)
@@ -47,7 +59,7 @@ object PlayerHolder {
             .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
         player ?: ExoPlayer.Builder(app, renderers)
-            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(cached))
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(playbackDataSource))
             .setLoadControl(load)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC)
@@ -109,7 +121,9 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
     var sourceLabel by mutableStateOf("")
     /** Called once each time a different song starts playing (used for "Recently played"). */
     var onPlayed: (Track) -> Unit = {}
+    var onYouTubePlaybackError: () -> Unit = {}
     private var lastReported: String? = null
+    private var playJob: Job? = null
     val current: Track? get() = queue.getOrNull(index)
 
     init {
@@ -118,7 +132,14 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
         player.addListener(object : Player.Listener {
             // A song that can't be loaded (e.g. not downloaded while offline) is skipped instead of stalling the queue.
             override fun onPlayerError(error: PlaybackException) {
-                android.util.Log.e("MuxicsPlayer", "Playback error: ${error.errorCodeName}", error)
+                val videoId = player.currentMediaItem?.mediaId?.let { byId[it]?.youtubeVideoId }
+                if (videoId != null) {
+                    (ctx.applicationContext as MuxicsApp).youtubeMusic.discardAudioUrl(videoId)
+                    android.util.Log.w("MuxicsPlayer", "YouTube playback error: ${error.errorCodeName}")
+                    onYouTubePlaybackError()
+                } else {
+                    android.util.Log.e("MuxicsPlayer", "Playback error: ${error.errorCodeName}", error)
+                }
                 if (player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.prepare(); player.play() }
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -128,11 +149,11 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
                 isPlaying = p.isPlaying; buffering = p.playbackState == Player.STATE_BUFFERING
                 shuffle = p.shuffleModeEnabled; repeat = p.repeatMode
                 index = p.currentMediaItemIndex.coerceAtLeast(0)
-                if (p.isPlaying) current?.let { if (it.id != lastReported) { lastReported = it.id; onPlayed(it) } }
                 durationMs = p.duration.takeIf { it != C.TIME_UNSET } ?: 0L
                 if (events.contains(Player.EVENT_TIMELINE_CHANGED) || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                     queue = (0 until p.mediaItemCount).mapNotNull { byId[p.getMediaItemAt(it).mediaId] }
                 }
+                if (p.isPlaying) current?.let { if (it.id != lastReported) { lastReported = it.id; onPlayed(it) } }
                 if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) preloadAhead()
             }
         })
@@ -142,6 +163,13 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
     /** [art]: embed the cached cover bytes (disk read). Only the song about to play needs them; the rest use the cover URL. */
     private fun item(t: Track, art: Boolean = true): MediaItem {
         byId[t.id] = t
+        if (t.youtubeVideoId != null) {
+            val uri = Uri.Builder().scheme(YOUTUBE_AUDIO_SCHEME).authority("track").appendPath(t.youtubeVideoId).build()
+            return MediaItem.Builder().setMediaId(t.id).setUri(uri).setTag(t)
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist)
+                    .setArtworkUri(t.externalArtworkUrl?.let(Uri::parse)).build())
+                .build()
+        }
         // Prefer the offline copy when the song has been downloaded.
         val local = offline.playbackFile(t.id)
         return MediaItem.Builder().setMediaId(t.id).setUri(if (local != null) Uri.fromFile(local) else Uri.parse(api.streamUrl(t.id)))
@@ -158,15 +186,17 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
 
     fun play(tracks: List<Track>, start: Int = 0, label: String = "", shuffled: Boolean = false) {
         if (tracks.isEmpty()) return
-        sourceLabel = label
-        player.shuffleModeEnabled = shuffled
+        playJob?.cancel()
         val startIdx = if (shuffled) (0 until tracks.size).random() else start
-        queue = tracks
-        scope.launch {
+        playJob = scope.launch {
             // Make sure the track about to play has its cover bytes before the session first publishes (≤1.5 s, then play anyway).
-            tracks.getOrNull(startIdx)?.let { first -> withTimeoutOrNull(1500) { withContext(Dispatchers.IO) { CoverCache.load(ctx, api, first) } } }
+            tracks.getOrNull(startIdx)?.takeIf { it.youtubeVideoId == null }?.let { first ->
+                withTimeoutOrNull(1500) { withContext(Dispatchers.IO) { CoverCache.load(ctx, api, first) } }
+            }
             // Building hundreds of items (file checks, cover reads) must not run on the UI thread: that was the lag with big libraries.
             val items = withContext(Dispatchers.Default) { tracks.mapIndexed { i, t -> item(t, art = i == startIdx) } }
+            sourceLabel = label
+            player.shuffleModeEnabled = shuffled
             player.setMediaItems(items, startIdx, 0L)
             player.prepare(); player.play()
             preloadAhead()
@@ -180,7 +210,7 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
     /** Fetch covers in the background and swap them into their media items (metadata-only update, no re-prepare). */
     private fun preloadCovers(list: List<Track>) = scope.launch {
         for (t in list) {
-            if (!t.hasCover || CoverCache.peek(ctx, t) != null) continue
+            if (t.youtubeVideoId != null || !t.hasCover || CoverCache.peek(ctx, t) != null) continue
             if (withContext(Dispatchers.IO) { CoverCache.load(ctx, api, t) } == null) continue
             val i = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == t.id } ?: continue
             if (i != player.currentMediaItemIndex && player.getMediaItemAt(i).mediaMetadata.artworkData == null) player.replaceMediaItem(i, item(t))
@@ -191,13 +221,17 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
      * nothing to show. Re-adopt the live player's queue (and state) by matching its media ids against the loaded library.
      */
     fun restore(all: List<Track>) {
-        if (queue.isNotEmpty() || player.mediaItemCount == 0 || all.isEmpty()) return
+        if (queue.isNotEmpty() || player.mediaItemCount == 0) return
         val lib = all.associateBy { it.id }
-        val items = (0 until player.mediaItemCount).mapNotNull { lib[player.getMediaItemAt(it).mediaId] }
+        val items = (0 until player.mediaItemCount).mapNotNull {
+            val item = player.getMediaItemAt(it)
+            lib[item.mediaId] ?: item.localConfiguration?.tag as? Track
+        }
         if (items.size != player.mediaItemCount) return
         items.forEach { byId[it.id] = it }
         queue = items
         index = player.currentMediaItemIndex.coerceAtLeast(0)
+        if (current?.youtubeVideoId != null) sourceLabel = "YouTube Music"
         isPlaying = player.isPlaying; buffering = player.playbackState == Player.STATE_BUFFERING
         shuffle = player.shuffleModeEnabled; repeat = player.repeatMode
         durationMs = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
@@ -238,7 +272,7 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
 
     /** Underlying ExoPlayer (video surface + track info). */
     val exo get() = player
-    fun stop() { player.stop(); player.clearMediaItems(); queue = emptyList() }
+    fun stop() { playJob?.cancel(); player.stop(); player.clearMediaItems(); queue = emptyList() }
     fun toggle() { if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_IDLE) player.prepare(); player.play() } }
     fun next() { if (player.hasNextMediaItem()) player.seekToNextMediaItem() }
     fun prev() { if (player.currentPosition > 3000 || !player.hasPreviousMediaItem()) player.seekTo(0) else player.seekToPreviousMediaItem() }

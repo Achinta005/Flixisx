@@ -48,7 +48,9 @@ fun Cover(t: Track?, size: Dp? = null, radius: Dp = 12.dp, modifier: Modifier = 
     val base = (if (size != null) modifier.size(size) else modifier).clip(RoundedCornerShape(radius))
     Box(base.background(Brush.linearGradient(pal)), contentAlignment = Alignment.Center) {
         Icon(if (t?.kind == "video") Icons.Filled.Movie else Icons.Filled.MusicNote, null, tint = Color.White.copy(alpha = .75f), modifier = Modifier.fillMaxSize(.42f))
-        if (t != null && t.hasCover) AsyncImage(model = vm.api.coverUrl(t.id, t.thumbV), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        t?.let(vm.api::artworkUrl)?.let { url ->
+            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
     }
 }
 
@@ -151,9 +153,10 @@ fun TrackRow(
     dragHandle: (@Composable () -> Unit)? = null, card: Boolean = false, onClick: () -> Unit, onLong: (() -> Unit)? = null, onMore: (() -> Unit)? = null,
 ) {
     val vm = LocalVm.current
-    val saved = vm.dl.isDone(t.id)
+    val cloud = t.youtubeVideoId == null
+    val saved = cloud && vm.dl.isDone(t.id)
     // Server unreachable and no local copy: the song can't be played right now.
-    val unavailable = vm.offline && !saved
+    val unavailable = cloud && vm.offline && !saved
     Row(
         Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(14.dp))
             .background(if (selected) M.primaryContainer.copy(alpha = .28f) else if (card) M.container else Color.Transparent)
@@ -176,12 +179,12 @@ fun TrackRow(
             }
         }
         if (saved) Icon(Icons.Filled.DownloadDone, "Downloaded", tint = M.success, modifier = Modifier.padding(start = 6.dp).size(16.dp))
-        else if (vm.dl.isWorking(t.id)) CircularProgressIndicator(progress = { vm.dl.progress[t.id] ?: 0f }, modifier = Modifier.padding(start = 6.dp).size(16.dp), strokeWidth = 2.dp, color = M.secondary)
-        else if (!selectMode && t.kind != "video" && !vm.offline) IconBtn(Icons.Outlined.Download, "Download", M.onVariant, 20.dp) {
+    else if (cloud && vm.dl.isWorking(t.id)) CircularProgressIndicator(progress = { vm.dl.progress[t.id] ?: 0f }, modifier = Modifier.padding(start = 6.dp).size(16.dp), strokeWidth = 2.dp, color = M.secondary)
+    else if (cloud && !selectMode && t.kind != "video" && !vm.offline) IconBtn(Icons.Outlined.Download, "Download", M.onVariant, 20.dp) {
             vm.dl.download(listOf(t.id), ownerOfSong(t.id)) { n -> if (n < 0) vm.say("Waiting for Wi-Fi — change it in Settings", "error") }
         }
         if (playing) { Equalizer(modifier = Modifier.padding(horizontal = 8.dp)) }
-        Text(fmtTime(t.duration.toLong()), style = Ty.labelMd, color = M.outline, modifier = Modifier.padding(start = 6.dp))
+        if (cloud || t.duration > 0) Text(fmtTime(t.duration.toLong()), style = Ty.labelMd, color = M.outline, modifier = Modifier.padding(start = 6.dp))
         if (onMore != null && !selectMode) IconBtn(Icons.Filled.MoreVert, "More", M.onVariant, 20.dp, onMore) else Spacer(Modifier.width(8.dp))
     }
 }
@@ -220,7 +223,9 @@ fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     ) {
         // Backdrop: gradient fallback + heavily blurred cover (blur needs Android 12+, older versions just show the sharp-ish tint).
         Box(Modifier.matchParentSize().background(Brush.linearGradient(pal.map { it.copy(alpha = .75f) })))
-        if (t.hasCover) AsyncImage(model = vm.api.coverUrl(t.id, t.thumbV), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().blur(36.dp).alpha(.9f))
+        vm.api.artworkUrl(t)?.let { url ->
+            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize().blur(36.dp).alpha(.9f))
+        }
         // Frosted layer: dark wash for legibility + white sheen across the top.
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .20f), Color.Black.copy(alpha = .38f)))))
         Column {

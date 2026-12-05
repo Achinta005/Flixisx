@@ -21,6 +21,14 @@ Compose UI → `Vm` (library state, uploads, toasts, undo-able delete, last-sync
 | `Detail.kt` | Playlist / Folder / Artist / Album detail, drag-to-reorder |
 | `Upload.kt`, `NowPlaying.kt` | Upload queue, full-screen player + queue |
 
+## YouTube Music
+
+The YouTube tab browses genres and searches for songs, music videos, albums, playlists, and artists. It plays public on-demand tracks directly in the shared Media3 audio player.
+
+Start with [YouTubeMusicAdapter.kt](app/src/main/java/com/muxics/app/YouTubeMusicAdapter.kt) when YouTube changes. The adapter owns search filters, result mapping, pagination, and temporary stream URLs. Set or replace the implementation in [Auth.kt](app/src/main/java/com/muxics/app/Auth.kt). Update the pinned [NewPipe Extractor](https://github.com/TeamNewPipe/NewPipeExtractor) version in [app/build.gradle.kts](app/build.gradle.kts), then check that searches, album and playlist pages, and playback still work.
+
+NewPipe Extractor is licensed under GPL-3.0-or-later.
+
 ## Server endpoints it uses
 Existing: `GET/POST/DELETE folders`, `POST upload`, `GET stream/:id`, `DELETE tracks/:id`, `PATCH tracks/:id/move`.
 **New (added to Ficxus in `src/Servers/muxics`, must be deployed):** `GET tracks`, `PATCH tracks/:id`, `GET tracks/:id/cover`, `GET/POST playlists`, `GET/PATCH/DELETE playlists/:id`, `POST playlists/:id/tracks`, `DELETE playlists/:id/tracks/:trackId`, `PATCH playlists/:id/order`.

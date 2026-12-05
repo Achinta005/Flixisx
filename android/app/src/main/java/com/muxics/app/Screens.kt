@@ -32,7 +32,8 @@ import java.time.LocalTime
 
 sealed interface Route {
     data object Home : Route; data object Library : Route; data object Playlists : Route; data object Settings : Route
-    data object Upload : Route; data object Search : Route
+    data object Upload : Route; data object Search : Route; data object YouTubeMusic : Route
+    data class YouTubeCollection(val collection: YouTubeMusicResult.Collection) : Route
     data class Playlist(val id: String) : Route; data class Folder(val id: String) : Route
     /** kind = "artist" | "album" */
     data class Group(val kind: String, val key: String) : Route
@@ -51,6 +52,7 @@ class Nav {
     val foldersList = androidx.compose.foundation.lazy.LazyListState()
     val groupsList = androidx.compose.foundation.lazy.LazyListState()
     val playlistsGrid = androidx.compose.foundation.lazy.grid.LazyGridState()
+    internal val youtubeSearch = YouTubeMusicSearch()
     /** Back from a main tab returns to Home first; false = nothing left to go back to (exit the app). */
     fun canGoBack() = stack.size > 1 || top != Route.Home
     fun tab(r: Route) { forward = true; stack.clear(); stack.add(r) }

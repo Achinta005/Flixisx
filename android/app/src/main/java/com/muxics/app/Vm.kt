@@ -80,6 +80,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     val prefs = muxics.prefs
     val api = muxics.api
     val dl = muxics.offline
+    internal val youtubeMusic = muxics.youtubeMusic
     val playback = Playback(app, api, dl)
     val toast = ToastState()
 
@@ -130,7 +131,10 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun setVideoFolder(n: String) { driveVideoFolder = n; prefs.driveVideoFolder = n }
 
     var played by mutableStateOf(prefs.played); private set
-    private fun markPlayed(t: Track) { played = (listOf(t.id) + played.filter { it != t.id }).take(20); prefs.played = played; reportPlay(t) }
+    private fun markPlayed(t: Track) {
+        if (t.youtubeVideoId != null) return
+        played = (listOf(t.id) + played.filter { it != t.id }).take(20); prefs.played = played; reportPlay(t)
+    }
 
     // Listening behaviour for the server's AI mood playlists: batched, best-effort (a failed send is retried with the next batch).
     private val pendingPlays = ArrayList<Pair<String, Long>>()
@@ -149,11 +153,13 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     init {
         playback.onPlayed = ::markPlayed
+        playback.onYouTubePlaybackError = { say("Couldn’t play this YouTube track", "error") }
         runCatching {
-            prefs.cache("tracks")?.let { tracks = parseTracks(it); playback.restore(tracks) }
+            prefs.cache("tracks")?.let { tracks = parseTracks(it) }
             prefs.cache("folders")?.let { allFolders = parseFolders(it) }
             prefs.cache("playlists")?.let { playlists = parsePlaylists(it) }
         }
+        playback.restore(tracks)
         refresh()
     }
 
