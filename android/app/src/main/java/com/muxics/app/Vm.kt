@@ -131,8 +131,15 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun setVideoFolder(n: String) { driveVideoFolder = n; prefs.driveVideoFolder = n }
 
     var played by mutableStateOf(prefs.played); private set
+    /** Everything played, library songs and YouTube songs together, newest first. */
+    var recentOrder by mutableStateOf(prefs.recentMix.ifEmpty { prefs.played }); private set
+    /** The mixed "Recently played" list shown on both Home and Explore. */
+    val recentMix: List<Track> get() = recentOrder.mapNotNull { id ->
+        if (id.startsWith("youtube:")) ytHistory.firstOrNull { it.id == id } else tracks.firstOrNull { it.id == id }
+    }
     private fun markPlayed(t: Track) {
-        if (t.youtubeVideoId != null) return
+        recentOrder = (listOf(t.id) + recentOrder.filter { it != t.id }).take(50); prefs.recentMix = recentOrder
+        if (t.youtubeVideoId != null) { recordYtPlay(t); return }
         played = (listOf(t.id) + played.filter { it != t.id }).take(20); prefs.played = played; reportPlay(t)
     }
 
@@ -329,6 +336,42 @@ class Vm(app: Application) : AndroidViewModel(app) {
     val ytSaved = mutableStateListOf<Track>()
     private val ytDir get() = java.io.File(getApplication<Application>().filesDir, "yt_saved").apply { mkdirs() }
     fun isYtSaved(videoId: String?) = videoId != null && ytSaved.any { it.youtubeVideoId == videoId }
+
+    // ── YouTube play history (this phone only) ──
+    /** Most recent first; feeds "Recently played" and the suggestions on the Explore home. */
+    val ytHistory = mutableStateListOf<Track>()
+    private val ytHistoryFile get() = java.io.File(getApplication<Application>().filesDir, "yt_history.json")
+
+    private fun loadYtHistory() = runCatching {
+        val f = ytHistoryFile
+        if (!f.exists()) return@runCatching
+        val arr = org.json.JSONArray(f.readText())
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val id = o.getString("id")
+            ytHistory += Track(
+                id = "youtube:$id", title = o.getString("title"), artist = o.optString("artist"), album = o.optString("album"), duration = o.optInt("duration"),
+                folderId = "", mimeType = "", size = 0, hasCover = true, youtubeVideoId = id, externalArtworkUrl = o.optString("art").ifBlank { null },
+            )
+        }
+    }
+
+    private fun recordYtPlay(t: Track) {
+        val id = t.youtubeVideoId ?: return
+        ytHistory.removeAll { it.youtubeVideoId == id }
+        ytHistory.add(0, t)
+        while (ytHistory.size > 50) ytHistory.removeAt(ytHistory.size - 1)
+        runCatching {
+            val arr = org.json.JSONArray()
+            ytHistory.forEach { arr.put(org.json.JSONObject().put("id", it.youtubeVideoId).put("title", it.title).put("artist", it.artist).put("album", it.album).put("duration", it.duration).put("art", it.externalArtworkUrl ?: "")) }
+            ytHistoryFile.writeText(arr.toString())
+        }
+    }
+
+    // Declared after the lists they fill, so they are ready when this runs.
+    init { loadYtSaved(); loadYtHistory() }
+
+    fun clearYtHistory() { ytHistory.clear(); runCatching { ytHistoryFile.delete() } }
 
     private fun loadYtSaved() = runCatching {
         val f = java.io.File(ytDir, "index.json")

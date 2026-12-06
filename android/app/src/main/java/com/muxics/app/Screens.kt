@@ -75,7 +75,7 @@ fun HomeScreen(nav: Nav) {
     val tracks = vm.visibleTracks
     // Only the 10 newest uploads, newest first (not the whole library).
     val recentTracks = remember(tracks) { tracks.sortedByDescending { it.createdAt }.take(10) }
-    val playedTracks = remember(vm.played, tracks) { vm.played.mapNotNull { id -> tracks.firstOrNull { it.id == id } }.take(10) }
+    val playedTracks = vm.recentMix.take(10)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 64.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), bottom = bottomPad), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         if (vm.loaded && tracks.isEmpty()) item { EmptyState(Icons.Outlined.LibraryMusic, "No media yet", "Upload your first songs to start building your library.", "Upload media") { nav.go(Route.Upload) } }
         if (playedTracks.isNotEmpty()) {

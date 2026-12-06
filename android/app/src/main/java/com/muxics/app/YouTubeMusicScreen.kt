@@ -21,6 +21,8 @@ import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
@@ -41,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 /** Look of the Explore tab: pure-black surface, neutral greys, white-on-dark chips and flat list rows. */
@@ -79,7 +82,8 @@ internal class YouTubeMusicSearch {
     var text by mutableStateOf("")
     var submitted by mutableStateOf("")
     var category by mutableStateOf(musicCategories.keys.first())
-    var filter by mutableStateOf(YouTubeMusicFilter.SONGS)
+    /** null = the combined results; set by a section's "See all". */
+    var filter by mutableStateOf<YouTubeMusicFilter?>(null)
     var savedOnly by mutableStateOf(false)
     var savedAuto = false
 }
@@ -92,6 +96,7 @@ internal fun YouTubeMusicScreen(nav: Nav) {
     val focus = LocalFocusManager.current
     val submit = {
         search.submitted = search.text.trim()
+        search.filter = null
         focus.clearFocus()
     }
     // No connection to the server: jump straight to the songs saved on this phone (once).
@@ -140,12 +145,10 @@ internal fun YouTubeMusicScreen(nav: Nav) {
         Spacer(Modifier.height(12.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (vm.ytSaved.isNotEmpty()) item { YtChip("Saved · ${vm.ytSaved.size}", search.savedOnly) { search.savedOnly = true; focus.clearFocus() } }
-            items(listOf(YouTubeMusicFilter.SONGS, YouTubeMusicFilter.ALBUMS, YouTubeMusicFilter.ARTISTS, YouTubeMusicFilter.PLAYLISTS, YouTubeMusicFilter.CHANNELS, YouTubeMusicFilter.VIDEOS)) { option ->
-                YtChip(option.label, filter == option && !search.savedOnly) {
-                    search.savedOnly = false
-                    search.filter = option
-                    submit()
-                }
+            // Combined results have no category tabs; after "See all" one chip shows where you are and goes back.
+            if (filter != null && !search.savedOnly) {
+                item { YtChip("‹ All results", false) { search.filter = null } }
+                item { YtChip(filter.label, true) {} }
             }
         }
         if (search.savedOnly) YtSavedList(vm.ytSaved.toList())
@@ -160,13 +163,38 @@ internal fun YouTubeMusicScreen(nav: Nav) {
                     }
                 }
             }
+        } else if (search.submitted.isNotBlank() && filter == null) key(query) {
+            YouTubeMusicSections(
+                load = { source.searchAll(query) },
+                onCollection = { nav.go(Route.YouTubeCollection(it)) },
+                onSeeAll = { section ->
+                    if (section.collection != null) nav.go(Route.YouTubeCollection(section.collection))
+                    else search.filter = section.filter
+                },
+                onSaved = if (vm.ytSaved.isNotEmpty()) ({ search.savedOnly = true }) else null,
+            )
+        } else if (search.submitted.isBlank() && filter == null) {
+            // Snapshot once per visit: playing a song reorders the live history, which must not reload or reshuffle this page.
+            val history = remember { vm.ytHistory.toList() }
+            val recent = remember { vm.recentMix.take(8) }
+            run {
+                YouTubeMusicSections(
+                    leading = if (recent.isEmpty()) emptyList() else listOf(
+                        YouTubeMusicSection("Recently played", recent.map { YouTubeMusicResult.Song(it) })),
+                    load = { homeSections(source, history, search.trending) },
+                    onCollection = { nav.go(Route.YouTubeCollection(it)) },
+                    onSeeAll = { section -> section.filter?.let { search.filter = it } },
+                    onSaved = if (vm.ytSaved.isNotEmpty()) ({ search.savedOnly = true }) else null,
+                )
+            }
         } else key(query, filter) {
+            val shown = filter ?: YouTubeMusicFilter.SONGS
             YouTubeMusicResults(
-                load = { source.search(query, filter) },
+                load = { source.search(query, shown) },
                 onCollection = { nav.go(Route.YouTubeCollection(it)) },
                 onSaved = if (vm.ytSaved.isNotEmpty()) ({ search.savedOnly = true }) else null,
                 bottomPadding = 190,
-                showHero = filter == YouTubeMusicFilter.SONGS && search.submitted.isNotBlank(),
+                showHero = false,
                 browseTitle = if (search.submitted.isBlank()) "Trending now" else null,
             )
         }
@@ -177,7 +205,7 @@ internal fun YouTubeMusicScreen(nav: Nav) {
 internal fun YouTubeMusicCollectionScreen(collection: YouTubeMusicResult.Collection, nav: Nav) {
     val source = LocalVm.current.youtubeMusic
     var tabs by remember { mutableStateOf(emptyList<ChannelTab>()) }
-    var tab by remember { mutableStateOf("") }
+    var tab by remember { mutableStateOf(collection.tab) }
     val isChannel = collection.type == YouTubeMusicFilter.CHANNELS
     if (isChannel) LaunchedEffect(collection.url) {
         tabs = try { source.channelTabs(collection.url) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
@@ -197,7 +225,122 @@ internal fun YouTubeMusicCollectionScreen(collection: YouTubeMusicResult.Collect
         key(tab) {
             YouTubeMusicResults(load = { source.collection(collection.copy(tab = tab)) }, onCollection = {
                 nav.go(Route.YouTubeCollection(it))
-            }, bottomPadding = 120)
+            }, bottomPadding = 120, playlistMode = collection.type != YouTubeMusicFilter.ARTISTS)
+        }
+    }
+}
+
+private fun List<YouTubeMusicResult>.songTracks() = filterIsInstance<YouTubeMusicResult.Song>().map { it.track }
+
+/** Songs YouTube suggests after [cur]; used to keep a "radio" queue going. */
+private suspend fun radioFor(source: YouTubeMusicAdapter, cur: Track): List<Track> =
+    cur.youtubeVideoId?.let { source.related(it).songTracks() }.orEmpty()
+
+/** Play [first] (then [lead], e.g. the rest of a channel's uploads) and keep adding related songs, endlessly. */
+private fun Playback.playRadio(source: YouTubeMusicAdapter, first: Track, lead: List<Track> = emptyList()) =
+    play(listOf(first) + lead.filter { it.id != first.id }, 0, "Explore", refill = { cur -> radioFor(source, cur) })
+
+/** Explore home: suggestions built from what was played here lately, then what's trending. */
+private suspend fun homeSections(source: YouTubeMusicAdapter, history: List<Track>, trendingQuery: String): List<YouTubeMusicSection> =
+    kotlinx.coroutines.coroutineScope {
+        val seeds = history.take(3).mapNotNull { it.youtubeVideoId }
+        val played = history.mapNotNull { it.youtubeVideoId }.toSet()
+        val related = seeds.map { id ->
+            async { try { source.related(id) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } }
+        }
+        val trending = async { try { source.search(trendingQuery, YouTubeMusicFilter.SONGS).results } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } }
+        val lists = related.map { it.await() }
+        // Interleave so every recent song contributes, drop what was already played.
+        val mixed = ArrayList<YouTubeMusicResult>()
+        for (i in 0 until (lists.maxOfOrNull { it.size } ?: 0)) lists.forEach { l -> l.getOrNull(i)?.let(mixed::add) }
+        val suggested = mixed.filterNot { r -> r is YouTubeMusicResult.Song && r.track.youtubeVideoId in played }
+            .distinctBy { it.key }.take(20)
+        val seen = suggested.map { it.key }.toSet()
+        buildList {
+            if (suggested.isNotEmpty()) add(YouTubeMusicSection("Suggested for you", suggested))
+            val hot = trending.await().filter { it.key !in seen && !(it is YouTubeMusicResult.Song && it.track.youtubeVideoId in played) }
+            if (hot.isNotEmpty()) add(YouTubeMusicSection("Trending now", hot))
+        }
+    }
+
+/** The combined search: titled sections (top result, songs, channels, albums, playlists, videos...), each with "See all". */
+@Composable
+private fun YouTubeMusicSections(
+    load: suspend () -> List<YouTubeMusicSection>,
+    onCollection: (YouTubeMusicResult.Collection) -> Unit,
+    onSeeAll: (YouTubeMusicSection) -> Unit,
+    onSaved: (() -> Unit)?,
+    /** Shown at once, above [load]'s sections (e.g. the local play history on the home page). */
+    leading: List<YouTubeMusicSection> = emptyList(),
+) {
+    val playback = LocalVm.current.playback
+    val source = LocalVm.current.youtubeMusic
+    val ui = LocalUi.current
+    var sections by remember { mutableStateOf<List<YouTubeMusicSection>?>(null) }
+    var error by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    LaunchedEffect(retry) {
+        error = false
+        try { sections = load() } catch (e: CancellationException) { throw e } catch (_: Exception) { error = true }
+    }
+    var menuFor by remember { mutableStateOf<Track?>(null) }
+    menuFor?.let { YoutubeActionSheet(it) { menuFor = null } }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 190.dp),
+    ) {
+        val list = sections?.let { leading + it }
+        if (list == null && leading.isNotEmpty()) leading.forEach { s -> sectionItems(s, playback, source, { if (it.youtubeVideoId != null) menuFor = it else ui.open(Req.TrackMenu(it)) }, onCollection, onSeeAll) }
+        if (sections == null && !error) item {
+            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(28.dp), color = YT.text, strokeWidth = 2.dp)
+            }
+        }
+        if (error) item {
+            Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Couldn’t load results", style = Ty.bodyMd, color = YT.sub)
+                TextButton(onClick = { retry++ }) { Text("Retry", color = YT.text) }
+                if (onSaved != null) TextButton(onClick = onSaved) { Text("Play saved songs", color = YT.text) }
+            }
+        }
+        if (sections != null && list.isNullOrEmpty()) item {
+            Text("No results found", style = Ty.bodyLg, color = YT.sub, modifier = Modifier.padding(16.dp))
+        }
+        list?.forEach { section -> sectionItems(section, playback, source, { if (it.youtubeVideoId != null) menuFor = it else ui.open(Req.TrackMenu(it)) }, onCollection, onSeeAll) }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.sectionItems(
+    section: YouTubeMusicSection,
+    playback: Playback,
+    source: YouTubeMusicAdapter,
+    onMore: (Track) -> Unit,
+    onCollection: (YouTubeMusicResult.Collection) -> Unit,
+    onSeeAll: (YouTubeMusicSection) -> Unit,
+) {
+    val songs = section.results.filterIsInstance<YouTubeMusicResult.Song>().map { it.track }
+    item(key = "h-" + section.title) {
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(section.title, style = Ty.headlineSm, color = YT.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (section.filter != null || section.collection != null) {
+                Text("See all", style = Ty.labelLg, color = YT.sub,
+                    modifier = Modifier.clip(CircleShape).clickable { onSeeAll(section) }.padding(horizontal = 10.dp, vertical = 6.dp))
+            }
+        }
+    }
+    items(section.results, key = { section.title + "|" + it.key }) { result ->
+        when (result) {
+            is YouTubeMusicResult.Song -> {
+                val track = result.track
+                val isCurrent = playback.current?.id == track.id
+                YtSongRow(track, isCurrent, isCurrent && playback.isPlaying, { onMore(track) }) {
+                    // A channel's uploads play on in order; anything else starts a radio of related songs.
+                    if (track.youtubeVideoId == null) { playback.playFrom(songs, track, section.title); return@YtSongRow }
+                    val lead = if (section.collection != null) songs.drop(songs.indexOf(track) + 1) else emptyList()
+                    playback.playRadio(source, track, lead)
+                }
+            }
+            is YouTubeMusicResult.Collection -> YouTubeCollectionRow(result) { onCollection(result) }
         }
     }
 }
@@ -210,8 +353,11 @@ private fun YouTubeMusicResults(
     showHero: Boolean = false,
     browseTitle: String? = null,
     onSaved: (() -> Unit)? = null,
+    /** true: a playlist/album/channel list: tapping queues the rest of it (and its later pages). false: radio. */
+    playlistMode: Boolean = false,
 ) {
     val playback = LocalVm.current.playback
+    val source = LocalVm.current.youtubeMusic
     val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf<YouTubeMusicPage?>(null) }
     var error by remember { mutableStateOf(false) }
@@ -289,7 +435,24 @@ private fun YouTubeMusicResults(
                     val track = result.track
                     val isCurrent = playback.current?.id == track.id
                     YtSongRow(track, isCurrent, isCurrent && playback.isPlaying, { menuFor = track }) {
-                        playback.playFrom(tracks, track, "Explore")
+                        if (playlistMode) {
+                            // Whole list from this song on; more pages are fetched as the queue runs low.
+                            var nextLoad = page?.loadMore
+                            val pager: suspend (Track) -> List<Track> = {
+                                val out = ArrayList<Track>()
+                                var tries = 0
+                                while (out.isEmpty() && tries++ < 5) {
+                                    val load = nextLoad ?: break
+                                    val p = load()
+                                    nextLoad = p.loadMore
+                                    out += p.results.songTracks()
+                                }
+                                out
+                            }
+                            playback.play(tracks, tracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0), "Explore", refill = pager)
+                        } else {
+                            playback.playRadio(source, track)
+                        }
                     }
                 }
                 is YouTubeMusicResult.Collection -> YouTubeCollectionRow(result) { onCollection(result) }
@@ -425,6 +588,10 @@ internal fun YoutubeActionSheet(t: Track, onClose: () -> Unit) {
         Sheet(onClose) {
             Text(t.title, style = Ty.headlineSm, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(t.artist, style = Ty.labelMd, color = M.onVariant, modifier = Modifier.padding(bottom = 10.dp))
+            if (vm.showPlayer) SheetAction(Icons.Outlined.Bedtime, "Sleep timer",
+                if (vm.playback.sleepActive) (if (vm.playback.sleepAtSongEnd) "Stops after this song" else "Stops in ${fmtTime(((vm.playback.sleepLeftMs ?: 0) + 999) / 1000)}") else "Stop playback after a while") { onClose(); ui.open(Req.SleepTimer) }
+            SheetAction(Icons.AutoMirrored.Outlined.PlaylistPlay, "Play next", "Top of queue") { vm.playback.playNext(t); vm.say("Playing next", "success"); onClose() }
+            SheetAction(Icons.Outlined.QueueMusic, "Add to queue", "End of queue") { vm.playback.enqueue(t); vm.say("Added to queue", "success"); onClose() }
             if (vm.isYtSaved(t.youtubeVideoId)) SheetAction(Icons.Outlined.Delete, "Remove from saved songs", "Deletes the offline copy kept inside the app", danger = true) { onClose(); vm.removeYtSaved(t) }
             else SheetAction(Icons.Outlined.Download, "Save to this phone", "Plays offline · m4a copy in Music/Flixisx") { onClose(); vm.saveYoutubeToPhone(t) }
             SheetAction(Icons.Outlined.CloudUpload, "Upload to a server folder", "Downloads it, then adds it to your library") { picking = true }

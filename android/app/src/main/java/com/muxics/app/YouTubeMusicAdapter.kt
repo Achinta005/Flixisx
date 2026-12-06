@@ -1,6 +1,9 @@
 package com.muxics.app
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -54,6 +57,17 @@ sealed interface YouTubeMusicResult {
 /** A tab of a YouTube channel (all its videos, its playlists, its podcasts...). */
 data class ChannelTab(val id: String, val label: String)
 
+/**
+ * One block of a combined search ("Top result", "Songs", "From <channel>"...).
+ * [seeAll] opens the full list: a filtered search ([filter]) or a channel tab ([collection]).
+ */
+internal data class YouTubeMusicSection(
+    val title: String,
+    val results: List<YouTubeMusicResult>,
+    val filter: YouTubeMusicFilter? = null,
+    val collection: YouTubeMusicResult.Collection? = null,
+)
+
 internal data class YouTubeMusicPage(
     val results: List<YouTubeMusicResult>,
     val loadMore: (suspend () -> YouTubeMusicPage)? = null,
@@ -63,6 +77,12 @@ internal interface YouTubeMusicAdapter {
     suspend fun search(query: String, filter: YouTubeMusicFilter): YouTubeMusicPage
     suspend fun collection(result: YouTubeMusicResult.Collection): YouTubeMusicPage
     suspend fun suggestions(query: String): List<String>
+
+    /** Videos YouTube suggests next to [videoId]; the basis for "Suggested for you". */
+    suspend fun related(videoId: String): List<YouTubeMusicResult>
+
+    /** One search across songs, artists, channels, albums, playlists and videos, ordered by relevance. */
+    suspend fun searchAll(query: String): List<YouTubeMusicSection>
     suspend fun channelTabs(channelUrl: String): List<ChannelTab>
 
     // Called by Media3 on its loader thread. Resolve only when the track is about to be read.
@@ -113,6 +133,65 @@ internal class NewPipeYouTubeMusicAdapter(private val client: OkHttpClient) : Yo
             page(first.items, first.nextPage, filter, extractor::getPage)
         }
 
+    private suspend fun results(query: String, filter: YouTubeMusicFilter): List<YouTubeMusicResult>? =
+        try { search(query, filter).results } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+
+    private suspend fun channelResults(channel: YouTubeMusicResult.Collection, tab: String): List<YouTubeMusicResult> =
+        try { collection(channel.copy(tab = tab)).results } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+
+    override suspend fun searchAll(query: String): List<YouTubeMusicSection> = coroutineScope {
+        val filters = listOf(
+            YouTubeMusicFilter.SONGS, YouTubeMusicFilter.ARTISTS, YouTubeMusicFilter.CHANNELS,
+            YouTubeMusicFilter.ALBUMS, YouTubeMusicFilter.PLAYLISTS, YouTubeMusicFilter.VIDEOS,
+        )
+        val found = filters.map { it to async { results(query, it) } }.associate { (f, d) -> f to d.await() }
+        if (found.values.all { it == null }) throw IOException("YouTube search failed")
+        fun of(f: YouTubeMusicFilter) = found[f].orEmpty()
+
+        val channels = of(YouTubeMusicFilter.CHANNELS).filterIsInstance<YouTubeMusicResult.Collection>()
+        val artists = of(YouTubeMusicFilter.ARTISTS).filterIsInstance<YouTubeMusicResult.Collection>()
+        val topChannel = channels.firstOrNull()?.takeIf { it.title.matchesQuery(query) }
+        val topArtist = artists.firstOrNull()?.takeIf { it.title.matchesQuery(query) }
+
+        val seen = HashSet<String>()
+        fun fresh(list: List<YouTubeMusicResult>, limit: Int) = list.filter { seen.add(it.key) }.take(limit)
+        val sections = ArrayList<YouTubeMusicSection>()
+        fun add(title: String, list: List<YouTubeMusicResult>, limit: Int, filter: YouTubeMusicFilter? = null,
+                collection: YouTubeMusicResult.Collection? = null) {
+            val shown = fresh(list, limit)
+            if (shown.isNotEmpty()) sections += YouTubeMusicSection(title, shown, filter, collection)
+        }
+
+        if (topChannel != null) {
+            // The channel itself first, then what it has: its uploads and its playlists/podcasts.
+            seen.add(topChannel.key)
+            sections += YouTubeMusicSection("Top result", listOf(topChannel))
+            val videos = async { channelResults(topChannel, ChannelTabs.VIDEOS) }
+            val playlists = async { channelResults(topChannel, ChannelTabs.PLAYLISTS) }
+            val podcasts = async { channelResults(topChannel, ChannelTabs.PODCASTS) }
+            add("From ${topChannel.title}", videos.await(), 8, collection = topChannel.copy(tab = ChannelTabs.VIDEOS))
+            add("Playlists from ${topChannel.title}", playlists.await() + podcasts.await(), 6,
+                collection = topChannel.copy(tab = ChannelTabs.PLAYLISTS))
+        } else if (topArtist != null) {
+            seen.add(topArtist.key)
+            sections += YouTubeMusicSection("Top result", listOf(topArtist))
+        }
+        add("Songs", of(YouTubeMusicFilter.SONGS), 8, YouTubeMusicFilter.SONGS)
+        add("Artists", artists, 3, YouTubeMusicFilter.ARTISTS)
+        add("Channels", channels, 4, YouTubeMusicFilter.CHANNELS)
+        add("Albums", of(YouTubeMusicFilter.ALBUMS), 4, YouTubeMusicFilter.ALBUMS)
+        add("Playlists", of(YouTubeMusicFilter.PLAYLISTS), 4, YouTubeMusicFilter.PLAYLISTS)
+        add("Videos", of(YouTubeMusicFilter.VIDEOS), 6, YouTubeMusicFilter.VIDEOS)
+        sections
+    }
+
+    override suspend fun related(videoId: String): List<YouTubeMusicResult> = withContext(Dispatchers.IO) {
+        if (!videoIdPattern.matches(videoId)) return@withContext emptyList()
+        val extractor = service.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
+        extractor.fetchPage()
+        extractor.relatedItems?.items.orEmpty().mapNotNull { it.toResult(YouTubeMusicFilter.SONGS) }
+    }
+
     override suspend fun suggestions(query: String): List<String> = withContext(Dispatchers.IO) {
         service.suggestionExtractor.suggestionList(query).filter { it.isNotBlank() }.take(8)
     }
@@ -153,6 +232,8 @@ internal class NewPipeYouTubeMusicAdapter(private val client: OkHttpClient) : Yo
         return when (this) {
             is StreamInfoItem -> {
                 if (streamType != StreamType.VIDEO_STREAM && streamType != StreamType.AUDIO_STREAM) return null
+                // Upcoming premieres and live-now streams report no duration and have no audio to play yet.
+                if (duration <= 0) return null
                 val id = sourceUrl.toHttpUrlOrNull()?.queryParameter("v")
                     ?.takeIf(videoIdPattern::matches) ?: return null
                 YouTubeMusicResult.Song(Track(
@@ -178,6 +259,7 @@ internal class NewPipeYouTubeMusicAdapter(private val client: OkHttpClient) : Yo
             extractor.fetchPage()
             extractor.audioStreams
                 .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
+                .originalTrackOnly()
                 .sortedByDescending { it.averageBitrate }
                 .firstNotNullOfOrNull { it.content.toHttpUrlOrNull()?.takeIf(HttpUrl::isYouTubeMedia) }
                 ?: throw IOException("No playable audio for this track")
@@ -199,6 +281,7 @@ internal class NewPipeYouTubeMusicAdapter(private val client: OkHttpClient) : Yo
             val candidates = extractor.audioStreams
                 .filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
                 .filter { it.content.toHttpUrlOrNull()?.isYouTubeMedia() == true }
+                .originalTrackOnly()
             // m4a (AAC) first, best bitrate; fall back to whatever progressive audio exists.
             val stream = candidates.filter { it.format == org.schabi.newpipe.extractor.MediaFormat.M4A }.maxByOrNull { it.averageBitrate }
                 ?: throw IOException("No m4a audio is available for this track")
@@ -267,6 +350,23 @@ private val channelTabLabels = linkedMapOf(
     ChannelTabs.VIDEOS to "Videos", ChannelTabs.PLAYLISTS to "Playlists", ChannelTabs.PODCASTS to "Podcasts",
     ChannelTabs.ALBUMS to "Albums", ChannelTabs.TRACKS to "Songs",
 )
+
+/** True when [this] name is (nearly) what was searched, ignoring case, spaces and punctuation. */
+private fun String.matchesQuery(query: String): Boolean {
+    fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+    val name = norm(this)
+    val q = norm(query)
+    return name.length >= 3 && q.length >= 3 && (name.contains(q) || q.contains(name))
+}
+
+/**
+ * Many videos carry several audio tracks (the real recording plus AI-dubbed / audio-described ones, which sound like
+ * text-to-speech). Keep the original recording; videos with a single track are unaffected.
+ */
+private fun List<org.schabi.newpipe.extractor.stream.AudioStream>.originalTrackOnly() =
+    filter { it.audioTrackType == org.schabi.newpipe.extractor.stream.AudioTrackType.ORIGINAL }
+        .ifEmpty { filter { it.audioTrackType == null } }
+        .ifEmpty { this }
 
 private fun HttpUrl.isYouTubeMedia() =
     isHttps && (host == "googlevideo.com" || host.endsWith(".googlevideo.com"))

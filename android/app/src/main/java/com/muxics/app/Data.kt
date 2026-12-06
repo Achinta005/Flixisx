@@ -74,7 +74,7 @@ class Prefs(ctx: Context) {
     /** Forget everything cached for the previous account (library cache, recents, recently played). */
     fun wipeUserData() {
         val e = sp.edit()
-        sp.all.keys.filter { it.startsWith("c_") || it == "played" || it == "recent" }.forEach { e.remove(it) }
+        sp.all.keys.filter { it.startsWith("c_") || it == "played" || it == "recent" || it == "recent_mix" }.forEach { e.remove(it) }
         e.apply()
     }
     var offlineEnabled: Boolean
@@ -88,6 +88,10 @@ class Prefs(ctx: Context) {
         get() = sp.getString("offline_mode", null) ?: if (offlineEnabled) "full" else "off"
         set(v) = sp.edit().putString("offline_mode", v).putBoolean("offline_enabled", v == "full").apply()
     /** Track ids, most recently played first. */
+    /** Library and YouTube plays interleaved, newest first (track ids; YouTube ones are "youtube:<id>"). */
+    var recentMix: List<String>
+        get() = sp.getString("recent_mix", "")!!.split(',').filter { it.isNotBlank() }
+        set(v) = sp.edit().putString("recent_mix", v.take(50).joinToString(",")).apply()
     var played: List<String>
         get() = sp.getString("played", "")!!.split(',').filter { it.isNotBlank() }
         set(v) = sp.edit().putString("played", v.take(20).joinToString(",")).apply()

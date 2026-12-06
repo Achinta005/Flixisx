@@ -124,6 +124,12 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
     var onYouTubePlaybackError: () -> Unit = {}
     private var lastReported: String? = null
     private var playJob: Job? = null
+    /**
+     * Supplies more songs when the queue runs low: YouTube "radio" (songs related to the current one, endlessly) or the
+     * remaining pages of a playlist. null = the queue simply ends.
+     */
+    private var refill: (suspend (Track) -> List<Track>)? = null
+    private var refilling: Job? = null
     val current: Track? get() = queue.getOrNull(index)
 
     init {
@@ -135,7 +141,7 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
                 val videoId = player.currentMediaItem?.mediaId?.let { byId[it]?.youtubeVideoId }
                 if (videoId != null) {
                     (ctx.applicationContext as MuxicsApp).youtubeMusic.discardAudioUrl(videoId)
-                    android.util.Log.w("MuxicsPlayer", "YouTube playback error: ${error.errorCodeName}")
+                    android.util.Log.w("MuxicsPlayer", "YouTube playback error for $videoId: ${error.errorCodeName}", error)
                     onYouTubePlaybackError()
                 } else {
                     android.util.Log.e("MuxicsPlayer", "Playback error: ${error.errorCodeName}", error)
@@ -154,7 +160,7 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
                     queue = (0 until p.mediaItemCount).mapNotNull { byId[p.getMediaItemAt(it).mediaId] }
                 }
                 if (p.isPlaying) current?.let { if (it.id != lastReported) { lastReported = it.id; onPlayed(it) } }
-                if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) preloadAhead()
+                if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) { preloadAhead(); maybeRefill() }
             }
         })
         scope.launch { while (true) { positionMs = player.currentPosition; delay(500) } }
@@ -189,9 +195,11 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
             }.build()).build()
     }
 
-    fun play(tracks: List<Track>, start: Int = 0, label: String = "", shuffled: Boolean = false) {
+    fun play(tracks: List<Track>, start: Int = 0, label: String = "", shuffled: Boolean = false, refill: (suspend (Track) -> List<Track>)? = null) {
         if (tracks.isEmpty()) return
         playJob?.cancel()
+        refilling?.cancel()
+        this.refill = refill
         val startIdx = if (shuffled) (0 until tracks.size).random() else start
         playJob = scope.launch {
             // Make sure the track about to play has its cover bytes before the session first publishes (≤1.5 s, then play anyway).
@@ -205,6 +213,21 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
             player.setMediaItems(items, startIdx, 0L)
             player.prepare(); player.play()
             preloadAhead()
+            maybeRefill()
+        }
+    }
+
+    /** Keep the queue topped up: when 3 or fewer songs remain, ask [refill] for more (never repeating a queued song). */
+    private fun maybeRefill() {
+        val supply = refill ?: return
+        if (refilling?.isActive == true) return
+        if (player.mediaItemCount - player.currentMediaItemIndex - 1 > 3) return
+        val cur = player.currentMediaItem?.mediaId?.let { byId[it] } ?: return
+        refilling = scope.launch {
+            val more = try { supply(cur) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+            val have = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toHashSet()
+            val fresh = more.filter { have.add(it.id) }
+            if (fresh.isNotEmpty() && refill === supply) player.addMediaItems(fresh.map { item(it, art = false) })
         }
     }
 
@@ -277,7 +300,7 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
 
     /** Underlying ExoPlayer (video surface + track info). */
     val exo get() = player
-    fun stop() { playJob?.cancel(); player.stop(); player.clearMediaItems(); queue = emptyList() }
+    fun stop() { playJob?.cancel(); refill = null; player.stop(); player.clearMediaItems(); queue = emptyList() }
     fun toggle() { if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_IDLE) player.prepare(); player.play() } }
     fun next() { if (player.hasNextMediaItem()) player.seekToNextMediaItem() }
     fun prev() { if (player.currentPosition > 3000 || !player.hasPreviousMediaItem()) player.seekTo(0) else player.seekToPreviousMediaItem() }
@@ -290,7 +313,7 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
     fun enqueue(t: Track) { if (player.mediaItemCount == 0) play(listOf(t)) else { player.addMediaItem(item(t)); preloadCovers(listOf(t)) } }
     fun removeAt(i: Int) { if (i in 0 until player.mediaItemCount) player.removeMediaItem(i) }
     fun move(from: Int, to: Int) { if (from != to && from in 0 until player.mediaItemCount && to in 0 until player.mediaItemCount) player.moveMediaItem(from, to) }
-    fun clearUpcoming() { if (player.mediaItemCount > player.currentMediaItemIndex + 1) player.removeMediaItems(player.currentMediaItemIndex + 1, player.mediaItemCount) }
+    fun clearUpcoming() { refill = null; if (player.mediaItemCount > player.currentMediaItemIndex + 1) player.removeMediaItems(player.currentMediaItemIndex + 1, player.mediaItemCount) }
     /** A track was deleted from the library: drop it from the live queue. */
     fun purge(id: String) { for (i in (0 until player.mediaItemCount).reversed()) if (player.getMediaItemAt(i).mediaId == id) player.removeMediaItem(i) }
     /** A track's metadata changed (edited): refresh the in-memory copy so the UI updates. */
