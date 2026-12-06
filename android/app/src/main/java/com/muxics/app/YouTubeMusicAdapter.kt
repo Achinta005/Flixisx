@@ -11,7 +11,10 @@ import org.schabi.newpipe.extractor.ListExtractor.InfoItemsPage
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.channel.ChannelInfo
 import org.schabi.newpipe.extractor.channel.ChannelInfoItem
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
@@ -25,7 +28,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 enum class YouTubeMusicFilter(val label: String) {
-    SONGS("Songs"), VIDEOS("Videos"), ALBUMS("Albums"), PLAYLISTS("Playlists"), ARTISTS("Artists"),
+    SONGS("Songs"), VIDEOS("Videos"), ALBUMS("Albums"), PLAYLISTS("Playlists"), ARTISTS("Artists"), CHANNELS("Channels"),
 }
 
 sealed interface YouTubeMusicResult {
@@ -41,10 +44,15 @@ sealed interface YouTubeMusicResult {
         val subtitle: String,
         val artwork: String?,
         val type: YouTubeMusicFilter,
+        /** For CHANNELS: which channel tab to list (a [ChannelTab] id); blank means Videos. */
+        val tab: String = "",
     ) : YouTubeMusicResult {
         override val key get() = url
     }
 }
+
+/** A tab of a YouTube channel (all its videos, its playlists, its podcasts...). */
+data class ChannelTab(val id: String, val label: String)
 
 internal data class YouTubeMusicPage(
     val results: List<YouTubeMusicResult>,
@@ -55,6 +63,7 @@ internal interface YouTubeMusicAdapter {
     suspend fun search(query: String, filter: YouTubeMusicFilter): YouTubeMusicPage
     suspend fun collection(result: YouTubeMusicResult.Collection): YouTubeMusicPage
     suspend fun suggestions(query: String): List<String>
+    suspend fun channelTabs(channelUrl: String): List<ChannelTab>
 
     // Called by Media3 on its loader thread. Resolve only when the track is about to be read.
     @Throws(IOException::class)
@@ -74,6 +83,27 @@ internal class NewPipeYouTubeMusicAdapter(private val client: OkHttpClient) : Yo
     }
     private val videoIdPattern = Regex("[A-Za-z0-9_-]{11}")
     private val streams = android.util.LruCache<String, ResolvedAudio>(32)
+    private val channels = android.util.LruCache<String, ChannelInfo>(8)
+
+    private fun channelInfo(url: String): ChannelInfo =
+        channels.get(url) ?: ChannelInfo.getInfo(service, url).also { channels.put(url, it) }
+
+    override suspend fun channelTabs(channelUrl: String): List<ChannelTab> = withContext(Dispatchers.IO) {
+        val available = channelInfo(channelUrl).tabs.mapNotNull { it.contentFilters.firstOrNull() }
+        channelTabLabels.mapNotNull { (id, label) -> if (id in available) ChannelTab(id, label) else null }
+    }
+
+    private fun channelPage(result: YouTubeMusicResult.Collection): YouTubeMusicPage {
+        val info = channelInfo(result.url)
+        fun handler(id: String) = info.tabs.firstOrNull { it.contentFilters.firstOrNull() == id }
+        val wanted = result.tab.ifBlank { ChannelTabs.VIDEOS }
+        val tab = handler(wanted) ?: handler(ChannelTabs.VIDEOS) ?: info.tabs.firstOrNull()
+            ?: return YouTubeMusicPage(emptyList())
+        val itemFilter = if (tab.contentFilters.firstOrNull() in setOf(ChannelTabs.PLAYLISTS, ChannelTabs.ALBUMS, ChannelTabs.PODCASTS))
+            YouTubeMusicFilter.PLAYLISTS else YouTubeMusicFilter.SONGS
+        val first = ChannelTabInfo.getInfo(service, tab)
+        return page(first.relatedItems, first.nextPage, itemFilter) { ChannelTabInfo.getMoreItems(service, tab, it) }
+    }
 
     override suspend fun search(query: String, filter: YouTubeMusicFilter): YouTubeMusicPage =
         withContext(Dispatchers.IO) {
@@ -89,6 +119,7 @@ internal class NewPipeYouTubeMusicAdapter(private val client: OkHttpClient) : Yo
 
     override suspend fun collection(result: YouTubeMusicResult.Collection): YouTubeMusicPage {
         if (result.type == YouTubeMusicFilter.ARTISTS) return search(result.title, YouTubeMusicFilter.SONGS)
+        if (result.type == YouTubeMusicFilter.CHANNELS) return withContext(Dispatchers.IO) { channelPage(result) }
         return withContext(Dispatchers.IO) {
             val extractor = service.getPlaylistExtractor(result.url)
             extractor.fetchPage()
@@ -132,7 +163,8 @@ internal class NewPipeYouTubeMusicAdapter(private val client: OkHttpClient) : Yo
                 ))
             }
             is PlaylistInfoItem -> YouTubeMusicResult.Collection(sourceUrl, title, uploaderName.orEmpty(), artwork, filter)
-            is ChannelInfoItem -> YouTubeMusicResult.Collection(sourceUrl, title, "Artist", artwork, filter)
+            is ChannelInfoItem -> YouTubeMusicResult.Collection(sourceUrl, title,
+                if (filter == YouTubeMusicFilter.CHANNELS) "Channel" else "Artist", artwork, filter)
             else -> null
         }
     }
@@ -223,11 +255,18 @@ internal class NewPipeYouTubeMusicAdapter(private val client: OkHttpClient) : Yo
 private val YouTubeMusicFilter.extractorFilter: String
     get() = when (this) {
         YouTubeMusicFilter.SONGS -> YoutubeSearchQueryHandlerFactory.MUSIC_SONGS
-        YouTubeMusicFilter.VIDEOS -> YoutubeSearchQueryHandlerFactory.MUSIC_VIDEOS
+        // Regular YouTube search: finds long-form audio (radio dramas, podcasts, stories) that YouTube Music search skips.
+        YouTubeMusicFilter.VIDEOS -> YoutubeSearchQueryHandlerFactory.VIDEOS
+        YouTubeMusicFilter.CHANNELS -> YoutubeSearchQueryHandlerFactory.CHANNELS
         YouTubeMusicFilter.ALBUMS -> YoutubeSearchQueryHandlerFactory.MUSIC_ALBUMS
         YouTubeMusicFilter.PLAYLISTS -> YoutubeSearchQueryHandlerFactory.MUSIC_PLAYLISTS
         YouTubeMusicFilter.ARTISTS -> YoutubeSearchQueryHandlerFactory.MUSIC_ARTISTS
     }
+
+private val channelTabLabels = linkedMapOf(
+    ChannelTabs.VIDEOS to "Videos", ChannelTabs.PLAYLISTS to "Playlists", ChannelTabs.PODCASTS to "Podcasts",
+    ChannelTabs.ALBUMS to "Albums", ChannelTabs.TRACKS to "Songs",
+)
 
 private fun HttpUrl.isYouTubeMedia() =
     isHttps && (host == "googlevideo.com" || host.endsWith(".googlevideo.com"))

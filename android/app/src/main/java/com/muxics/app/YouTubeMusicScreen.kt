@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,6 +42,16 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+
+/** Look of the Explore tab: pure-black surface, neutral greys, white-on-dark chips and flat list rows. */
+private object YT {
+    val bg = Color(0xFF030303)
+    val field = Color(0xFF212121)
+    val chip = Color(0xFF272727)
+    val card = Color(0xFF212121)
+    val text = Color(0xFFFFFFFF)
+    val sub = Color(0xFFAAAAAA)
+}
 
 private val musicCategories = linkedMapOf(
     "Discover" to "popular songs",
@@ -100,20 +111,20 @@ internal fun YouTubeMusicScreen(nav: Nav) {
     val query = search.submitted.ifBlank { search.trending }
     val filter = search.filter
 
-    Column(Modifier.fillMaxSize().padding(top = headerContentTop()).imePadding()) {
+    Column(Modifier.fillMaxSize().background(YT.bg).padding(top = headerContentTop()).imePadding()) {
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = search.text, onValueChange = { search.text = it },
-            placeholder = { Text("Search YouTube Music") }, singleLine = true,
+            placeholder = { Text("Search songs, albums, artists") }, singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).onFocusChanged { focused = it.isFocused },
-            shape = CircleShape,
+            shape = RoundedCornerShape(12.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = M.container, unfocusedContainerColor = M.low,
-                focusedBorderColor = M.primary.copy(alpha = .5f), unfocusedBorderColor = M.outline.copy(alpha = .15f),
-                focusedTextColor = M.onSurface, unfocusedTextColor = M.onSurface, cursorColor = M.secondary,
-                focusedPlaceholderColor = M.outline, unfocusedPlaceholderColor = M.outline,
-                focusedLeadingIconColor = M.onVariant, unfocusedLeadingIconColor = M.onVariant,
-                focusedTrailingIconColor = M.onVariant, unfocusedTrailingIconColor = M.onVariant,
+                focusedContainerColor = YT.field, unfocusedContainerColor = YT.field,
+                focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
+                focusedTextColor = YT.text, unfocusedTextColor = YT.text, cursorColor = YT.text,
+                focusedPlaceholderColor = YT.sub, unfocusedPlaceholderColor = YT.sub,
+                focusedLeadingIconColor = YT.text, unfocusedLeadingIconColor = YT.text,
+                focusedTrailingIconColor = YT.text, unfocusedTrailingIconColor = YT.text,
             ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { submit() }),
@@ -129,7 +140,7 @@ internal fun YouTubeMusicScreen(nav: Nav) {
         Spacer(Modifier.height(12.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (vm.ytSaved.isNotEmpty()) item { YtChip("Saved · ${vm.ytSaved.size}", search.savedOnly) { search.savedOnly = true; focus.clearFocus() } }
-            items(listOf(YouTubeMusicFilter.SONGS, YouTubeMusicFilter.ALBUMS, YouTubeMusicFilter.ARTISTS, YouTubeMusicFilter.PLAYLISTS)) { option ->
+            items(listOf(YouTubeMusicFilter.SONGS, YouTubeMusicFilter.ALBUMS, YouTubeMusicFilter.ARTISTS, YouTubeMusicFilter.PLAYLISTS, YouTubeMusicFilter.CHANNELS, YouTubeMusicFilter.VIDEOS)) { option ->
                 YtChip(option.label, filter == option && !search.savedOnly) {
                     search.savedOnly = false
                     search.filter = option
@@ -141,11 +152,11 @@ internal fun YouTubeMusicScreen(nav: Nav) {
         else if (showSuggestions) LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
             items(suggestions) { sug ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { search.text = sug; submit() }.padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Search, null, tint = M.outline, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Outlined.Search, null, tint = YT.sub, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(14.dp))
-                    Text(sug, style = Ty.bodyLg, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(sug, style = Ty.bodyLg, color = YT.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     IconButton(onClick = { search.text = sug }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.NorthWest, "Use suggestion", tint = M.outline, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.NorthWest, "Use suggestion", tint = YT.sub, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -165,15 +176,29 @@ internal fun YouTubeMusicScreen(nav: Nav) {
 @Composable
 internal fun YouTubeMusicCollectionScreen(collection: YouTubeMusicResult.Collection, nav: Nav) {
     val source = LocalVm.current.youtubeMusic
-    Column(Modifier.fillMaxSize()) {
+    var tabs by remember { mutableStateOf(emptyList<ChannelTab>()) }
+    var tab by remember { mutableStateOf("") }
+    val isChannel = collection.type == YouTubeMusicFilter.CHANNELS
+    if (isChannel) LaunchedEffect(collection.url) {
+        tabs = try { source.channelTabs(collection.url) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        if (tab.isBlank()) tab = tabs.firstOrNull()?.id.orEmpty()
+    }
+    Column(Modifier.fillMaxSize().background(YT.bg)) {
         TopBar(collection.title, onBack = { nav.back() })
+        if (isChannel && tabs.size > 1) {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(tabs) { t -> YtChip(t.label, tab == t.id) { tab = t.id } }
+            }
+        }
         if (collection.type == YouTubeMusicFilter.ARTISTS) {
-            Text("Songs matching this artist", style = Ty.labelLg, color = M.onVariant,
+            Text("Songs matching this artist", style = Ty.labelLg, color = YT.sub,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         }
-        YouTubeMusicResults(load = { source.collection(collection) }, onCollection = {
-            nav.go(Route.YouTubeCollection(it))
-        }, bottomPadding = 120)
+        key(tab) {
+            YouTubeMusicResults(load = { source.collection(collection.copy(tab = tab)) }, onCollection = {
+                nav.go(Route.YouTubeCollection(it))
+            }, bottomPadding = 120)
+        }
     }
 }
 
@@ -208,29 +233,54 @@ private fun YouTubeMusicResults(
     val results = page?.results.orEmpty()
     val tracks = remember(results) { results.filterIsInstance<YouTubeMusicResult.Song>().map { it.track } }
     val next = page?.loadMore
+    val loadNext: () -> Unit = {
+        if (next != null && !loadingMore) {
+            error = false
+            loadingMore = true
+            scope.launch {
+                try {
+                    val more = next()
+                    page = more.copy(results = (results + more.results).distinctBy { it.key })
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    error = true
+                } finally {
+                    loadingMore = false
+                }
+            }
+        }
+    }
+    val listState = rememberLazyListState()
+    // Keep fetching as the user nears the end, so long channels (hundreds of episodes) fill in without tapping "Load more".
+    val nearEnd by remember { derivedStateOf {
+        val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        last >= listState.layoutInfo.totalItemsCount - 6
+    } }
+    LaunchedEffect(nearEnd, next, loadingMore, error) { if (nearEnd && !error && page != null) loadNext() }
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = bottomPadding.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         if (page == null && !error) item {
             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(28.dp), color = M.secondary, strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.size(28.dp), color = YT.text, strokeWidth = 2.dp)
             }
         }
         if (page != null && results.isEmpty() && next == null && !error) item {
-            Text("No results found", style = Ty.bodyLg, color = M.onVariant, modifier = Modifier.padding(16.dp))
+            Text("No results found", style = Ty.bodyLg, color = YT.sub, modifier = Modifier.padding(16.dp))
         }
         if (browseTitle != null && results.isNotEmpty()) item(key = "browse-title") {
-            Text(browseTitle, style = Ty.title, color = M.onSurface, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
+            Text(browseTitle, style = Ty.headlineSm, color = YT.text, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
         }
         val hero = results.firstOrNull() as? YouTubeMusicResult.Song
         if (hero != null && showHero) item(key = "hero-" + hero.key) {
-            Text("Top result", style = Ty.title, color = M.onSurface, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp))
-            YtHero(hero.track, playback.current?.id == hero.track.id && playback.isPlaying, { menuFor = hero.track }) { playback.playFrom(tracks, hero.track, "YouTube Music") }
+            Text("Top result", style = Ty.headlineSm, color = YT.text, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+            YtHero(hero.track, playback.current?.id == hero.track.id && playback.isPlaying, { menuFor = hero.track }) { playback.playFrom(tracks, hero.track, "Explore") }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Songs", style = Ty.title, color = M.onSurface, modifier = Modifier.weight(1f))
-                Text("${results.size - 1} results", style = Ty.labelMd, color = M.primary)
+                Text("Songs", style = Ty.headlineSm, color = YT.text, modifier = Modifier.weight(1f))
             }
         }
         items(if (hero != null && showHero) results.drop(1) else results, key = { it.key }) { result ->
@@ -239,7 +289,7 @@ private fun YouTubeMusicResults(
                     val track = result.track
                     val isCurrent = playback.current?.id == track.id
                     YtSongRow(track, isCurrent, isCurrent && playback.isPlaying, { menuFor = track }) {
-                        playback.playFrom(tracks, track, "YouTube Music")
+                        playback.playFrom(tracks, track, "Explore")
                     }
                 }
                 is YouTubeMusicResult.Collection -> YouTubeCollectionRow(result) { onCollection(result) }
@@ -248,33 +298,19 @@ private fun YouTubeMusicResults(
         if (error || next != null) item {
             Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (error) {
-                    Text(if (page == null) "Couldn’t load YouTube Music" else "Couldn’t load more results",
+                    Text(if (page == null) "Couldn’t load results" else "Couldn’t load more results",
                         style = Ty.bodyMd, color = M.onVariant)
                 }
                 if (loadingMore) {
-                    CircularProgressIndicator(Modifier.padding(8.dp).size(24.dp), color = M.secondary, strokeWidth = 2.dp)
+                    CircularProgressIndicator(Modifier.padding(8.dp).size(24.dp), color = YT.text, strokeWidth = 2.dp)
+                } else if (!error) {
+                    // More pages exist: they load by themselves as this spinner scrolls into view.
+                    CircularProgressIndicator(Modifier.padding(8.dp).size(24.dp), color = YT.sub, strokeWidth = 2.dp)
                 } else {
                     TextButton(onClick = {
-                        if (next == null) {
-                            retry++
-                        } else {
-                            error = false
-                            loadingMore = true
-                            scope.launch {
-                                try {
-                                    val more = next()
-                                    page = more.copy(results = (results + more.results).distinctBy { it.key })
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    error = true
-                                } finally {
-                                    loadingMore = false
-                                }
-                            }
-                        }
-                    }) { Text(if (error) "Retry" else "Load more", color = M.secondary) }
-                    if (error && page == null && onSaved != null) TextButton(onClick = onSaved) { Text("Play saved songs", color = M.primary) }
+                        if (next == null) retry++ else loadNext()
+                    }) { Text("Retry", color = YT.text) }
+                    if (error && page == null && onSaved != null) TextButton(onClick = onSaved) { Text("Play saved songs", color = YT.text) }
                 }
             }
         }
@@ -283,93 +319,86 @@ private fun YouTubeMusicResults(
 
 @Composable
 private fun YouTubeCollectionRow(collection: YouTubeMusicResult.Collection, onClick: () -> Unit) {
+    val round = collection.type == YouTubeMusicFilter.ARTISTS || collection.type == YouTubeMusicFilter.CHANNELS
     val fallback = when (collection.type) {
-        YouTubeMusicFilter.ARTISTS -> Icons.Outlined.Person
+        YouTubeMusicFilter.ARTISTS, YouTubeMusicFilter.CHANNELS -> Icons.Outlined.Person
         YouTubeMusicFilter.ALBUMS -> Icons.Outlined.Album
         else -> Icons.AutoMirrored.Outlined.PlaylistPlay
     }
+    val kind = when (collection.type) {
+        YouTubeMusicFilter.ARTISTS -> "Artist"
+        YouTubeMusicFilter.CHANNELS -> "Channel"
+        YouTubeMusicFilter.ALBUMS -> "Album"
+        else -> "Playlist"
+    }
     Row(
-        Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(14.dp)).background(M.container)
-            .clickable(onClick = onClick).padding(horizontal = 8.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(48.dp).clip(if (collection.type == YouTubeMusicFilter.ARTISTS) CircleShape else RoundedCornerShape(10.dp)).background(M.high), contentAlignment = Alignment.Center) {
-            Icon(fallback, null, tint = M.onVariant)
+        Box(Modifier.size(52.dp).clip(if (round) CircleShape else RoundedCornerShape(4.dp)).background(YT.chip), contentAlignment = Alignment.Center) {
+            Icon(fallback, null, tint = YT.sub)
             if (collection.artwork != null) AsyncImage(collection.artwork, null,
                 Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(collection.title, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (collection.subtitle.isNotBlank()) {
-                Text(collection.subtitle, style = Ty.labelMd, color = M.onVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            Text(collection.title, style = Ty.bodyLg, color = YT.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val sub = listOf(kind, collection.subtitle.takeIf { it != "Artist" && it != "Channel" }.orEmpty()).filter { it.isNotBlank() }.joinToString(" • ")
+            Text(sub, style = Ty.labelMd, color = YT.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Icon(Icons.Filled.ChevronRight, null, tint = M.outline)
     }
 }
 
 @Composable
 private fun YtChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = CircleShape
     Box(
-        Modifier.height(36.dp).clip(shape)
-            .background(if (selected) M.primaryContainer else M.low)
-            .then(if (selected) Modifier else Modifier.border(1.dp, M.outline.copy(alpha = .3f), shape))
-            .clickable(onClick = onClick).padding(horizontal = 16.dp),
+        Modifier.height(34.dp).clip(RoundedCornerShape(8.dp))
+            .background(if (selected) YT.text else YT.chip)
+            .clickable(onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, style = Ty.labelMd, color = if (selected) Color.White else M.onVariant, maxLines = 1) }
+    ) { Text(label, style = Ty.labelLg, color = if (selected) Color.Black else YT.text, maxLines = 1) }
 }
 
 @Composable
 private fun YtHero(t: Track, playing: Boolean, onMore: () -> Unit, onPlay: () -> Unit) {
-    val shape = RoundedCornerShape(24.dp)
-    Box(Modifier.fillMaxWidth().aspectRatio(1.9f).clip(shape).background(M.low).clickable(onClick = onPlay)) {
-        if (t.externalArtworkUrl != null) AsyncImage(t.externalArtworkUrl, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, M.lowest.copy(alpha = .65f), M.lowest))))
-        YtMoreBtn(t, onMore, Modifier.align(Alignment.TopEnd).padding(6.dp))
-        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                Box(Modifier.clip(CircleShape).background(M.high.copy(alpha = .8f)).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                    Text("Top match", style = Ty.labelSm, color = M.primary)
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(t.title, style = Ty.headlineMd, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(t.artist, style = Ty.labelLg, color = M.onVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.width(12.dp))
-            Box(Modifier.size(56.dp).clip(CircleShape).background(M.secondary), contentAlignment = Alignment.Center) {
-                Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play", tint = M.lowest, modifier = Modifier.size(30.dp))
-            }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(YT.card).clickable(onClick = onPlay).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Cover(t, 88.dp, 6.dp)
+            Spacer(Modifier.weight(1f))
+            YtMoreBtn(t, onMore)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(t.title, style = Ty.headlineMd, color = YT.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(listOf("Song", t.artist, if (t.duration > 0) fmtTime(t.duration.toLong()) else "").filter { it.isNotBlank() }.joinToString(" • "),
+            style = Ty.labelLg, color = YT.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.clip(CircleShape).background(YT.text).clickable(onClick = onPlay).padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (playing) "Pause" else "Play", style = Ty.labelLg, color = Color.Black)
         }
     }
 }
 
 @Composable
 private fun YtSongRow(t: Track, current: Boolean, playing: Boolean, onMore: () -> Unit, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(if (current) M.low else Color.Transparent)
-            .clickable(onClick = onClick).padding(8.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
-            Cover(t, 56.dp, 12.dp)
-            if (playing) Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(M.lowest.copy(alpha = .7f)), contentAlignment = Alignment.Center) {
+            Cover(t, 52.dp, 4.dp)
+            if (playing) Box(Modifier.size(52.dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = .6f)), contentAlignment = Alignment.Center) {
                 Equalizer()
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(t.title, style = Ty.title, color = if (current) M.secondary else M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Spacer(Modifier.width(6.dp))
-                Box(Modifier.clip(CircleShape).background(M.highest).padding(horizontal = 6.dp, vertical = 1.dp)) {
-                    Text("YT", style = Ty.labelSm, color = M.onVariant)
-                }
-            }
+            Text(t.title, style = Ty.bodyLg, color = YT.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontWeight = if (current) androidx.compose.ui.text.font.FontWeight.Bold else null)
             Text(listOf(t.artist, if (t.duration > 0) fmtTime(t.duration.toLong()) else "").filter { it.isNotBlank() }.joinToString(" • "),
-                style = Ty.labelMd, color = M.onVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                style = Ty.labelMd, color = YT.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         YtMoreBtn(t, onMore)
     }
@@ -381,8 +410,8 @@ private fun YtMoreBtn(t: Track, onMore: () -> Unit, modifier: Modifier = Modifie
     val vm = LocalVm.current
     val p = t.youtubeVideoId?.let { vm.ytBusy[it] }
     Box(modifier.size(40.dp), contentAlignment = Alignment.Center) {
-        if (p != null) CircularProgressIndicator(progress = { p }, modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = M.secondary)
-        else IconButton(onClick = onMore) { Icon(Icons.Filled.MoreVert, "More", tint = M.onVariant) }
+        if (p != null) CircularProgressIndicator(progress = { p }, modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = YT.text)
+        else IconButton(onClick = onMore) { Icon(Icons.Filled.MoreVert, "More", tint = YT.text) }
     }
 }
 
@@ -410,10 +439,10 @@ private fun YtSavedList(saved: List<Track>) {
     val playback = LocalVm.current.playback
     var menuFor by remember { mutableStateOf<Track?>(null) }
     menuFor?.let { YoutubeActionSheet(it) { menuFor = null } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 190.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 190.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
         item { Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Saved on this phone", style = Ty.title, color = M.onSurface, modifier = Modifier.weight(1f))
-            Text("${saved.size} songs · works offline", style = Ty.labelMd, color = M.primary)
+            Text("Saved on this phone", style = Ty.headlineSm, color = YT.text, modifier = Modifier.weight(1f))
+            Text("${saved.size} songs · offline", style = Ty.labelMd, color = YT.sub)
         } }
         items(saved, key = { it.id }) { t ->
             val isCurrent = playback.current?.id == t.id

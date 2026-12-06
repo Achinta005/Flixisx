@@ -67,7 +67,7 @@ private data class TabDef(val route: Route, val label: String, val icon: ImageVe
 private val tabs = listOf(
     TabDef(Route.Home, "Home", Icons.Outlined.Home), TabDef(Route.Search, "Search", Icons.Outlined.Search),
     TabDef(Route.Library, "Library", Icons.Outlined.VideoLibrary), TabDef(Route.Playlists, "Playlists", Icons.Outlined.PlaylistPlay),
-    TabDef(Route.YouTubeMusic, "YouTube", Icons.Outlined.SmartDisplay),
+    TabDef(Route.YouTubeMusic, "Explore", Icons.Outlined.SmartDisplay),
     TabDef(Route.Settings, "Settings", Icons.Outlined.Settings),
 )
 private val activeIcons = mapOf<Route, ImageVector>(
