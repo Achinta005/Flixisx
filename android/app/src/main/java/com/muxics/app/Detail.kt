@@ -57,7 +57,7 @@ fun <T> ReorderList(
 }
 
 @Composable
-private fun HeroHeader(cover: @Composable () -> Unit, kind: String, title: String, sub: String, desc: String? = null, actions: @Composable () -> Unit) {
+private fun HeroHeader(cover: @Composable () -> Unit, kind: String, title: String, sub: String, desc: String? = null, titleStyle: androidx.compose.ui.text.TextStyle = Ty.headlineMd, actions: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 14.dp).clip(RoundedCornerShape(24.dp))
             .background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .65f), M.container))).padding(20.dp),
@@ -66,7 +66,7 @@ private fun HeroHeader(cover: @Composable () -> Unit, kind: String, title: Strin
         cover()
         Spacer(Modifier.height(8.dp))
         Text(kind, style = Ty.labelSm, color = M.onSurface, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .14f)).padding(horizontal = 10.dp, vertical = 3.dp))
-        Text(title, style = Ty.headlineMd, color = M.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(title, style = titleStyle, color = M.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Text(sub, style = Ty.labelMd, color = M.onVariant)
         if (!desc.isNullOrBlank()) Text(desc, style = Ty.bodyMd, color = M.onVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(10.dp))
@@ -134,15 +134,25 @@ fun FolderDetailScreen(id: String, nav: Nav) {
     val selecting = selected.isNotEmpty()
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        TopBar(if (selecting) "${selected.size} selected" else "Folder", { if (selecting) selected.clear() else nav.back() }) { if (selecting) TextButton(onClick = { selected.clear(); selected.addAll(tracks.map { it.id }) }) { Text("Select all", color = M.secondary, style = Ty.labelLg) } else {  IconBtn(Icons.Outlined.Edit, "Rename folder", M.outline) { ui.open(Req.RenameFolder(f)) }; IconBtn(Icons.Outlined.DeleteOutline, "Delete folder", M.outline) { ui.open(Req.DeleteFolder(f) { nav.back() }) } } }
+        TopBar(if (selecting) "${selected.size} selected" else "Folder", { if (selecting) selected.clear() else nav.back() }) { if (selecting) TextButton(onClick = { selected.clear(); selected.addAll(tracks.map { it.id }) }) { Text("Select all", color = M.secondary, style = Ty.labelLg) } else {  IconBtn(Icons.Outlined.Edit, "Edit folder", M.outline) { ui.open(Req.EditFolder(f)) }; IconBtn(Icons.Outlined.DeleteOutline, "Delete folder", M.outline) { ui.open(Req.DeleteFolder(f) { nav.back() }) } } }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 190.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
-                HeroHeader({ Box(Modifier.size(120.dp).clip(RoundedCornerShape(30.dp)).background(Brush.linearGradient(listOf(Color(android.graphics.Color.parseColor(f.color.takeIf { it.startsWith("#") } ?: "#6D28D9")), M.tertiaryContainer))), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Folder, null, tint = Color.White, modifier = Modifier.size(52.dp)) } },
-                    "FOLDER", f.name, tracksLabel(tracks.size)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) { PlayShuffle(tracks, f.name); KeepOfflineButton(ownerOfFolder(f.id), tracks, Modifier.fillMaxWidth()); SoftButton("Upload to this folder", Icons.Outlined.CloudUpload, Modifier.fillMaxWidth()) { nav.go(Route.Upload) } }
+                val subs = vm.childFolders(f.id)
+                HeroHeader({ Box(Modifier.size(120.dp).clip(RoundedCornerShape(30.dp)).background(Brush.linearGradient(listOf(Color(android.graphics.Color.parseColor(f.color.takeIf { it.startsWith("#") } ?: "#6D28D9")), M.tertiaryContainer))), contentAlignment = Alignment.Center) {
+                        if (f.imageUrl.isNotBlank()) coil.compose.AsyncImage(f.imageUrl, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                        else Icon(Icons.Filled.Folder, null, tint = Color.White, modifier = Modifier.size(52.dp)) } },
+                    if (f.parentId == null) "FOLDER" else "FOLDER · ${vm.folderPath(f).substringBeforeLast(" / ")}", f.name,
+                    tracksLabel(tracks.size) + if (subs.isNotEmpty()) " · ${subs.size} folder${if (subs.size == 1) "" else "s"}" else "", f.description, folderTitleStyle(Ty.headlineMd, f.titleFont)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) { SoftButton("New folder inside", Icons.Filled.CreateNewFolder, Modifier.fillMaxWidth()) { ui.open(Req.CreateSubfolder(f)) }; PlayShuffle(tracks, f.name); KeepOfflineButton(ownerOfFolder(f.id), tracks, Modifier.fillMaxWidth()); SoftButton("Upload to this folder", Icons.Outlined.CloudUpload, Modifier.fillMaxWidth()) { nav.go(Route.Upload) } }
                 }
             }
-            if (tracks.isEmpty()) item { EmptyState(Icons.Outlined.LibraryMusic, "Empty folder", "Upload tracks into ${f.name}.", "Upload music") { nav.go(Route.Upload) } }
+            val subFolders = vm.childFolders(id)
+            if (subFolders.isNotEmpty()) item(key = "subfolders") {
+                SettingsGroup("Folders · ${subFolders.size}") {
+                    subFolders.forEach { c -> SettingsRow(Icons.Filled.Folder, c.name, c.description.ifBlank { tracksLabel(c.trackCount) }, tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { nav.go(Route.Folder(c.id)) } }
+                }
+            }
+            if (tracks.isEmpty() && subFolders.isEmpty()) item { EmptyState(Icons.Outlined.LibraryMusic, "Empty folder", "Upload tracks into ${f.name}.", "Upload music") { nav.go(Route.Upload) } }
             itemsIndexed(tracks, key = { _, t -> t.id }) { _, t -> TrackRow(t, playing = pb.current?.id == t.id && pb.isPlaying, selectMode = selecting, selected = t.id in selected, card = true, onClick = { if (selecting) { if (t.id in selected) selected.remove(t.id) else selected.add(t.id) } else pb.playFrom(tracks, t, f.name) }, onLong = { if (t.id !in selected) selected.add(t.id) }, onMore = { ui.open(Req.TrackMenu(t)) }) }
         }
     }

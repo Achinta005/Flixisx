@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import androidx.compose.foundation.lazy.items
 
 val LocalVm = staticCompositionLocalOf<Vm> { error("no Vm") }
 
@@ -381,5 +382,33 @@ fun GlassDock(items: List<DockItem>, selected: Int, modifier: Modifier = Modifie
             }
         }
       }
+    }
+}
+
+// ── Folder title fonts ────────────────────────────────────────────────────
+val FolderFonts = listOf("default" to "Classic", "serif" to "Serif", "script" to "Script", "display" to "Display", "mono" to "Mono")
+
+/** Title text style for a folder's chosen font key (unknown keys fall back to the base style). */
+fun folderTitleStyle(base: androidx.compose.ui.text.TextStyle, key: String): androidx.compose.ui.text.TextStyle = when (key) {
+    "serif" -> base.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+    "script" -> base.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Cursive, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = base.fontSize * 1.15f)
+    "display" -> base.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontWeight = androidx.compose.ui.text.font.FontWeight.Black, letterSpacing = androidx.compose.ui.unit.TextUnit(1f, androidx.compose.ui.unit.TextUnitType.Sp))
+    "mono" -> base.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+    else -> base
+}
+
+@Composable
+fun FontPicker(sample: String, selected: String, onPick: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Title style", style = Ty.labelMd, color = M.onVariant)
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(FolderFonts.size) { i ->
+                val (key, label) = FolderFonts[i]
+                Box(Modifier.clip(RoundedCornerShape(14.dp)).background(if (selected == key) M.onSurface else M.high).clickable { onPick(key) }.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    Text(label, style = folderTitleStyle(Ty.labelLg, key), color = if (selected == key) M.surface else M.onSurface)
+                }
+            }
+        }
+        Text(sample, style = folderTitleStyle(Ty.headlineMd, selected), color = M.onSurface, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

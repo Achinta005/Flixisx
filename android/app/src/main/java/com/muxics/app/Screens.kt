@@ -116,9 +116,9 @@ fun HomeScreen(nav: Nav) {
                 }
             }
         }
-        if (vm.folders.isNotEmpty()) {
+        if (vm.topFolders.isNotEmpty()) {
             item { Column(Modifier.padding(horizontal = 24.dp)) { SectionHeader("Folders", "See all") { nav.tab(Route.Library) } } }
-            items(vm.folders.chunked(2), key = { row -> "f" + row.first().id }) { row ->
+            items(vm.topFolders.chunked(2), key = { row -> "f" + row.first().id }) { row ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEach { f -> FolderTile(f, Modifier.weight(1f)) { nav.go(Route.Folder(f.id)) } }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -215,11 +215,12 @@ fun LibraryScreen(nav: Nav) {
                 }
                 1 -> LazyColumn(Modifier.fillMaxSize(), state = nav.foldersList, contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(22.dp)) {
                     item { SettingsGroup("Create") { SettingsRow(Icons.Filled.CreateNewFolder, "New folder", "Organise your uploads", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { ui.open(Req.CreateFolder) } } }
-                    if (vm.folders.isNotEmpty()) item {
-                        SettingsGroup("Your folders · ${vm.folders.size}") {
-                            vm.folders.forEach { f ->
-                                SettingsRow(Icons.Filled.Folder, f.name, tracksLabel(f.trackCount), tint = folderColor(f.color),
-                                    trailing = { IconBtn(Icons.Outlined.Edit, "Rename folder", M.outline, 20.dp) { ui.open(Req.RenameFolder(f)) }; IconBtn(Icons.Outlined.DeleteOutline, "Delete folder", M.outline, 20.dp) { ui.open(Req.DeleteFolder(f)) }; Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { nav.go(Route.Folder(f.id)) }
+                    if (vm.topFolders.isNotEmpty()) item {
+                        SettingsGroup("Your folders · ${vm.topFolders.size}") {
+                            vm.topFolders.forEach { f ->
+                                val subCount = vm.childFolders(f.id).size
+                                SettingsRow(Icons.Filled.Folder, f.name, tracksLabel(f.trackCount) + if (subCount > 0) " · $subCount folder${if (subCount == 1) "" else "s"}" else "", tint = folderColor(f.color),
+                                    trailing = { IconBtn(Icons.Outlined.Edit, "Edit folder", M.outline, 20.dp) { ui.open(Req.EditFolder(f)) }; IconBtn(Icons.Outlined.DeleteOutline, "Delete folder", M.outline, 20.dp) { ui.open(Req.DeleteFolder(f)) }; Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { nav.go(Route.Folder(f.id)) }
                             }
                         }
                     }

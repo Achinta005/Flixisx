@@ -34,7 +34,8 @@ sealed interface Req {
     data class DeletePlaylist(val p: Playlist, val done: () -> Unit = {}) : Req
     data class AddSongsPicker(val p: Playlist) : Req
     data object CreateFolder : Req
-    data class RenameFolder(val f: Folder) : Req
+    data class EditFolder(val f: Folder) : Req
+    data class CreateSubfolder(val parent: Folder) : Req
     data class DeleteFolder(val f: Folder, val done: () -> Unit = {}) : Req
 }
 class Ui(val open: (Req) -> Unit)
@@ -124,7 +125,7 @@ fun SheetHost(req: Req?, close: () -> Unit) {
         is Req.SetSound -> RingtoneSheet(req.t, close)
         is Req.MoveTrack -> Sheet(close) {
             Text("Move to folder", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 10.dp))
-            vm.folders.filter { it.id != req.t.folderId }.forEach { f -> SheetAction(Icons.Outlined.Folder, f.name, "${f.trackCount} tracks") { vm.moveTrack(req.t, f); close() } }
+            vm.folders.filter { it.id != req.t.folderId }.forEach { f -> SheetAction(Icons.Outlined.Folder, vm.folderPath(f), "${f.trackCount} tracks") { vm.moveTrack(req.t, f); close() } }
             if (vm.folders.size <= 1) Text("No other folders. Create one in Library → Folders.", style = Ty.bodyMd, color = M.outline)
         }
         is Req.MoveCopyTracks -> Sheet(close) {
@@ -137,7 +138,7 @@ fun SheetHost(req: Req?, close: () -> Unit) {
             Text(if (copy) "Keeps the songs where they are and adds a copy in the folder you pick." else "Takes the songs out of their current folder.", style = Ty.labelMd, color = M.onVariant, modifier = Modifier.padding(bottom = 6.dp))
             val sources = req.tracks.map { it.folderId }.toSet()
             vm.folders.filter { sources.size != 1 || it.id != sources.first() }.forEach { f ->
-                SheetAction(Icons.Outlined.Folder, f.name, "${f.trackCount} tracks") { vm.moveCopyTracks(req.tracks, f, copy, req.done); close() }
+                SheetAction(Icons.Outlined.Folder, vm.folderPath(f), "${f.trackCount} tracks") { vm.moveCopyTracks(req.tracks, f, copy, req.done); close() }
             }
             if (vm.folders.size <= 1) Text("No other folders. Create one in Library → Folders.", style = Ty.bodyMd, color = M.outline)
         }
@@ -186,15 +187,41 @@ fun SheetHost(req: Req?, close: () -> Unit) {
                 GradientButton("Create folder", Icons.Filled.CreateNewFolder, Modifier.fillMaxWidth(), enabled = name.isNotBlank()) { vm.createFolder(name.trim()); close() }
             }
         }
-        is Req.RenameFolder -> {
-            var name by remember { mutableStateOf(req.f.name) }
+        is Req.CreateSubfolder -> {
+            var name by remember { mutableStateOf("") }; var desc by remember { mutableStateOf("") }; var font by remember { mutableStateOf("default") }
             Sheet(close) {
-                Text("Rename folder", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 14.dp))
-                Field(name, { name = it }, "Folder name"); Spacer(Modifier.height(16.dp))
-                GradientButton("Save", Icons.Filled.Check, Modifier.fillMaxWidth(), enabled = name.isNotBlank() && name.trim() != req.f.name) { vm.renameFolder(req.f, name.trim()); close() }
+                Text("New folder in \"${req.parent.name}\"", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 14.dp))
+                Field(name, { name = it }, "Folder name"); Spacer(Modifier.height(10.dp))
+                Field(desc, { desc = it }, "Description (optional)", singleLine = false, minLines = 2); Spacer(Modifier.height(12.dp))
+                FontPicker(name.ifBlank { "Preview" }, font) { font = it }; Spacer(Modifier.height(16.dp))
+                GradientButton("Create folder", Icons.Filled.CreateNewFolder, Modifier.fillMaxWidth(), enabled = name.isNotBlank()) { vm.createFolder(name.trim(), req.parent.id, desc.trim(), font); close() }
             }
         }
-        is Req.DeleteFolder -> Confirm("Delete folder \"${req.f.name}\"?", "All ${req.f.trackCount} tracks inside will be permanently deleted from your storage. This can't be undone.", "Delete folder", { vm.deleteFolder(req.f); req.done() }, close)
+        is Req.EditFolder -> {
+            var name by remember { mutableStateOf(req.f.name) }; var desc by remember { mutableStateOf(req.f.description) }; var font by remember { mutableStateOf(req.f.titleFont) }
+            var image by remember { mutableStateOf<android.net.Uri?>(null) }; var dropImage by remember { mutableStateOf(false) }
+            val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { u -> if (u != null) { image = u; dropImage = false } }
+            val shown: Any? = image ?: req.f.imageUrl.takeIf { it.isNotBlank() && !dropImage }
+            Sheet(close) {
+                Text("Edit folder", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Box(Modifier.size(84.dp).clip(RoundedCornerShape(18.dp)).background(M.high).clickable { pick.launch("image/*") }, contentAlignment = Alignment.Center) {
+                        if (shown != null) coil.compose.AsyncImage(shown, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                        else Icon(Icons.Outlined.AddPhotoAlternate, null, tint = M.outline, modifier = Modifier.size(30.dp))
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SoftButton(if (shown == null) "Add cover picture" else "Change picture", Icons.Outlined.Image, compact = true) { pick.launch("image/*") }
+                        if (shown != null) SoftButton("Remove picture", Icons.Outlined.DeleteOutline, danger = true, compact = true) { image = null; dropImage = true }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Field(name, { name = it }, "Folder name"); Spacer(Modifier.height(10.dp))
+                Field(desc, { desc = it }, "Description", singleLine = false, minLines = 2); Spacer(Modifier.height(12.dp))
+                FontPicker(name.ifBlank { "Preview" }, font) { font = it }; Spacer(Modifier.height(16.dp))
+                GradientButton("Save", Icons.Filled.Check, Modifier.fillMaxWidth(), enabled = name.isNotBlank()) { vm.updateFolder(req.f, name.trim(), desc.trim(), font, image, dropImage); close() }
+            }
+        }
+        is Req.DeleteFolder -> Confirm("Delete folder \"${req.f.name}\"?", "All ${req.f.trackCount} tracks inside, and any folders within it, will be permanently deleted from your storage. This can't be undone.", "Delete folder", { vm.deleteFolder(req.f); req.done() }, close)
     }
 }
 

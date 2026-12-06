@@ -32,7 +32,10 @@ data class Track(
     val youtubeVideoId: String? = null,
     val externalArtworkUrl: String? = null,
 )
-data class Folder(val id: String, val name: String, val color: String, val trackCount: Int, val kind: String = "audio")
+data class Folder(
+    val id: String, val name: String, val color: String, val trackCount: Int, val kind: String = "audio",
+    val parentId: String? = null, val description: String = "", val titleFont: String = "default", val imageUrl: String = "",
+)
 data class Playlist(
     val id: String, val name: String, val description: String, val trackCount: Int, val totalDuration: Int,
     val coverTrackIds: List<String>,
@@ -48,7 +51,8 @@ fun parseTrack(o: JSONObject) = Track(
     o.optBoolean("hasCover"), o.s("createdAt"), o.s("kind", "audio"), o.optInt("width"), o.optInt("height"), o.optInt("thumbV"),
 )
 fun parseTracks(raw: String) = JSONArray(raw).objs().map(::parseTrack)
-fun parseFolders(raw: String) = JSONArray(raw).objs().map { Folder(it.s("_id"), it.s("name"), it.s("color", "#6D28D9"), it.optInt("trackCount"), it.s("kind", "audio")) }
+fun parseFolders(raw: String) = JSONArray(raw).objs().map { Folder(it.s("_id"), it.s("name"), it.s("color", "#6D28D9"), it.optInt("trackCount"), it.s("kind", "audio"),
+    it.optString("parentId").takeIf { p -> p.isNotBlank() && p != "null" }, it.s("description"), it.s("titleFont", "default"), it.s("imageUrl")) }
 fun parsePlaylist(o: JSONObject) = Playlist(
     o.s("_id"), o.s("name"), o.s("description"), o.optInt("trackCount"), o.optInt("totalDuration"),
     o.optJSONArray("coverTrackIds")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
@@ -170,8 +174,15 @@ class Api(private val prefs: Prefs) {
     /** Flixisx: import/refresh videos from the Drive video folder. Returns {added, updated, removed, ...}. */
     suspend fun syncVideos(folder: String) = call("POST", "video/sync", JSONObject().put("folder", folder))
 
-    suspend fun createFolder(name: String) = call("POST", "folders", JSONObject().put("name", name))
-    suspend fun renameFolder(id: String, name: String) = call("PATCH", "folders/$id", JSONObject().put("name", name))
+    suspend fun createFolder(name: String, parentId: String? = null, description: String = "", titleFont: String = "default") =
+        call("POST", "folders", JSONObject().put("name", name).put("description", description).put("titleFont", titleFont).apply { if (parentId != null) put("parentId", parentId) })
+    suspend fun updateFolder(id: String, name: String, description: String, titleFont: String) =
+        call("PATCH", "folders/$id", JSONObject().put("name", name).put("description", description).put("titleFont", titleFont))
+    suspend fun folderImage(id: String, bytes: ByteArray, mime: String) = withContext(Dispatchers.IO) {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("image", "cover", bytes.toRequestBody(mime.toMediaType())).build()
+        http.newCall(Request.Builder().url("$base/folders/$id/image").post(body).build()).execute().use { check(it) }
+    }
+    suspend fun removeFolderImage(id: String) = call("DELETE", "folders/$id/image")
     suspend fun deleteFolder(id: String) = call("DELETE", "folders/$id")
     suspend fun createPlaylist(name: String, desc: String) =
         call("POST", "playlists", JSONObject().put("name", name).put("description", desc))

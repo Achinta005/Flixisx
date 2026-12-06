@@ -89,6 +89,15 @@ class Vm(app: Application) : AndroidViewModel(app) {
     /** Music folders / video categories are kept apart: a video must never show up in Muxics and vice-versa. */
     val folders: List<Folder> get() = allFolders.filter { it.kind != "video" }
     val videoFolders: List<Folder> get() = allFolders.filter { it.kind == "video" }
+    /** Top-level music folders; sub-folders are reached from their parent. */
+    val topFolders: List<Folder> get() = folders.filter { it.parentId == null || folders.none { p -> p.id == it.parentId } }
+    fun childFolders(id: String): List<Folder> = folders.filter { it.parentId == id }
+    /** "Rock / Classic" style path, used where folders from different levels are listed together. */
+    fun folderPath(f: Folder): String {
+        val parts = mutableListOf(f.name); var cur = f; var guard = 0
+        while (guard++ < 10) { cur = folders.firstOrNull { it.id == cur.parentId } ?: break; parts.add(0, cur.name) }
+        return parts.joinToString(" / ")
+    }
     var playlists by mutableStateOf<List<Playlist>>(emptyList()); private set
     var loading by mutableStateOf(false); private set
     var offline by mutableStateOf(false); private set
@@ -210,11 +219,18 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun clearRecent() { recent = emptyList(); prefs.recent = emptyList() }
 
     // ── folders ──
-    fun createFolder(name: String, done: () -> Unit = {}) = viewModelScope.launch {
-        runCatching { api.createFolder(name) }.onSuccess { say("Folder \"$name\" created", "success"); refresh(); done() }.onFailure(::fail)
+    fun createFolder(name: String, parentId: String? = null, description: String = "", font: String = "default", done: () -> Unit = {}) = viewModelScope.launch {
+        runCatching { api.createFolder(name, parentId, description, font) }.onSuccess { say("Folder \"$name\" created", "success"); refresh(); done() }.onFailure(::fail)
     }
-    fun renameFolder(f: Folder, name: String) = viewModelScope.launch {
-        runCatching { api.renameFolder(f.id, name) }.onSuccess { say("Renamed to \"$name\"", "success"); refresh() }.onFailure(::fail)
+    fun updateFolder(f: Folder, name: String, description: String, font: String, newImage: Uri? = null, removeImage: Boolean = false) = viewModelScope.launch {
+        runCatching {
+            api.updateFolder(f.id, name, description, font)
+            val app = getApplication<Application>()
+            if (newImage != null) {
+                val bytes = withContext(Dispatchers.IO) { app.contentResolver.openInputStream(newImage)?.use { it.readBytes() } } ?: error("Can't read that picture")
+                api.folderImage(f.id, bytes, app.contentResolver.getType(newImage) ?: "image/jpeg")
+            } else if (removeImage && f.imageUrl.isNotBlank()) api.removeFolderImage(f.id)
+        }.onSuccess { say("Folder updated", "success"); refresh() }.onFailure(::fail)
     }
     fun deleteFolder(f: Folder) = viewModelScope.launch {
         runCatching { api.deleteFolder(f.id) }.onSuccess { say("Folder \"${f.name}\" deleted", "success"); tracks.filter { it.folderId == f.id }.forEach { playback.purge(it.id) }; refresh() }.onFailure(::fail)
