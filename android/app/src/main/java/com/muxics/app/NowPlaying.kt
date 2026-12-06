@@ -27,6 +27,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
     val t = pb.current
     if (t == null) { LaunchedEffect(Unit) { onClose() }; return }
     var showQueue by remember { mutableStateOf(false) }
+    var showOutput by remember { mutableStateOf(false) }
     var showYtMenu by remember { mutableStateOf(false) }
     var drag by remember { mutableStateOf<Float?>(null) }
     val frac = drag ?: if (pb.durationMs > 0) (pb.positionMs.toFloat() / pb.durationMs).coerceIn(0f, 1f) else 0f
@@ -74,13 +75,15 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                 IconBtn(if (pb.repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, "Repeat", if (pb.repeat == Player.REPEAT_MODE_OFF) M.onVariant else M.secondary, 26.dp, pb::cycleRepeat)
             }
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.Center) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                OutputPill { showOutput = true }
                 SoftButton("Queue · ${pb.queue.size}", Icons.Outlined.QueueMusic) { showQueue = true }
             }
         }
     }
     if (showYtMenu) YoutubeActionSheet(t) { showYtMenu = false }
     if (showQueue) QueueSheet { showQueue = false }
+    if (showOutput) AudioOutputSheet { showOutput = false }
 }
 
 @Composable

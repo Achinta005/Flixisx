@@ -73,6 +73,7 @@ fun FlixPlayerScreen(videoId: String, nav: FlixNav) {
     var touch by remember { mutableIntStateOf(0) }
     var resolution by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
+    var outputSheet by remember { mutableStateOf(false) }
     var tracksSheet by remember { mutableStateOf(false) }
     var tracks by remember { mutableStateOf(pb.exo.currentTracks) }
     var speed by remember { mutableFloatStateOf(1f) }
@@ -147,6 +148,8 @@ fun FlixPlayerScreen(videoId: String, nav: FlixNav) {
                     IconBtn(Icons.Filled.KeyboardArrowDown, "Minimize", Color.White, 30.dp) { if (fullscreen) exitFullscreen() else nav.back() }
                     Text(video.title, style = Ty.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 4.dp))
                     if (audioOf(tracks).size > 1 || textOf(tracks).isNotEmpty()) IconBtn(Icons.Outlined.Subtitles, "Audio and subtitles", Color.White) { tracksSheet = true; touch++ }
+                    val outDev = rememberAudioOutput().active()
+                    IconBtn(outDev?.kind?.icon ?: Icons.Outlined.Speaker, "Audio output", if (outDev != null && outDev.kind != AudioOut.Kind.SPEAKER) M.secondary else Color.White) { outputSheet = true; touch++ }
                     IconBtn(Icons.Outlined.PictureInPictureAlt, "Picture in picture", Color.White) { enterPip() }
                     IconBtn(Icons.Filled.MoreVert, "More", Color.White) { menu = true; touch++ }
                 }
@@ -184,6 +187,7 @@ fun FlixPlayerScreen(videoId: String, nav: FlixNav) {
         }
         if (!fullscreen && !pip) VideoDetails(video, resolution, nav)
     }
+    if (outputSheet && !pip) AudioOutputSheet { outputSheet = false }
     if (tracksSheet && !pip) Sheet({ tracksSheet = false }) {
         val audio = audioOf(tracks); val text = textOf(tracks)
         fun pick(type: Int, g: androidx.media3.common.Tracks.Group?) {
@@ -210,6 +214,7 @@ fun FlixPlayerScreen(videoId: String, nav: FlixNav) {
             speed = speeds[(speeds.indexOf(speed) + 1) % speeds.size]; pb.exo.setPlaybackSpeed(speed)
         }
         SheetAction(Icons.Outlined.Subtitles, "Audio & subtitles", "${audioOf(tracks).firstOrNull { it.isSelected }?.let { trackLabel(it) } ?: "Default audio"} · ${textOf(tracks).firstOrNull { it.isSelected }?.let { trackLabel(it) } ?: "Subtitles off"}") { menu = false; tracksSheet = true }
+        SheetAction(Icons.Outlined.Speaker, "Play on…", AudioOutput.active()?.name ?: "Audio output") { menu = false; outputSheet = true }
         SheetAction(Icons.Outlined.PictureInPictureAlt, "Picture in picture") { menu = false; enterPip() }
         SheetAction(if (saved) Icons.Filled.Check else Icons.Filled.Add, if (saved) "Remove from watchlist" else "Add to watchlist") { vm.toggleWatchlist(videoId); menu = false }
         SheetAction(Icons.Outlined.Download, "Download for offline") { vm.dl.download(listOf(videoId), "video") { vm.say("Download started") }; menu = false }

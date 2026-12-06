@@ -68,7 +68,7 @@ object PlayerHolder {
                 it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()
                     .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE).setMaxVideoBitrate(Int.MAX_VALUE)
                     .setViewportSize(Int.MAX_VALUE, Int.MAX_VALUE, false).setForceHighestSupportedBitrate(true).build()
-                player = it
+                player = it; AudioOutput.apply(it)
             }
     }
 }
