@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.refresh(silent = true)
-        vm.checkUpdate()
+        if (vm.authed) vm.checkUpdate()
     }
 }
 
@@ -79,6 +79,7 @@ private val tabRoutes = tabs.map { it.route }
 @Composable
 private fun Root() {
     val vm = LocalVm.current
+    if (!vm.authed) { LoginScreen(vm); return }
     val nav = remember { Nav() }
     val flixNav = remember { FlixNav() }   // kept here so Movies keeps its place while Music is showing
     var req by remember { mutableStateOf<Req?>(null) }

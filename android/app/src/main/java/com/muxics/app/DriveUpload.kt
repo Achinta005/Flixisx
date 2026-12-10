@@ -18,7 +18,11 @@ import java.io.InputStream
 import java.util.concurrent.TimeUnit
 
 internal class DriveUploadState {
-    fun requireOwner() {}
+    private val ownerId = Session.userId
+
+    fun requireOwner() {
+        if (ownerId == null || ownerId != Session.userId) throw ApiError("Sign in to the account that started this upload")
+    }
 
     var session: DriveUploadSession? = null
     var uploaded = false

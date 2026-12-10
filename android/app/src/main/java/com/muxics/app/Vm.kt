@@ -103,6 +103,49 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var offline by mutableStateOf(false); private set
     var loaded by mutableStateOf(false); private set
     val serverUrl = Config.BASE_URL
+    /** False → show the login screen. */
+    var authed by mutableStateOf(Session.access != null); private set
+    val userEmail: String? get() = Session.email
+
+    class AuthResult(val error: String? = null, val info: String? = null)
+
+    /** Sign in (or register, then sign in). Wipes cached data if a different account was last on this device. */
+    suspend fun authenticate(register: Boolean, name: String, email: String, password: String): AuthResult {
+        val mail = email.lowercase()
+        try {
+            if (register) {
+                api.register(name, mail, password)
+                val ok = runCatching { api.login(mail, password) }
+                if (ok.isFailure) return AuthResult(info = "Account created. Sign in to continue.")
+                completeLogin(ok.getOrThrow(), mail)
+            } else completeLogin(api.login(mail, password), mail)
+        } catch (e: CancellationException) { throw e
+        } catch (e: Exception) { return AuthResult(error = e.friendly()) }
+        return AuthResult()
+    }
+
+    private fun completeLogin(body: String, mail: String) {
+        val d = JSONObject(body).getJSONObject("data")
+        val uid = d.getJSONObject("user").getString("id"); val s = d.getJSONObject("session")
+        if (Session.cacheOwner != null && Session.cacheOwner != uid) wipeLocal()
+        Session.save(getApplication<Application>(), s.getString("access_token"), s.getString("refresh_token"), uid, mail)
+        authed = true
+        refresh(); refreshYt()
+    }
+
+    /** Everything cached for the previous account: library cache, offline downloads, YouTube history, saved songs. */
+    private fun wipeLocal() {
+        prefs.wipeUserData(); dl.clearAll()
+        tracks = emptyList(); allFolders = emptyList(); playlists = emptyList(); recent = emptyList(); played = emptyList(); loaded = false
+        ytAccount = null; clearYtHistory()
+    }
+
+    fun logout() {
+        dl.cancelAll()
+        viewModelScope.launch { runCatching { api.logout() } }
+        PlayerHolder.get(getApplication<Application>()).run { stop(); clearMediaItems() }
+        Session.clear(getApplication<Application>()); authed = false; ytAccount = null
+    }
     private var refreshJob: Job? = null
     val uploads = mutableStateListOf<UploadItem>()
     var recent by mutableStateOf(prefs.recent); private set
@@ -168,6 +211,12 @@ class Vm(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        Session.onExpired = {
+            androidx.core.content.ContextCompat.getMainExecutor(app).execute {
+                dl.cancelAll()
+                authed = false
+            }
+        }
         playback.onPlayed = ::markPlayed
         playback.onYouTubePlaybackError = { say("Couldn’t play this YouTube track", "error") }
         runCatching {
@@ -176,7 +225,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
             prefs.cache("playlists")?.let { playlists = parsePlaylists(it) }
         }
         playback.restore(tracks)
-        refresh()
+        refresh(); if (authed) refreshYt()
     }
 
     fun say(msg: String, kind: String = "info", action: Pair<String, () -> Unit>? = null) = toast.show(viewModelScope, msg, kind, action)
@@ -189,6 +238,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
      */
     fun refresh(silent: Boolean = false): Job {
         refreshJob?.cancel()
+        if (!authed) return viewModelScope.launch { }
         return viewModelScope.launch {
             if (!silent) loading = true
             try {
@@ -363,17 +413,13 @@ class Vm(app: Application) : AndroidViewModel(app) {
     private val ytDir get() = java.io.File(getApplication<Application>().filesDir, "yt_saved").apply { mkdirs() }
     fun isYtSaved(videoId: String?) = videoId != null && ytSaved.any { it.youtubeVideoId == videoId }
 
-    // ── Linked YouTube account (taste for the Explore home) ──
-    var ytLinkToken by mutableStateOf(prefs.ytLinkToken)
+    // ── Linked YouTube account (belongs to the signed-in Flixisx account; the server stores it) ──
+    /** Email/name of the linked Google account, null when none. */
+    var ytAccount by mutableStateOf<String?>(null)
         private set
-    var ytAccountName by mutableStateOf(prefs.ytAccountName)
-        private set
-    fun ytLinked(token: String, name: String) { prefs.ytLinkToken = token; prefs.ytAccountName = name; ytLinkToken = token; ytAccountName = name }
-    fun ytUnlink() {
-        val t = ytLinkToken
-        ytLinked("", "")
-        if (t.isNotEmpty()) viewModelScope.launch { runCatching { api.ytUnlink(t) } }
-    }
+    fun refreshYt() { viewModelScope.launch { runCatching { JSONObject(api.ytStatus()) }.onSuccess { ytAccount = if (it.optBoolean("connected")) it.optString("email").ifBlank { it.optString("name", "YouTube") } else null } } }
+    fun ytLinked(name: String) { ytAccount = name }
+    fun ytUnlink() { viewModelScope.launch { runCatching { api.ytUnlink() }.onSuccess { ytAccount = null; say("YouTube disconnected", "success") }.onFailure(::fail) } }
 
     // ── YouTube play history (this phone only) ──
     /** Most recent first; feeds "Recently played" and the suggestions on the Explore home. */

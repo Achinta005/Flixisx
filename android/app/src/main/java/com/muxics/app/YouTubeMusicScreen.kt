@@ -105,10 +105,6 @@ internal fun YouTubeMusicScreen(nav: Nav) {
         if (vm.offline && vm.ytSaved.isNotEmpty() && !search.savedAuto) { search.savedAuto = true; search.savedOnly = true }
         if (vm.ytSaved.isEmpty()) search.savedOnly = false
     }
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val ytConnector = rememberYtConnector(vm) { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show() }
-    var askDisconnect by remember { mutableStateOf(false) }
-    if (askDisconnect) YtDisconnectDialog(vm.ytAccountName, { vm.ytUnlink(); askDisconnect = false }, { askDisconnect = false })
     var focused by remember { mutableStateOf(false) }
     var suggestions by remember { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(search.text) {
@@ -149,11 +145,6 @@ internal fun YouTubeMusicScreen(nav: Nav) {
         )
         Spacer(Modifier.height(12.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (search.submitted.isBlank() && filter == null) item {
-                YtChip(if (vm.ytLinkToken.isEmpty()) "Connect YouTube" else "✓ ${vm.ytAccountName.substringBefore('@')}", vm.ytLinkToken.isNotEmpty()) {
-                    if (vm.ytLinkToken.isEmpty()) ytConnector.connect() else askDisconnect = true
-                }
-            }
             if (vm.ytSaved.isNotEmpty()) item { YtChip("Saved · ${vm.ytSaved.size}", search.savedOnly) { search.savedOnly = true; focus.clearFocus() } }
             // Combined results have no category tabs; after "See all" one chip shows where you are and goes back.
             if (filter != null && !search.savedOnly) {
@@ -187,14 +178,14 @@ internal fun YouTubeMusicScreen(nav: Nav) {
             // Snapshot once per visit: playing a song reorders the live history, which must not reload or reshuffle this page.
             val history = remember { vm.ytHistory.toList() }
             val recent = remember { vm.recentMix.take(8) }
-            key(vm.ytLinkToken) {
-                val linkToken = vm.ytLinkToken
+            key(vm.ytAccount) {
+                val linked = vm.ytAccount != null
                 YouTubeMusicSections(
                     leading = if (recent.isEmpty()) emptyList() else listOf(
                         YouTubeMusicSection("Recently played", recent.map { YouTubeMusicResult.Song(it) })),
                     load = {
-                        val taste = if (linkToken.isEmpty()) null else try { parseYtTaste(vm.api.ytTaste(linkToken)) } catch (e: CancellationException) { throw e } catch (e: ApiError) {
-                            if (e.status == 401) vm.ytUnlink(); null
+                        val taste = if (!linked) null else try { parseYtTaste(vm.api.ytTaste()) } catch (e: CancellationException) { throw e } catch (e: ApiError) {
+                            null
                         } catch (_: Exception) { null }
                         homeSections(source, history, search.trending, taste)
                     },

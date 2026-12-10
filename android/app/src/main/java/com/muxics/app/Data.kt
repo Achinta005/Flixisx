@@ -112,13 +112,6 @@ class Prefs(ctx: Context) {
     var driveVideoFolder: String
         get() = sp.getString("drive_video_folder", "Movie Archives")!!
         set(v) = sp.edit().putString("drive_video_folder", v).apply()
-    /** Opaque token of the linked YouTube account (the server keeps the Google tokens) and its label. */
-    var ytLinkToken: String
-        get() = sp.getString("yt_link", "")!!
-        set(v) = sp.edit().putString("yt_link", v).apply()
-    var ytAccountName: String
-        get() = sp.getString("yt_account", "")!!
-        set(v) = sp.edit().putString("yt_account", v).apply()
     var recent: List<String>
         get() = sp.getString("recent", "")!!.split('\u0001').filter { it.isNotBlank() }
         set(v) = sp.edit().putString("recent", v.take(8).joinToString("\u0001")).apply()
@@ -180,9 +173,16 @@ class Api(private val prefs: Prefs) {
     suspend fun playlistYoutubeRemove(id: String, videoId: String) = call("DELETE", "playlists/$id/youtube/$videoId")
     /** More library songs like this playlist (server side), for the auto-queue once it has all been played. */
     suspend fun playlistNext(id: String, limit: Int = 8) = call("GET", "playlists/$id/next?limit=$limit")
+    suspend fun login(email: String, password: String) = call("POST", "auth/login", JSONObject().put("email", email).put("password", password))
+    suspend fun register(name: String, email: String, password: String) =
+        call("POST", "auth/register", JSONObject().put("fullName", name).put("email", email).put("password", password))
+    suspend fun logout() = call("POST", "auth/logout")
+
+    // The linked Google/YouTube account belongs to the signed-in Flixisx account (the server knows who is asking).
+    suspend fun ytStatus() = call("GET", "youtube/status")
     suspend fun ytLink(serverAuthCode: String) = call("POST", "youtube/link", JSONObject().put("serverAuthCode", serverAuthCode))
-    suspend fun ytTaste(token: String) = call("GET", "youtube/taste", headers = mapOf("X-YouTube-Link" to token))
-    suspend fun ytUnlink(token: String) = call("DELETE", "youtube/link", headers = mapOf("X-YouTube-Link" to token))
+    suspend fun ytTaste() = call("GET", "youtube/taste")
+    suspend fun ytUnlink() = call("DELETE", "youtube/link")
 
     suspend fun tracks() = call("GET", "tracks")
     suspend fun folders() = call("GET", "folders")

@@ -376,6 +376,8 @@ fun SettingsScreen(onUpload: () -> Unit) {
     val usedBytes = remember(songs) { songs.sumOf { it.size } }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         item { Text("Settings", style = Ty.headlineLg, color = M.onSurface, modifier = Modifier.padding(start = 4.dp, top = 4.dp)) }
+        item { AccountCard(vm) }
+        item { YouTubeCard(vm) }
         // One server for both halves of the app: its status comes first.
         item {
             SettingsGroup("Server") {
