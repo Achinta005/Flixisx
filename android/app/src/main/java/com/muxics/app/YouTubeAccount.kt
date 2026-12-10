@@ -91,7 +91,7 @@ internal fun rememberYtConnector(vm: Vm, onError: (String) -> Unit): YtConnector
             if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank() || activity == null) { onError("YouTube sign-in isn’t set up in this build"); return@YtConnector }
             val req = AuthorizationRequest.builder()
                 .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/youtube.readonly"), Scope("openid"), Scope("email"), Scope("profile")))
-                .requestOfflineAccess(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                .requestOfflineAccess(BuildConfig.GOOGLE_WEB_CLIENT_ID, true)
                 .build()
             Identity.getAuthorizationClient(activity).authorize(req)
                 .addOnSuccessListener { r ->
