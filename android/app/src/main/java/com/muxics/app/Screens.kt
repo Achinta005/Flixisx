@@ -140,7 +140,7 @@ private fun QuickTile(name: String, modifier: Modifier, cover: @Composable () ->
 @Composable
 fun PlaylistCard(p: Playlist, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick).padding(2.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Mosaic(p.coverTrackIds, Modifier.fillMaxWidth().aspectRatio(1f))
+        Mosaic(p.coverTrackIds, Modifier.fillMaxWidth().aspectRatio(1f), urls = p.coverUrls)
         Column(Modifier.padding(horizontal = 2.dp)) {
             Text(p.name, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${tracksLabel(p.trackCount)}${if (p.totalDuration > 0) " · ${fmtTotal(p.totalDuration)}" else ""}", style = Ty.labelMd, color = M.outline)

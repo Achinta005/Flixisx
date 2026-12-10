@@ -104,7 +104,7 @@ fun PlaylistDetailScreen(id: String, nav: Nav) {
             else -> ReorderList(
                 list, { it.id }, 64.dp, Modifier.fillMaxSize(), PaddingValues(16.dp, 0.dp, 16.dp, 190.dp),
                 header = {
-                    HeroHeader({ Mosaic(p.coverTrackIds, Modifier.size(180.dp), 22.dp) }, "PLAYLIST", p.name, "${tracksLabel(list.size)}${if (p.totalDuration > 0) " · ${fmtTotal(p.totalDuration)}" else ""}", p.description) {
+                    HeroHeader({ Mosaic(p.coverTrackIds, Modifier.size(180.dp), 22.dp, urls = p.coverUrls) }, "PLAYLIST", p.name, "${tracksLabel(list.size)}${if (p.totalDuration > 0) " · ${fmtTotal(p.totalDuration)}" else ""}", p.description) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             PlayShuffle(list, p.name)
                             SoftButton("Add songs", Icons.Filled.Add, Modifier.fillMaxWidth()) { ui.open(Req.AddSongsPicker(p)) }

@@ -39,6 +39,8 @@ data class Folder(
 data class Playlist(
     val id: String, val name: String, val description: String, val trackCount: Int, val totalDuration: Int,
     val coverTrackIds: List<String>,
+    /** Artwork URLs of YouTube songs in the playlist (shown when library covers don't fill the mosaic). */
+    val coverUrls: List<String> = emptyList(),
 )
 data class PlaylistDetail(val summary: Playlist, val tracks: List<Track>)
 
@@ -58,6 +60,7 @@ fun parseFolders(raw: String) = JSONArray(raw).objs().map { Folder(it.s("_id"), 
 fun parsePlaylist(o: JSONObject) = Playlist(
     o.s("_id"), o.s("name"), o.s("description"), o.optInt("trackCount"), o.optInt("totalDuration"),
     o.optJSONArray("coverTrackIds")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+    o.optJSONArray("coverUrls")?.let { a -> (0 until a.length()).map { a.getString(it) }.filter { it.isNotBlank() } } ?: emptyList(),
 )
 fun parsePlaylists(raw: String) = JSONArray(raw).objs().map(::parsePlaylist)
 fun parsePlaylistDetail(raw: String): PlaylistDetail {

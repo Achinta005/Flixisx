@@ -57,15 +57,25 @@ fun Cover(t: Track?, size: Dp? = null, radius: Dp = 12.dp, modifier: Modifier = 
 
 /** 2×2 mosaic used for playlist covers. */
 @Composable
-fun Mosaic(ids: List<String>, modifier: Modifier = Modifier, radius: Dp = 16.dp) {
+fun Mosaic(ids: List<String>, modifier: Modifier = Modifier, radius: Dp = 16.dp, urls: List<String> = emptyList()) {
     val vm = LocalVm.current
-    val tr = ids.map { vm.trackById(it) }
+    val tr = ids.mapNotNull { vm.trackById(it) }
+    // Library covers first, then the artwork of YouTube songs (their thumbnails come from the server).
+    val remote = urls.take((4 - tr.size).coerceAtLeast(0))
+    val total = tr.size + remote.size
     // Fewer than four covers: a 2×2 grid would be mostly empty tiles, so show the first cover full-size.
-    if (tr.size in 1..3 && tr[0] != null) { Cover(tr[0], radius = radius, modifier = modifier); return }
+    if (total in 1..3) {
+        if (tr.isNotEmpty()) Cover(tr[0], radius = radius, modifier = modifier)
+        else coil.compose.AsyncImage(model = remote[0], contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = modifier.clip(RoundedCornerShape(radius)).background(M.high))
+        return
+    }
     Column(modifier.clip(RoundedCornerShape(radius)).background(M.high)) {
         for (r in 0..1) Row(Modifier.weight(1f)) { for (c in 0..1) {
-            val t = tr.getOrNull(r * 2 + c)
+            val i = r * 2 + c
+            val t = tr.getOrNull(i)
+            val u = remote.getOrNull(i - tr.size)
             if (t != null) Cover(t, radius = 0.dp, modifier = Modifier.weight(1f).fillMaxHeight())
+            else if (u != null) coil.compose.AsyncImage(model = u, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxHeight().background(M.container))
             else Box(Modifier.weight(1f).fillMaxHeight().background(M.container), contentAlignment = Alignment.Center) { Icon(Icons.Filled.MusicNote, null, tint = M.outlineVariant, modifier = Modifier.size(18.dp)) }
         } }
     }
