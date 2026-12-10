@@ -32,6 +32,7 @@ import coil.ImageLoaderFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import okhttp3.Authenticator
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -73,11 +74,11 @@ object Session {
             .addInterceptor { chain ->
                 val req = chain.request()
                 val t = access
-                chain.proceed(if (t != null && !isAuthPath(req)) req.newBuilder().header("Authorization", "Bearer $t").build() else req)
+                chain.proceed(if (t != null && isOurServer(req) && !isAuthPath(req)) req.newBuilder().header("Authorization", "Bearer $t").build() else req)
             }
             .authenticator(object : Authenticator {
                 override fun authenticate(route: Route?, response: Response): Request? {
-                    if (isAuthPath(response.request) || response.request.header("X-Retried") != null) return null
+                    if (!isOurServer(response.request) || isAuthPath(response.request) || response.request.header("X-Retried") != null) return null
                     val sent = response.request.header("Authorization")?.removePrefix("Bearer ")
                     synchronized(this@Session) {
                         // Another call already refreshed while we waited → just retry with the new token.
@@ -100,6 +101,10 @@ object Session {
             })
             .build()
     }
+
+    /** The login token goes to the Flixisx server only: never to YouTube, Google Drive or the media workers. */
+    private val serverHost: String? by lazy { Config.BASE_URL.toHttpUrlOrNull()?.host }
+    private fun isOurServer(r: Request) = r.url.host == serverHost
 
     private fun isAuthPath(r: Request) = r.url.encodedPath.contains("/muxics/auth/")
 
