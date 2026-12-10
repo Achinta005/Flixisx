@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
@@ -109,67 +110,34 @@ internal fun YtDisconnectDialog(name: String, onConfirm: () -> Unit, onDismiss: 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Disconnect YouTube?") },
-        text = { Text("$name will be unlinked and Explore goes back to suggestions from this phone’s history.") },
+        text = { Text("$name will be unlinked. Home and Search go back to suggestions from this phone’s history.") },
         confirmButton = { TextButton(onClick = onConfirm) { Text("Disconnect") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
-/** Settings card: who is signed in, with Sign out. */
+/** Settings ▸ Account: your login and the linked YouTube account as two compact rows, like every other settings group. */
 @Composable
-internal fun AccountCard(vm: Vm) {
-    var confirm by remember { mutableStateOf(false) }
-    if (confirm) AlertDialog(
-        onDismissRequest = { confirm = false },
-        title = { Text("Sign out?") },
-        text = { Text("Playback stops and the library cached on this phone is hidden until you sign in again.") },
-        confirmButton = { TextButton(onClick = { confirm = false; vm.logout() }) { Text("Sign out") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
-    )
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(M.container).padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(52.dp).clip(CircleShape).background(M.gradientDiag), contentAlignment = Alignment.Center) {
-            Text((vm.userEmail?.firstOrNull() ?: 'F').uppercase(), style = Ty.headlineSm, color = Color.White)
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(vm.userEmail ?: "Signed in", style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("Your library is private to this account", style = Ty.labelMd, color = M.onVariant)
-        }
-        Spacer(Modifier.width(10.dp))
-        SoftButton("Sign out", null, danger = true, compact = true) { confirm = true }
-    }
-}
-
-/** Settings card: connect / disconnect the Google account that personalises Explore and the auto playlists. */
-@Composable
-internal fun YouTubeCard(vm: Vm) {
+internal fun AccountGroup(vm: Vm) {
     val ctx = LocalContext.current
     val connector = rememberYtConnector(vm) { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show() }
-    var ask by remember { mutableStateOf(false) }
+    var signOut by remember { mutableStateOf(false) }
+    var disconnect by remember { mutableStateOf(false) }
     val linked = vm.ytAccount
-    if (ask && linked != null) YtDisconnectDialog(linked, { ask = false; vm.ytUnlink() }, { ask = false })
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(M.container).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFFF0033)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(28.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("YouTube", style = Ty.title, color = M.onSurface)
-                Text(if (linked != null) "Connected as $linked" else "Not connected", style = Ty.labelMd, color = if (linked != null) M.success else M.onVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+    if (signOut) AlertDialog(
+        onDismissRequest = { signOut = false },
+        title = { Text("Sign out?") },
+        text = { Text("Playback stops and the library cached on this phone is hidden until you sign in again.") },
+        confirmButton = { TextButton(onClick = { signOut = false; vm.logout() }) { Text("Sign out") } },
+        dismissButton = { TextButton(onClick = { signOut = false }) { Text("Cancel") } },
+    )
+    if (disconnect && linked != null) YtDisconnectDialog(linked, { disconnect = false; vm.ytUnlink() }, { disconnect = false })
+    SettingsGroup("Account") {
+        SettingsRow(Icons.Outlined.Person, vm.userEmail ?: "Signed in", "Your library is private to this account", tint = M.primary,
+            trailing = { Text("Sign out", style = Ty.labelLg, color = M.error) }) { signOut = true }
+        SettingsRow(Icons.Filled.PlayArrow, "YouTube", if (linked != null) "Connected as $linked" else "Mix your liked songs and subscriptions into Home, Search and playlists",
+            tint = Color(0xFFFF0033), trailing = { Text(if (linked != null) "Disconnect" else "Connect", style = Ty.labelLg, color = if (linked != null) M.error else M.secondary) }) {
+            if (linked != null) disconnect = true else connector.connect()
         }
-        Text(
-            "Your liked songs and subscriptions shape the Explore suggestions and the playlists made for you every morning and evening, mixing your own music with YouTube songs. Flixisx only reads your account; it never posts or changes anything.",
-            style = Ty.bodyMd, color = M.onVariant,
-        )
-        if (linked != null) SoftButton("Disconnect YouTube", null, Modifier.fillMaxWidth(), danger = true) { ask = true }
-        else Box(
-            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(50)).background(M.gradient).clickable { connector.connect() },
-            contentAlignment = Alignment.Center,
-        ) { Text("Connect YouTube", style = Ty.labelLg, color = Color.White) }
     }
 }

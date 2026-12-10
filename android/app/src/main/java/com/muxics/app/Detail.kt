@@ -165,12 +165,14 @@ fun FolderDetailScreen(id: String, nav: Nav) {
 @Composable
 fun GroupDetailScreen(kind: String, key: String, nav: Nav) {
     val vm = LocalVm.current; val pb = vm.playback; val ui = LocalUi.current
-    val tracks = vm.visibleTracks.filter { (if (kind == "artist") it.artist else it.album) == key }
+    var ytMenu by remember { mutableStateOf<Track?>(null) }
+    ytMenu?.let { YoutubeActionSheet(it) { ytMenu = null } }
+    val tracks = (vm.visibleTracks + vm.ytSaved.toList()).filter { (if (kind == "artist") it.artist else it.album) == key }
     Column(Modifier.fillMaxSize()) {
         TopBar(if (kind == "artist") "Artist" else "Album", { nav.back() })
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 190.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item { HeroHeader({ Cover(tracks.firstOrNull(), 160.dp, if (kind == "artist") 80.dp else 20.dp) }, kind.uppercase(), key, "${tracks.size} tracks · ${fmtTotal(tracks.sumOf { it.duration })}") { PlayShuffle(tracks, key) } }
-            itemsIndexed(tracks, key = { _, t -> t.id }) { _, t -> TrackRow(t, playing = pb.current?.id == t.id && pb.isPlaying, card = true, onClick = { pb.playFrom(tracks, t, key) }, onMore = { ui.open(Req.TrackMenu(t)) }) }
+            itemsIndexed(tracks, key = { _, t -> t.id }) { _, t -> TrackRow(t, playing = pb.current?.id == t.id && pb.isPlaying, card = true, onClick = { pb.playFrom(tracks, t, key) }, onMore = { if (t.youtubeVideoId != null) ytMenu = t else ui.open(Req.TrackMenu(t)) }) }
         }
     }
 }

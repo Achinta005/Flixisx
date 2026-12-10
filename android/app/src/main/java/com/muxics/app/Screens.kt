@@ -32,7 +32,7 @@ import java.time.LocalTime
 
 sealed interface Route {
     data object Home : Route; data object Library : Route; data object Playlists : Route; data object Settings : Route
-    data object Upload : Route; data object Search : Route; data object YouTubeMusic : Route
+    data object Upload : Route; data object Search : Route
     data class YouTubeCollection(val collection: YouTubeMusicResult.Collection) : Route
     data class Playlist(val id: String) : Route; data class Folder(val id: String) : Route
     /** kind = "artist" | "album" */
@@ -52,7 +52,12 @@ class Nav {
     val foldersList = androidx.compose.foundation.lazy.LazyListState()
     val groupsList = androidx.compose.foundation.lazy.LazyListState()
     val playlistsGrid = androidx.compose.foundation.lazy.grid.LazyGridState()
-    internal val youtubeSearch = YouTubeMusicSearch()
+    /** YouTube shelves shared by Home / Search / Library / Playlists; loaded once per account. */
+    internal var ytFeed by mutableStateOf<List<YouTubeMusicSection>?>(null)
+    internal var ytTaste by mutableStateOf<YtTaste?>(null)
+    var ytFeedFor: String? = null
+    val ytTrending = trendingQueries.random()
+    var ytPlaylists by mutableStateOf<List<YouTubeMusicResult.Collection>?>(null)
     /** Back from a main tab returns to Home first; false = nothing left to go back to (exit the app). */
     fun canGoBack() = stack.size > 1 || top != Route.Home
     fun tab(r: Route) { forward = true; stack.clear(); stack.add(r) }
@@ -67,66 +72,6 @@ private val bottomPad = 190.dp
 
 /** Play `list` starting at `t`, and label the queue source. */
 fun Playback.playFrom(list: List<Track>, t: Track, label: String) = play(list, list.indexOfFirst { it.id == t.id }.coerceAtLeast(0), label)
-
-// ── Home ──────────────────────────────────────────────────────────────────
-@Composable
-fun HomeScreen(nav: Nav) {
-    val vm = LocalVm.current; val pb = vm.playback
-    val tracks = vm.visibleTracks
-    // Only the 10 newest uploads, newest first (not the whole library).
-    val recentTracks = remember(tracks) { tracks.sortedByDescending { it.createdAt }.take(10) }
-    val playedTracks = vm.recentMix.take(10)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 64.dp + WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), bottom = bottomPad), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        if (vm.loaded && tracks.isEmpty()) item { EmptyState(Icons.Outlined.LibraryMusic, "No media yet", "Upload your first songs to start building your library.", "Upload media") { nav.go(Route.Upload) } }
-        if (playedTracks.isNotEmpty()) {
-            item { Column(Modifier.padding(horizontal = 24.dp)) { SectionHeader("Recently played") } }
-            item {
-                LazyRow(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(M.container), contentPadding = PaddingValues(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(playedTracks, key = { "p" + it.id }) { t ->
-                        val now = pb.current?.id == t.id
-                        Column(Modifier.width(144.dp).clip(RoundedCornerShape(12.dp)).clickable { pb.playFrom(playedTracks, t, "Recently played") }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box { Cover(t, modifier = Modifier.fillMaxWidth().aspectRatio(1f), radius = 10.dp)
-                                if (now && pb.isPlaying) Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(CircleShape).background(M.surface.copy(alpha = .75f)).padding(6.dp)) { Equalizer() } }
-                            Column { Text(t.title, style = Ty.title, color = if (now) M.secondary else M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(t.artist, style = Ty.labelMd, color = M.onVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        }
-                    }
-                }
-            }
-        }
-        if (tracks.isNotEmpty()) {
-            item { Column(Modifier.padding(horizontal = 24.dp)) { SectionHeader("Recently added", "See all") { nav.tab(Route.Library) } } }
-            item {
-                LazyRow(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(M.container), contentPadding = PaddingValues(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(recentTracks, key = { it.id }) { t ->
-                        val now = pb.current?.id == t.id
-                        Column(Modifier.width(144.dp).clip(RoundedCornerShape(12.dp)).clickable { pb.playFrom(recentTracks, t, "Recently added") }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box { Cover(t, modifier = Modifier.fillMaxWidth().aspectRatio(1f), radius = 10.dp)
-                                if (now && pb.isPlaying) Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(CircleShape).background(M.surface.copy(alpha = .75f)).padding(6.dp)) { Equalizer() } }
-                            Column { Text(t.title, style = Ty.title, color = if (now) M.secondary else M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(t.artist, style = Ty.labelMd, color = M.onVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        }
-                    }
-                }
-            }
-        }
-        if (vm.playlists.isNotEmpty()) {
-            item { Column(Modifier.padding(horizontal = 24.dp)) { SectionHeader("Your playlists", "See all") { nav.tab(Route.Playlists) } } }
-            item {
-                LazyRow(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(M.container), contentPadding = PaddingValues(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(vm.playlists, key = { it.id }) { p -> PlaylistCard(p, Modifier.width(144.dp)) { nav.go(Route.Playlist(p.id)) } }
-                }
-            }
-        }
-        if (vm.topFolders.isNotEmpty()) {
-            item { Column(Modifier.padding(horizontal = 24.dp)) { SectionHeader("Folders", "See all") { nav.tab(Route.Library) } } }
-            items(vm.topFolders.chunked(2), key = { row -> "f" + row.first().id }) { row ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { f -> FolderTile(f, Modifier.weight(1f)) { nav.go(Route.Folder(f.id)) } }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
 
 /** Compact 56dp tile: square art on the left, name on the right. */
 @Composable
@@ -168,11 +113,18 @@ fun LibraryScreen(nav: Nav) {
     var sortMenu by remember { mutableStateOf(false) }
     val selected = remember { mutableStateListOf<String>() }
     val selecting = selected.isNotEmpty()
-    val all = vm.visibleTracks
-    val list = remember(all, sort) {
-        all.let { when (sort) { 1 -> it.sortedBy { t -> t.title.lowercase() }; 2 -> it.sortedByDescending { t -> t.duration }; else -> it.sortedByDescending { t -> t.createdAt } } }
+    var ytMenu by remember { mutableStateOf<Track?>(null) }
+    ytMenu?.let { YoutubeActionSheet(it) { ytMenu = null } }
+    var src by rememberSaveable { mutableIntStateOf(0) }   // 0 All · 1 Uploaded · 2 From YouTube
+    val saved = vm.ytSaved.toList()
+    val uploaded = vm.visibleTracks
+    val all = uploaded + saved                              // one catalogue: uploads and saved YouTube songs together
+    val shown = when (src) { 1 -> uploaded; 2 -> saved; else -> all }
+    val list = remember(shown, sort) {
+        shown.let { when (sort) { 1 -> it.sortedBy { t -> t.title.lowercase() }; 2 -> it.sortedByDescending { t -> t.duration }; else -> it.sortedByDescending { t -> t.createdAt } } }
     }
-    val tabs = listOf("Songs", "Folders", "Artists", "Albums")
+    val feed = rememberYtFeed(nav)
+    val tabs = listOf("Songs", "Folders", "Artists", "Albums", "YouTube")
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(top = headerContentTop())) {
@@ -192,8 +144,13 @@ fun LibraryScreen(nav: Nav) {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(tabs.size) { i -> Chip(tabs[i], tab == i) { tab = i; selected.clear() } }
             }
+            if (tab == 0 && !selecting) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { SourceChip("All · ${all.size}", false, src == 0) { src = 0 } }
+                item { SourceChip("Uploaded · ${uploaded.size}", false, src == 1) { src = 1 } }
+                item { SourceChip("Saved from YouTube · ${saved.size}", true, src == 2) { src = 2 } }
+            }
             when (tab) {
-                0 -> if (list.isEmpty()) EmptyState(Icons.Outlined.LibraryMusic, "Nothing here", if (all.isEmpty()) "Upload some media to get started." else "No songs match this filter.", if (all.isEmpty()) "Upload media" else null) { nav.go(Route.Upload) }
+                0 -> if (list.isEmpty()) EmptyState(Icons.Outlined.LibraryMusic, "Nothing here", if (all.isEmpty()) "Upload music, or save songs from YouTube search." else "No songs match this filter.", if (all.isEmpty()) "Upload media" else null) { nav.go(Route.Upload) }
                 else LazyColumn(Modifier.fillMaxSize(), state = nav.songsList, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (!selecting) item(key = "hero") {
                         Column(Modifier.fillMaxWidth().padding(bottom = 4.dp).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .65f), M.container))).padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -210,7 +167,7 @@ fun LibraryScreen(nav: Nav) {
                     items(list, key = { it.id }) { t ->
                         TrackRow(t, playing = pb.current?.id == t.id && pb.isPlaying, selectMode = selecting, selected = t.id in selected, card = true,
                             onClick = { if (selecting) { if (t.id in selected) selected.remove(t.id) else selected.add(t.id) } else pb.playFrom(list, t, "Library") },
-                            onLong = { if (t.id !in selected) selected.add(t.id) }, onMore = { ui.open(Req.TrackMenu(t)) })
+                            onLong = if (t.youtubeVideoId != null) null else ({ if (t.id !in selected) selected.add(t.id) }), onMore = { if (t.youtubeVideoId != null) ytMenu = t else ui.open(Req.TrackMenu(t)) })
                     }
                 }
                 1 -> LazyColumn(Modifier.fillMaxSize(), state = nav.foldersList, contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -225,6 +182,7 @@ fun LibraryScreen(nav: Nav) {
                         }
                     }
                 }
+                4 -> LibraryYouTubeTab(nav, saved, feed)
                 else -> {
                     val key: (Track) -> String = if (tab == 2) { t -> t.artist } else { t -> t.album }
                     val groups = remember(all, tab) { all.groupBy(key).toList().sortedBy { it.first.lowercase() } }
@@ -249,6 +207,7 @@ fun LibraryScreen(nav: Nav) {
 fun PlaylistsScreen(nav: Nav) {
     val vm = LocalVm.current; val ui = LocalUi.current
     val totalTracks = vm.playlists.sumOf { it.trackCount }; val totalDur = vm.playlists.sumOf { it.totalDuration }
+    LoadYtPlaylists(nav)
     Column(Modifier.fillMaxSize().padding(top = headerContentTop())) {
         ScreenTitle("Playlists", "Your collections")
         LazyVerticalGrid(GridCells.Fixed(2), state = nav.playlistsGrid, contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -262,75 +221,26 @@ fun PlaylistsScreen(nav: Nav) {
             item(span = { GridItemSpan(2) }) {
                 SettingsGroup("Create") { SettingsRow(Icons.Filled.Add, "New playlist", "Group your favourite songs", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { ui.open(Req.CreatePlaylist()) } }
             }
-            if (vm.playlists.isEmpty()) item(span = { GridItemSpan(2) }) { EmptyState(Icons.Outlined.QueueMusic, "No playlists yet", "Create one above and add songs from your library.") }
+            if (vm.playlists.isEmpty()) item(span = { GridItemSpan(2) }) { EmptyState(Icons.Outlined.QueueMusic, "No playlists yet", "Create one above and mix songs from your library and YouTube.") }
             else {
                 item(span = { GridItemSpan(2) }) { Text("YOUR PLAYLISTS", style = Ty.labelSm, color = M.outline, modifier = Modifier.padding(start = 8.dp, top = 4.dp)) }
                 items(vm.playlists, key = { it.id }) { p -> PlaylistCard(p, Modifier.fillMaxWidth().background(M.container, RoundedCornerShape(18.dp)).padding(8.dp)) { nav.go(Route.Playlist(p.id)) } }
             }
-        }
-    }
-}
-
-// ── Search ────────────────────────────────────────────────────────────────
-@Composable
-fun SearchScreen(nav: Nav) {
-    val vm = LocalVm.current; val pb = vm.playback; val ui = LocalUi.current
-    var q by rememberSaveable { mutableStateOf("") }
-    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    val isTab = nav.stack.size <= 1
-    LaunchedEffect(Unit) { if (!isTab) focus.requestFocus() }
-    val base = vm.visibleTracks
-    val needle = q.trim().lowercase()
-    val hits = if (needle.isEmpty()) emptyList() else base.filter { it.title.lowercase().contains(needle) || it.artist.lowercase().contains(needle) || it.album.lowercase().contains(needle) }
-    val artists = hits.groupBy { it.artist }.toList(); val albums = hits.groupBy { it.album }.toList()
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(top = headerContentTop()).padding(horizontal = 4.dp).height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!isTab) IconBtn(Icons.Filled.ArrowBack, "Back") { nav.back() } else Spacer(Modifier.width(16.dp))
-            Row(Modifier.weight(1f).height(48.dp).padding(end = 16.dp).clip(RoundedCornerShape(16.dp)).background(M.container).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Search, null, tint = M.outline, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
-                androidx.compose.foundation.text.BasicTextField(q, { q = it }, singleLine = true, textStyle = Ty.bodyLg.copy(color = M.onSurface), cursorBrush = androidx.compose.ui.graphics.SolidColor(M.secondary), modifier = Modifier.weight(1f).focusRequester(focus),
-                    decorationBox = { inner -> if (q.isEmpty()) Text("Songs, artists, albums", style = Ty.bodyLg, color = M.outline); inner() })
-                if (q.isNotEmpty()) Icon(Icons.Filled.Close, "Clear", tint = M.outline, modifier = Modifier.size(20.dp).clickable { q = "" })
-            }
-        }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (needle.isEmpty()) {
-                if (vm.recent.isNotEmpty()) item(key = "recent") {
-                    SettingsGroup("Recent searches") {
-                        vm.recent.forEach { r -> SettingsRow(Icons.Outlined.History, r, tint = M.secondary, trailing = { Icon(Icons.Filled.NorthWest, null, tint = M.outline, modifier = Modifier.size(18.dp)) }) { q = r } }
-                        SettingsRow(Icons.Outlined.DeleteOutline, "Clear history", tint = M.error) { vm.clearRecent() }
+            // YouTube lives alongside: liked songs and suggested playlists.
+            item(span = { GridItemSpan(2) }) { Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                val liked = nav.ytTaste?.liked.orEmpty()
+                if (liked.isNotEmpty()) SettingsGroup("From YouTube") {
+                    SettingsRow(Icons.Filled.Favorite, "Liked on YouTube", "${liked.size} songs · tap to play", tint = Color(0xFFFF0033), trailing = { Icon(Icons.Filled.PlayArrow, null, tint = M.outline) }) { vm.playback.play(liked, 0, "Liked on YouTube") }
+                }
+                val found = nav.ytPlaylists.orEmpty()
+                if (found.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("SUGGESTED FROM YOUTUBE", style = Ty.labelSm, color = M.outline, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
+                    LazyRow(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(M.container), contentPadding = PaddingValues(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(found, key = { it.key }) { c -> CollectionCard(c) { nav.go(Route.YouTubeCollection(c)) } }
                     }
                 }
-                item(key = "browse") {
-                    Column(Modifier.padding(top = 16.dp)) {
-                        SettingsGroup("Browse artists") {
-                            base.groupBy { it.artist }.toList().sortedBy { it.first.lowercase() }.take(12).forEach { (n, ts) -> CoverRow(ts.first(), n, tracksLabel(ts.size), true) { nav.go(Route.Group("artist", n)) } }
-                        }
-                    }
-                }
-            } else if (hits.isEmpty()) item { EmptyState(Icons.Outlined.SearchOff, "No matches for \"$q\"", "Check the spelling, try an artist or album name, or upload new media.", "Upload media") { nav.go(Route.Upload) } }
-            else {
-                item { Text("SONGS · ${hits.size}", style = Ty.labelSm, color = M.outline, modifier = Modifier.padding(start = 8.dp, bottom = 2.dp)) }
-                items(hits.take(30), key = { it.id }) { t -> TrackRow(t, playing = pb.current?.id == t.id && pb.isPlaying, card = true, onClick = { vm.remember(q); pb.playFrom(hits, t, "Search") }, onMore = { ui.open(Req.TrackMenu(t)) }) }
-                if (artists.isNotEmpty()) item(key = "artists") {
-                    Column(Modifier.padding(top = 16.dp)) { SettingsGroup("Artists") { artists.take(6).forEach { (n, ts) -> CoverRow(ts.first(), n, tracksLabel(ts.size), true) { vm.remember(q); nav.go(Route.Group("artist", n)) } } } }
-                }
-                if (albums.isNotEmpty()) item(key = "albums") {
-                    Column(Modifier.padding(top = 16.dp)) { SettingsGroup("Albums") { albums.take(6).forEach { (n, ts) -> CoverRow(ts.first(), n, tracksLabel(ts.size), false) { vm.remember(q); nav.go(Route.Group("album", n)) } } } }
-                }
-            }
+            } }
         }
-    }
-}
-
-/** Settings-style row with album art instead of an icon tile. */
-@Composable
-fun CoverRow(t: Track?, title: String, sub: String, round: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Cover(t, 44.dp, if (round) 22.dp else 10.dp)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) { Text(title, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(sub, style = Ty.labelMd, color = M.onVariant) }
-        Icon(Icons.Filled.ChevronRight, null, tint = M.outline)
     }
 }
 
@@ -376,8 +286,7 @@ fun SettingsScreen(onUpload: () -> Unit) {
     val usedBytes = remember(songs) { songs.sumOf { it.size } }
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         item { Text("Settings", style = Ty.headlineLg, color = M.onSurface, modifier = Modifier.padding(start = 4.dp, top = 4.dp)) }
-        item { AccountCard(vm) }
-        item { YouTubeCard(vm) }
+        item { AccountGroup(vm) }
         // One server for both halves of the app: its status comes first.
         item {
             SettingsGroup("Server") {

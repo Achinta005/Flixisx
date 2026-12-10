@@ -259,7 +259,7 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
         items.forEach { byId[it.id] = it }
         queue = items
         index = player.currentMediaItemIndex.coerceAtLeast(0)
-        if (current?.youtubeVideoId != null) sourceLabel = "Explore"
+        if (current?.youtubeVideoId != null) sourceLabel = "YouTube"
         isPlaying = player.isPlaying; buffering = player.playbackState == Player.STATE_BUFFERING
         shuffle = player.shuffleModeEnabled; repeat = player.repeatMode
         durationMs = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L

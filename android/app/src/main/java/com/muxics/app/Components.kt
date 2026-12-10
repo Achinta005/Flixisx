@@ -186,6 +186,7 @@ fun TrackRow(
         Column(Modifier.weight(1f)) {
             Text(t.title, style = Ty.title, color = if (playing) M.secondary else M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (t.youtubeVideoId != null) { YtMark(size = 13.dp); Spacer(Modifier.width(5.dp)) }
                 Text(t.artist, style = Ty.labelMd, color = M.onVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

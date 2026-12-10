@@ -67,12 +67,11 @@ private data class TabDef(val route: Route, val label: String, val icon: ImageVe
 private val tabs = listOf(
     TabDef(Route.Home, "Home", Icons.Outlined.Home), TabDef(Route.Search, "Search", Icons.Outlined.Search),
     TabDef(Route.Library, "Library", Icons.Outlined.VideoLibrary), TabDef(Route.Playlists, "Playlists", Icons.Outlined.PlaylistPlay),
-    TabDef(Route.YouTubeMusic, "Explore", Icons.Outlined.SmartDisplay),
     TabDef(Route.Settings, "Settings", Icons.Outlined.Settings),
 )
 private val activeIcons = mapOf<Route, ImageVector>(
     Route.Home to Icons.Filled.Home, Route.Search to Icons.Filled.Search, Route.Library to Icons.Filled.VideoLibrary,
-    Route.Playlists to Icons.Filled.PlaylistPlay, Route.YouTubeMusic to Icons.Filled.SmartDisplay, Route.Settings to Icons.Filled.Settings,
+    Route.Playlists to Icons.Filled.PlaylistPlay, Route.Settings to Icons.Filled.Settings,
 )
 private val tabRoutes = tabs.map { it.route }
 
@@ -120,7 +119,6 @@ private fun Root() {
                     when (page) {
                         Route.Home -> HomeScreen(nav); Route.Library -> LibraryScreen(nav); Route.Playlists -> PlaylistsScreen(nav); Route.Settings -> SettingsScreen(onUpload = { nav.go(Route.Upload) })
                         Route.Upload -> UploadScreen(nav); Route.Search -> SearchScreen(nav)
-                        Route.YouTubeMusic -> YouTubeMusicScreen(nav)
                         is Route.YouTubeCollection -> YouTubeMusicCollectionScreen(page.collection, nav)
                         is Route.Playlist -> PlaylistDetailScreen(page.id, nav); is Route.Folder -> FolderDetailScreen(page.id, nav); is Route.Group -> GroupDetailScreen(page.kind, page.key, nav)
                     }

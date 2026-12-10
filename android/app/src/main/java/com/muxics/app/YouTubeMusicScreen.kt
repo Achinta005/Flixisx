@@ -49,164 +49,18 @@ import kotlinx.coroutines.launch
 
 /** Look of the Explore tab: pure-black surface, neutral greys, white-on-dark chips and flat list rows. */
 private object YT {
-    val bg = Color(0xFF030303)
-    val field = Color(0xFF212121)
-    val chip = Color(0xFF272727)
-    val card = Color(0xFF212121)
-    val text = Color(0xFFFFFFFF)
-    val sub = Color(0xFFAAAAAA)
+    val bg get() = M.surface
+    val field get() = M.high
+    val chip get() = M.high
+    val card get() = M.container
+    val text get() = M.onSurface
+    val sub get() = M.onVariant
 }
 
-private val musicCategories = linkedMapOf(
-    "Discover" to "popular songs",
-    "Pop" to "pop music",
-    "Bollywood" to "Bollywood songs",
-    "Hip-Hop" to "hip hop music",
-    "Rock" to "rock music",
-    "Indie" to "indie music",
-    "Dance" to "dance music",
-    "K-Pop" to "kpop music",
-    "Jazz" to "jazz music",
-    "Classical" to "classical music",
-    "Lo-fi" to "lofi music",
-    "Devotional" to "devotional songs",
-)
-
-private val trendingQueries = listOf(
+internal val trendingQueries = listOf(
     "top songs this week", "trending music this week", "top hits 2026", "most popular songs right now",
     "weekly top 50 songs", "viral songs this week", "new music this week", "top bollywood songs this week",
 )
-
-internal class YouTubeMusicSearch {
-    /** Picked once per session so the unsearched page shows a varied "trending" mix without reshuffling on every visit to the tab. */
-    val trending = trendingQueries.random()
-    var text by mutableStateOf("")
-    var submitted by mutableStateOf("")
-    var category by mutableStateOf(musicCategories.keys.first())
-    /** null = the combined results; set by a section's "See all". */
-    var filter by mutableStateOf<YouTubeMusicFilter?>(null)
-    var savedOnly by mutableStateOf(false)
-    var savedAuto = false
-}
-
-@Composable
-internal fun YouTubeMusicScreen(nav: Nav) {
-    val vm = LocalVm.current
-    val source = vm.youtubeMusic
-    val search = nav.youtubeSearch
-    val focus = LocalFocusManager.current
-    val submit = {
-        search.submitted = search.text.trim()
-        search.filter = null
-        focus.clearFocus()
-    }
-    // No connection to the server: jump straight to the songs saved on this phone (once).
-    LaunchedEffect(vm.offline, vm.ytSaved.size) {
-        if (vm.offline && vm.ytSaved.isNotEmpty() && !search.savedAuto) { search.savedAuto = true; search.savedOnly = true }
-        if (vm.ytSaved.isEmpty()) search.savedOnly = false
-    }
-    var focused by remember { mutableStateOf(false) }
-    var suggestions by remember { mutableStateOf(emptyList<String>()) }
-    LaunchedEffect(search.text) {
-        val q = search.text.trim()
-        if (q.isEmpty()) { suggestions = emptyList(); return@LaunchedEffect }
-        kotlinx.coroutines.delay(250)
-        suggestions = try { source.suggestions(q) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
-    }
-    val showSuggestions = focused && search.text.isNotBlank() && suggestions.isNotEmpty()
-    val query = search.submitted.ifBlank { search.trending }
-    val filter = search.filter
-
-    Column(Modifier.fillMaxSize().background(YT.bg).padding(top = headerContentTop()).imePadding()) {
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = search.text, onValueChange = { search.text = it },
-            placeholder = { Text("Search songs, albums, artists") }, singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).onFocusChanged { focused = it.isFocused },
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = YT.field, unfocusedContainerColor = YT.field,
-                focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent,
-                focusedTextColor = YT.text, unfocusedTextColor = YT.text, cursorColor = YT.text,
-                focusedPlaceholderColor = YT.sub, unfocusedPlaceholderColor = YT.sub,
-                focusedLeadingIconColor = YT.text, unfocusedLeadingIconColor = YT.text,
-                focusedTrailingIconColor = YT.text, unfocusedTrailingIconColor = YT.text,
-            ),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { submit() }),
-            leadingIcon = { IconButton(onClick = submit) { Icon(Icons.Outlined.Search, "Search") } },
-            trailingIcon = {
-                if (search.text.isNotEmpty() || search.submitted.isNotEmpty()) {
-                    IconButton(onClick = { search.text = ""; search.submitted = ""; focus.clearFocus() }) {
-                        Icon(Icons.Filled.Close, "Clear search")
-                    }
-                }
-            },
-        )
-        Spacer(Modifier.height(12.dp))
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (vm.ytSaved.isNotEmpty()) item { YtChip("Saved · ${vm.ytSaved.size}", search.savedOnly) { search.savedOnly = true; focus.clearFocus() } }
-            // Combined results have no category tabs; after "See all" one chip shows where you are and goes back.
-            if (filter != null && !search.savedOnly) {
-                item { YtChip("‹ All results", false) { search.filter = null } }
-                item { YtChip(filter.label, true) {} }
-            }
-        }
-        if (search.savedOnly) YtSavedList(vm.ytSaved.toList())
-        else if (showSuggestions) LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-            items(suggestions) { sug ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { search.text = sug; submit() }.padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Search, null, tint = YT.sub, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(14.dp))
-                    Text(sug, style = Ty.bodyLg, color = YT.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { search.text = sug }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.NorthWest, "Use suggestion", tint = YT.sub, modifier = Modifier.size(18.dp))
-                    }
-                }
-            }
-        } else if (search.submitted.isNotBlank() && filter == null) key(query) {
-            YouTubeMusicSections(
-                load = { source.searchAll(query) },
-                onCollection = { nav.go(Route.YouTubeCollection(it)) },
-                onSeeAll = { section ->
-                    if (section.collection != null) nav.go(Route.YouTubeCollection(section.collection))
-                    else search.filter = section.filter
-                },
-                onSaved = if (vm.ytSaved.isNotEmpty()) ({ search.savedOnly = true }) else null,
-            )
-        } else if (search.submitted.isBlank() && filter == null) {
-            // Snapshot once per visit: playing a song reorders the live history, which must not reload or reshuffle this page.
-            val history = remember { vm.ytHistory.toList() }
-            val recent = remember { vm.recentMix.take(8) }
-            key(vm.ytAccount) {
-                val linked = vm.ytAccount != null
-                YouTubeMusicSections(
-                    leading = if (recent.isEmpty()) emptyList() else listOf(
-                        YouTubeMusicSection("Recently played", recent.map { YouTubeMusicResult.Song(it) })),
-                    load = {
-                        val taste = if (!linked) null else try { parseYtTaste(vm.api.ytTaste()) } catch (e: CancellationException) { throw e } catch (e: ApiError) {
-                            null
-                        } catch (_: Exception) { null }
-                        homeSections(source, history, search.trending, taste)
-                    },
-                    onCollection = { nav.go(Route.YouTubeCollection(it)) },
-                    onSeeAll = { section -> section.filter?.let { search.filter = it } },
-                    onSaved = if (vm.ytSaved.isNotEmpty()) ({ search.savedOnly = true }) else null,
-                )
-            }
-        } else key(query, filter) {
-            val shown = filter ?: YouTubeMusicFilter.SONGS
-            YouTubeMusicResults(
-                load = { source.search(query, shown) },
-                onCollection = { nav.go(Route.YouTubeCollection(it)) },
-                onSaved = if (vm.ytSaved.isNotEmpty()) ({ search.savedOnly = true }) else null,
-                bottomPadding = 190,
-                showHero = false,
-                browseTitle = if (search.submitted.isBlank()) "Trending now" else null,
-            )
-        }
-    }
-}
 
 @Composable
 internal fun YouTubeMusicCollectionScreen(collection: YouTubeMusicResult.Collection, nav: Nav) {
@@ -244,11 +98,11 @@ private suspend fun radioFor(source: YouTubeMusicAdapter, cur: Track): List<Trac
     cur.youtubeVideoId?.let { source.related(it).songTracks() }.orEmpty()
 
 /** Play [first] (then [lead], e.g. the rest of a channel's uploads) and keep adding related songs, endlessly. */
-private fun Playback.playRadio(source: YouTubeMusicAdapter, first: Track, lead: List<Track> = emptyList()) =
-    play(listOf(first) + lead.filter { it.id != first.id }, 0, "Explore", refill = { cur -> radioFor(source, cur) })
+internal fun Playback.playRadio(source: YouTubeMusicAdapter, first: Track, lead: List<Track> = emptyList()) =
+    play(listOf(first) + lead.filter { it.id != first.id }, 0, "YouTube", refill = { cur -> radioFor(source, cur) })
 
 /** Explore home: suggestions built from what was played here lately, then what's trending. */
-private suspend fun homeSections(source: YouTubeMusicAdapter, history: List<Track>, trendingQuery: String, taste: YtTaste? = null): List<YouTubeMusicSection> =
+internal suspend fun homeSections(source: YouTubeMusicAdapter, history: List<Track>, trendingQuery: String, taste: YtTaste? = null): List<YouTubeMusicSection> =
     kotlinx.coroutines.coroutineScope {
         // Seeds: what you play here, plus (when YouTube is connected) a rotating pick of your latest liked songs.
         val likedSeeds = taste?.liked?.take(12)?.shuffled()?.take(3)?.mapNotNull { it.youtubeVideoId }.orEmpty()
@@ -276,7 +130,7 @@ private suspend fun homeSections(source: YouTubeMusicAdapter, history: List<Trac
 
 /** The combined search: titled sections (top result, songs, channels, albums, playlists, videos...), each with "See all". */
 @Composable
-private fun YouTubeMusicSections(
+internal fun YouTubeMusicSections(
     load: suspend () -> List<YouTubeMusicSection>,
     onCollection: (YouTubeMusicResult.Collection) -> Unit,
     onSeeAll: (YouTubeMusicSection) -> Unit,
@@ -357,7 +211,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sectionItems(
 }
 
 @Composable
-private fun YouTubeMusicResults(
+internal fun YouTubeMusicResults(
     load: suspend () -> YouTubeMusicPage,
     onCollection: (YouTubeMusicResult.Collection) -> Unit,
     bottomPadding: Int,
@@ -435,7 +289,7 @@ private fun YouTubeMusicResults(
         val hero = results.firstOrNull() as? YouTubeMusicResult.Song
         if (hero != null && showHero) item(key = "hero-" + hero.key) {
             Text("Top result", style = Ty.headlineSm, color = YT.text, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
-            YtHero(hero.track, playback.current?.id == hero.track.id && playback.isPlaying, { menuFor = hero.track }) { playback.playFrom(tracks, hero.track, "Explore") }
+            YtHero(hero.track, playback.current?.id == hero.track.id && playback.isPlaying, { menuFor = hero.track }) { playback.playFrom(tracks, hero.track, "YouTube") }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Songs", style = Ty.headlineSm, color = YT.text, modifier = Modifier.weight(1f))
             }
@@ -460,7 +314,7 @@ private fun YouTubeMusicResults(
                                 }
                                 out
                             }
-                            playback.play(tracks, tracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0), "Explore", refill = pager)
+                            playback.play(tracks, tracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0), "YouTube", refill = pager)
                         } else {
                             playback.playRadio(source, track)
                         }
@@ -524,13 +378,13 @@ private fun YouTubeCollectionRow(collection: YouTubeMusicResult.Collection, onCl
 }
 
 @Composable
-private fun YtChip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun YtChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.height(34.dp).clip(RoundedCornerShape(8.dp))
             .background(if (selected) YT.text else YT.chip)
             .clickable(onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, style = Ty.labelLg, color = if (selected) Color.Black else YT.text, maxLines = 1) }
+    ) { Text(label, style = Ty.labelLg, color = if (selected) M.surface else YT.text, maxLines = 1) }
 }
 
 @Composable
@@ -556,7 +410,7 @@ private fun YtHero(t: Track, playing: Boolean, onMore: () -> Unit, onPlay: () ->
 }
 
 @Composable
-private fun YtSongRow(t: Track, current: Boolean, playing: Boolean, onMore: () -> Unit, onClick: () -> Unit) {
+internal fun YtSongRow(t: Track, current: Boolean, playing: Boolean, onMore: () -> Unit, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -610,22 +464,5 @@ internal fun YoutubeActionSheet(t: Track, onClose: () -> Unit) {
         }
     } else {
         FolderPickerSheet(vm.folders, null, { f -> onClose(); vm.uploadYoutubeToFolder(t, f.id) }, { onClose(); ui.open(Req.CreateFolder) }, onClose)
-    }
-}
-
-@Composable
-private fun YtSavedList(saved: List<Track>) {
-    val playback = LocalVm.current.playback
-    var menuFor by remember { mutableStateOf<Track?>(null) }
-    menuFor?.let { YoutubeActionSheet(it) { menuFor = null } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 190.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-        item { Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Saved on this phone", style = Ty.headlineSm, color = YT.text, modifier = Modifier.weight(1f))
-            Text("${saved.size} songs · offline", style = Ty.labelMd, color = YT.sub)
-        } }
-        items(saved, key = { it.id }) { t ->
-            val isCurrent = playback.current?.id == t.id
-            YtSongRow(t, isCurrent, isCurrent && playback.isPlaying, { menuFor = t }) { playback.playFrom(saved, t, "Saved songs") }
-        }
     }
 }
