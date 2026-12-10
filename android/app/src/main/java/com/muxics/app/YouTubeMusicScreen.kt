@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -104,6 +105,10 @@ internal fun YouTubeMusicScreen(nav: Nav) {
         if (vm.offline && vm.ytSaved.isNotEmpty() && !search.savedAuto) { search.savedAuto = true; search.savedOnly = true }
         if (vm.ytSaved.isEmpty()) search.savedOnly = false
     }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val ytConnector = rememberYtConnector(vm) { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show() }
+    var askDisconnect by remember { mutableStateOf(false) }
+    if (askDisconnect) YtDisconnectDialog(vm.ytAccountName, { vm.ytUnlink(); askDisconnect = false }, { askDisconnect = false })
     var focused by remember { mutableStateOf(false) }
     var suggestions by remember { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(search.text) {
@@ -144,6 +149,11 @@ internal fun YouTubeMusicScreen(nav: Nav) {
         )
         Spacer(Modifier.height(12.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (search.submitted.isBlank() && filter == null) item {
+                YtChip(if (vm.ytLinkToken.isEmpty()) "Connect YouTube" else "✓ ${vm.ytAccountName.substringBefore('@')}", vm.ytLinkToken.isNotEmpty()) {
+                    if (vm.ytLinkToken.isEmpty()) ytConnector.connect() else askDisconnect = true
+                }
+            }
             if (vm.ytSaved.isNotEmpty()) item { YtChip("Saved · ${vm.ytSaved.size}", search.savedOnly) { search.savedOnly = true; focus.clearFocus() } }
             // Combined results have no category tabs; after "See all" one chip shows where you are and goes back.
             if (filter != null && !search.savedOnly) {
@@ -177,11 +187,17 @@ internal fun YouTubeMusicScreen(nav: Nav) {
             // Snapshot once per visit: playing a song reorders the live history, which must not reload or reshuffle this page.
             val history = remember { vm.ytHistory.toList() }
             val recent = remember { vm.recentMix.take(8) }
-            run {
+            key(vm.ytLinkToken) {
+                val linkToken = vm.ytLinkToken
                 YouTubeMusicSections(
                     leading = if (recent.isEmpty()) emptyList() else listOf(
                         YouTubeMusicSection("Recently played", recent.map { YouTubeMusicResult.Song(it) })),
-                    load = { homeSections(source, history, search.trending) },
+                    load = {
+                        val taste = if (linkToken.isEmpty()) null else try { parseYtTaste(vm.api.ytTaste(linkToken)) } catch (e: CancellationException) { throw e } catch (e: ApiError) {
+                            if (e.status == 401) vm.ytUnlink(); null
+                        } catch (_: Exception) { null }
+                        homeSections(source, history, search.trending, taste)
+                    },
                     onCollection = { nav.go(Route.YouTubeCollection(it)) },
                     onSeeAll = { section -> section.filter?.let { search.filter = it } },
                     onSaved = if (vm.ytSaved.isNotEmpty()) ({ search.savedOnly = true }) else null,
@@ -241,9 +257,11 @@ private fun Playback.playRadio(source: YouTubeMusicAdapter, first: Track, lead: 
     play(listOf(first) + lead.filter { it.id != first.id }, 0, "Explore", refill = { cur -> radioFor(source, cur) })
 
 /** Explore home: suggestions built from what was played here lately, then what's trending. */
-private suspend fun homeSections(source: YouTubeMusicAdapter, history: List<Track>, trendingQuery: String): List<YouTubeMusicSection> =
+private suspend fun homeSections(source: YouTubeMusicAdapter, history: List<Track>, trendingQuery: String, taste: YtTaste? = null): List<YouTubeMusicSection> =
     kotlinx.coroutines.coroutineScope {
-        val seeds = history.take(3).mapNotNull { it.youtubeVideoId }
+        // Seeds: what you play here, plus (when YouTube is connected) a rotating pick of your latest liked songs.
+        val likedSeeds = taste?.liked?.take(12)?.shuffled()?.take(3)?.mapNotNull { it.youtubeVideoId }.orEmpty()
+        val seeds = (history.take(3).mapNotNull { it.youtubeVideoId } + likedSeeds).distinct()
         val played = history.mapNotNull { it.youtubeVideoId }.toSet()
         val related = seeds.map { id ->
             async { try { source.related(id) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } }
@@ -257,7 +275,9 @@ private suspend fun homeSections(source: YouTubeMusicAdapter, history: List<Trac
             .distinctBy { it.key }.take(20)
         val seen = suggested.map { it.key }.toSet()
         buildList {
+            if (taste != null && taste.liked.isNotEmpty()) add(YouTubeMusicSection("Your liked songs", taste.liked.take(20).map { YouTubeMusicResult.Song(it) }))
             if (suggested.isNotEmpty()) add(YouTubeMusicSection("Suggested for you", suggested))
+            if (taste != null && taste.channels.isNotEmpty()) add(YouTubeMusicSection("Your channels", taste.channels.take(20)))
             val hot = trending.await().filter { it.key !in seen && !(it is YouTubeMusicResult.Song && it.track.youtubeVideoId in played) }
             if (hot.isNotEmpty()) add(YouTubeMusicSection("Trending now", hot))
         }
@@ -591,6 +611,7 @@ internal fun YoutubeActionSheet(t: Track, onClose: () -> Unit) {
             if (vm.showPlayer) SheetAction(Icons.Outlined.Bedtime, "Sleep timer",
                 if (vm.playback.sleepActive) (if (vm.playback.sleepAtSongEnd) "Stops after this song" else "Stops in ${fmtTime(((vm.playback.sleepLeftMs ?: 0) + 999) / 1000)}") else "Stop playback after a while") { onClose(); ui.open(Req.SleepTimer) }
             SheetAction(Icons.AutoMirrored.Outlined.PlaylistPlay, "Play next", "Top of queue") { vm.playback.playNext(t); vm.say("Playing next", "success"); onClose() }
+            SheetAction(Icons.Outlined.PlaylistAdd, "Add to playlist", "Mix it with your own music") { onClose(); ui.open(Req.AddToPlaylist(listOf(t))) }
             SheetAction(Icons.Outlined.QueueMusic, "Add to queue", "End of queue") { vm.playback.enqueue(t); vm.say("Added to queue", "success"); onClose() }
             if (vm.isYtSaved(t.youtubeVideoId)) SheetAction(Icons.Outlined.Delete, "Remove from saved songs", "Deletes the offline copy kept inside the app", danger = true) { onClose(); vm.removeYtSaved(t) }
             else SheetAction(Icons.Outlined.Download, "Save to this phone", "Plays offline · m4a copy in Music/Flixisx") { onClose(); vm.saveYoutubeToPhone(t) }

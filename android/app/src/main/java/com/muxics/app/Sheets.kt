@@ -87,7 +87,7 @@ fun SheetHost(req: Req?, close: () -> Unit) {
                 SheetAction(Icons.Filled.Add, "New playlist") { close(); ui.open(Req.CreatePlaylist(req.tracks, req.done)) }
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     items(vm.playlists, key = { it.id }) { p ->
-                        Row(Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(14.dp)).clickable { vm.addToPlaylist(p, req.tracks.map { it.id }, req.done); close() }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(14.dp)).clickable { vm.addTracksToPlaylist(p, req.tracks, req.done); close() }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Mosaic(p.coverTrackIds, Modifier.size(44.dp), 10.dp); Spacer(Modifier.width(14.dp))
                             Column { Text(p.name, style = Ty.title, color = M.onSurface, maxLines = 1); Text("${p.trackCount} tracks", style = Ty.labelMd, color = M.outline) }
                         }

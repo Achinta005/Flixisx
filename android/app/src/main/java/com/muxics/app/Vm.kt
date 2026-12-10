@@ -256,8 +256,18 @@ class Vm(app: Application) : AndroidViewModel(app) {
             say(if (added == 0) "Already in ${p.name}" else "Added to ${p.name}", "success"); refresh(); done()
         }.onFailure(::fail)
     }
+    /** Library songs and YouTube songs may be mixed; each goes to its own endpoint. */
+    fun addTracksToPlaylist(p: Playlist, picked: List<Track>, done: () -> Unit = {}) = viewModelScope.launch {
+        runCatching {
+            val (yt, lib) = picked.partition { it.youtubeVideoId != null }
+            var added = 0
+            if (lib.isNotEmpty()) added += org.json.JSONObject(api.addToPlaylist(p.id, lib.map { it.id })).optInt("added", lib.size)
+            if (yt.isNotEmpty()) added += org.json.JSONObject(api.playlistYoutubeAdd(p.id, yt)).optInt("added", yt.size)
+            added
+        }.onSuccess { added -> say(if (added == 0) "Already in ${p.name}" else "Added to ${p.name}", "success"); refresh(); done() }.onFailure(::fail)
+    }
     fun removeFromPlaylist(p: Playlist, trackId: String, done: () -> Unit = {}) = viewModelScope.launch {
-        runCatching { api.removeFromPlaylist(p.id, trackId) }.onSuccess { say("Removed from ${p.name}", "success"); refresh(); done() }.onFailure(::fail)
+        runCatching { if (trackId.startsWith("youtube:")) api.playlistYoutubeRemove(p.id, trackId.removePrefix("youtube:")) else api.removeFromPlaylist(p.id, trackId) }.onSuccess { say("Removed from ${p.name}", "success"); refresh(); done() }.onFailure(::fail)
     }
     suspend fun playlistDetail(id: String): Result<PlaylistDetail> = runCatching {
         parsePlaylistDetail(api.playlist(id)).also { d -> if (dl.enabled) withContext(Dispatchers.IO) { dl.putKv("plo_$id", JSONArray(d.tracks.map { it.id }).toString()) } }
@@ -352,6 +362,18 @@ class Vm(app: Application) : AndroidViewModel(app) {
     val ytSaved = mutableStateListOf<Track>()
     private val ytDir get() = java.io.File(getApplication<Application>().filesDir, "yt_saved").apply { mkdirs() }
     fun isYtSaved(videoId: String?) = videoId != null && ytSaved.any { it.youtubeVideoId == videoId }
+
+    // ── Linked YouTube account (taste for the Explore home) ──
+    var ytLinkToken by mutableStateOf(prefs.ytLinkToken)
+        private set
+    var ytAccountName by mutableStateOf(prefs.ytAccountName)
+        private set
+    fun ytLinked(token: String, name: String) { prefs.ytLinkToken = token; prefs.ytAccountName = name; ytLinkToken = token; ytAccountName = name }
+    fun ytUnlink() {
+        val t = ytLinkToken
+        ytLinked("", "")
+        if (t.isNotEmpty()) viewModelScope.launch { runCatching { api.ytUnlink(t) } }
+    }
 
     // ── YouTube play history (this phone only) ──
     /** Most recent first; feeds "Recently played" and the suggestions on the Explore home. */

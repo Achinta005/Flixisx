@@ -14,8 +14,8 @@ android {
         applicationId = (project.findProperty("appId") as String?) ?: "com.soundcloud.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 38
-        versionName = "2.13.0"
+        versionCode = 39
+        versionName = "2.14.0"
     }
     buildFeatures { buildConfig = true }
     // GitHub repo ("owner/name") whose latest Release drives in-app updates; override with -PupdateRepo=owner/name.
@@ -33,9 +33,11 @@ android {
         debug {
             // Local Ficxus server over `adb reverse tcp:3001 tcp:3001` (override with -PserverUrl=...).
             buildConfigField("String", "SERVER_URL", "\"${(project.findProperty("serverUrl") as String?) ?: "http://localhost:3001"}\"")
+            buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${(project.findProperty("googleWebClientId") as String?) ?: ""}\"")
         }
         release {
             buildConfigField("String", "SERVER_URL", "\"https://server.achinta.me\"")
+            buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${(project.findProperty("googleWebClientId") as String?) ?: ""}\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -74,4 +76,6 @@ dependencies {
     implementation("androidx.media3:media3-datasource-okhttp:1.5.0")
     // Cover art
     implementation("io.coil-kt:coil-compose:2.7.0")
+    // Google authorization (YouTube account link: one-time server auth code)
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
 }

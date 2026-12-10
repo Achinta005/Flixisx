@@ -49,6 +49,8 @@ fun parseTrack(o: JSONObject) = Track(
     o.s("_id"), o.s("title", "Untitled"), o.s("artist", "Unknown Artist"), o.s("album", "Unknown Album"),
     o.optInt("duration"), o.s("folderId"), o.s("mimeType", "audio/mpeg"), o.optLong("size"),
     o.optBoolean("hasCover"), o.s("createdAt"), o.s("kind", "audio"), o.optInt("width"), o.optInt("height"), o.optInt("thumbV"),
+    // YouTube songs kept inside a playlist come back with their video id and artwork.
+    youtubeVideoId = o.s("youtubeVideoId").ifBlank { null }, externalArtworkUrl = o.s("externalArtworkUrl").ifBlank { null },
 )
 fun parseTracks(raw: String) = JSONArray(raw).objs().map(::parseTrack)
 fun parseFolders(raw: String) = JSONArray(raw).objs().map { Folder(it.s("_id"), it.s("name"), it.s("color", "#6D28D9"), it.optInt("trackCount"), it.s("kind", "audio"),
@@ -110,6 +112,13 @@ class Prefs(ctx: Context) {
     var driveVideoFolder: String
         get() = sp.getString("drive_video_folder", "Movie Archives")!!
         set(v) = sp.edit().putString("drive_video_folder", v).apply()
+    /** Opaque token of the linked YouTube account (the server keeps the Google tokens) and its label. */
+    var ytLinkToken: String
+        get() = sp.getString("yt_link", "")!!
+        set(v) = sp.edit().putString("yt_link", v).apply()
+    var ytAccountName: String
+        get() = sp.getString("yt_account", "")!!
+        set(v) = sp.edit().putString("yt_account", v).apply()
     var recent: List<String>
         get() = sp.getString("recent", "")!!.split('\u0001').filter { it.isNotBlank() }
         set(v) = sp.edit().putString("recent", v.take(8).joinToString("\u0001")).apply()
@@ -140,12 +149,12 @@ class Api(private val prefs: Prefs) {
     fun artworkUrl(track: Track): String? =
         track.externalArtworkUrl ?: if (track.hasCover && track.youtubeVideoId == null) coverUrl(track.id, track.thumbV) else null
 
-    private suspend fun call(method: String, path: String, body: JSONObject? = null): String = withContext(Dispatchers.IO) {
+    private suspend fun call(method: String, path: String, body: JSONObject? = null, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
         val rb = if (method == "GET" || method == "DELETE" && body == null) null else (body?.toString() ?: "{}").toRequestBody(json)
         // Only GETs are retried on 429: they are safe to repeat. Writes surface the error instead of risking a double action.
         var attempt = 0
         while (true) {
-            val r = http.newCall(Request.Builder().url("$base/$path").method(method, rb).build()).execute()
+            val r = http.newCall(Request.Builder().url("$base/$path").method(method, rb).apply { headers.forEach { (k, v) -> header(k, v) } }.build()).execute()
             if (r.code == 429 && method == "GET" && attempt < 3) { val w = retryDelayMs(r, attempt++); r.close(); delay(w); continue }
             return@withContext r.use { check(it) }
         }
@@ -164,6 +173,16 @@ class Api(private val prefs: Prefs) {
         }
         return s
     }
+
+    suspend fun playlistYoutubeAdd(id: String, tracks: List<Track>) = call("POST", "playlists/$id/youtube", JSONObject().put("items", JSONArray(tracks.mapNotNull { t ->
+        t.youtubeVideoId?.let { JSONObject().put("videoId", it).put("title", t.title).put("artist", t.artist).put("thumbnail", t.externalArtworkUrl ?: "").put("duration", t.duration) }
+    })))
+    suspend fun playlistYoutubeRemove(id: String, videoId: String) = call("DELETE", "playlists/$id/youtube/$videoId")
+    /** More library songs like this playlist (server side), for the auto-queue once it has all been played. */
+    suspend fun playlistNext(id: String, limit: Int = 8) = call("GET", "playlists/$id/next?limit=$limit")
+    suspend fun ytLink(serverAuthCode: String) = call("POST", "youtube/link", JSONObject().put("serverAuthCode", serverAuthCode))
+    suspend fun ytTaste(token: String) = call("GET", "youtube/taste", headers = mapOf("X-YouTube-Link" to token))
+    suspend fun ytUnlink(token: String) = call("DELETE", "youtube/link", headers = mapOf("X-YouTube-Link" to token))
 
     suspend fun tracks() = call("GET", "tracks")
     suspend fun folders() = call("GET", "folders")

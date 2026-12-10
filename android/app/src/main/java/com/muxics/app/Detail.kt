@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 /** Vertical list whose rows can be dragged by a handle. Rows have a fixed height so neighbours can shift smoothly. */
@@ -91,7 +92,7 @@ fun PlaylistDetailScreen(id: String, nav: Nav) {
     var tracks by remember { mutableStateOf<List<Track>?>(null) }; var err by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     // reload whenever the library/playlists refresh (add/remove/delete elsewhere)
-    LaunchedEffect(id, vm.playlists, vm.tracks) { vm.playlistDetail(id).onSuccess { d -> tracks = d.tracks.filter { t -> vm.visibleTracks.any { it.id == t.id } }; err = null }.onFailure { err = it.friendly() } }
+    LaunchedEffect(id, vm.playlists, vm.tracks) { vm.playlistDetail(id).onSuccess { d -> tracks = d.tracks.filter { t -> t.youtubeVideoId != null || vm.visibleTracks.any { it.id == t.id } }; err = null }.onFailure { err = it.friendly() } }
     if (summary == null && vm.loaded) { LaunchedEffect(Unit) { nav.back() }; return }
     val p = summary ?: return
     Column(Modifier.fillMaxSize()) {
@@ -115,7 +116,7 @@ fun PlaylistDetailScreen(id: String, nav: Nav) {
                 },
                 onMove = { from, to -> val m = list.toMutableList(); m.add(to, m.removeAt(from)); tracks = m; scope.launch { vm.reorder(p, m.map { it.id }) } },
             ) { t, _, handle ->
-                TrackRow(t, playing = pb.current?.id == t.id && pb.isPlaying, dragHandle = handle, onClick = { pb.playFrom(list, t, p.name) }, onMore = { ui.open(Req.TrackMenu(t, inPlaylist = p) { }) })
+                TrackRow(t, playing = pb.current?.id == t.id && pb.isPlaying, dragHandle = handle, onClick = { pb.play(list, list.indexOfFirst { it.id == t.id }.coerceAtLeast(0), p.name, refill = playlistRefill(vm, p.id, list)) }, onMore = { ui.open(Req.TrackMenu(t, inPlaylist = p) { }) })
             }
         }
     }
@@ -171,5 +172,23 @@ fun GroupDetailScreen(kind: String, key: String, nav: Nav) {
             item { HeroHeader({ Cover(tracks.firstOrNull(), 160.dp, if (kind == "artist") 80.dp else 20.dp) }, kind.uppercase(), key, "${tracks.size} tracks · ${fmtTotal(tracks.sumOf { it.duration })}") { PlayShuffle(tracks, key) } }
             itemsIndexed(tracks, key = { _, t -> t.id }) { _, t -> TrackRow(t, playing = pb.current?.id == t.id && pb.isPlaying, card = true, onClick = { pb.playFrom(tracks, t, key) }, onMore = { ui.open(Req.TrackMenu(t)) }) }
         }
+    }
+}
+
+/**
+ * When every song of a playlist has played, keep going: more library songs like it (server picks by artist/folder/album)
+ * mixed with YouTube's related songs. YouTube is seeded from the song playing, or the playlist's last YouTube song.
+ */
+internal fun playlistRefill(vm: Vm, playlistId: String, list: List<Track>): suspend (Track) -> List<Track> = { cur ->
+    kotlinx.coroutines.coroutineScope {
+        val lib = this.async { try { parseTracks(vm.api.playlistNext(playlistId, 8)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() } }
+        val seed = cur.youtubeVideoId ?: list.lastOrNull { it.youtubeVideoId != null }?.youtubeVideoId ?: vm.ytHistory.firstOrNull()?.youtubeVideoId
+        val yt = this.async {
+            if (seed == null) emptyList() else try {
+                vm.youtubeMusic.related(seed).filterIsInstance<YouTubeMusicResult.Song>().map { it.track }.take(8)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        }
+        val a = lib.await(); val b = yt.await()
+        buildList { for (i in 0 until maxOf(a.size, b.size)) { a.getOrNull(i)?.let(::add); b.getOrNull(i)?.let(::add) } }
     }
 }

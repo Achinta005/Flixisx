@@ -13,3 +13,4 @@ build/
 .kotlin/
 .idea/
 __pycache__/
+client_secret_*.json
