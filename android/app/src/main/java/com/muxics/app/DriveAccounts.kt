@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -76,7 +77,7 @@ private fun gb(b: Long): String = when {
     else -> "%.0f MB".format(b / (1L shl 20).toDouble())
 }
 
-/** Settings ▸ My Google Drives: linked Drives with storage used/remaining, chosen video folders, sync and disconnect. */
+/** Settings ▸ My Google Drives: one card per linked Drive with storage, status and clear actions. */
 @Composable
 internal fun DriveAccountsGroup(vm: Vm) {
     val ctx = LocalContext.current
@@ -87,40 +88,63 @@ internal fun DriveAccountsGroup(vm: Vm) {
     uploadTo?.let { VideoUploadDialog(vm, it) { uploadTo = null } }
     picking?.let { c -> DriveFolderPicker(vm, c) { picking = null } }
     removing?.let { c -> Confirm("Disconnect ${c.email}?", "Its videos leave your library. Nothing is deleted from Google Drive.", "Disconnect", { vm.unlinkDrive(c) }) { removing = null } }
-    SettingsGroup("My Google Drives · Videos") {
-        if (vm.driveConns.isEmpty()) Text("Connect your own Drive, choose the folders that hold your videos, and they appear under Movies. Each chosen folder becomes a category, its sub-folders sub-categories.",
-            style = Ty.labelMd, color = M.onVariant, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("MY GOOGLE DRIVES", style = Ty.labelSm, color = M.outline, modifier = Modifier.weight(1f))
+            if (vm.driveConns.isNotEmpty()) Text("${vm.driveConns.sumOf { it.videos }} videos", style = Ty.labelSm, color = M.outline, modifier = Modifier.padding(end = 8.dp))
+        }
+        if (vm.driveConns.isEmpty()) Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(M.container).padding(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.size(52.dp).clip(CircleShape).background(M.secondary.copy(alpha = .15f)), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.CloudQueue, null, tint = M.secondary, modifier = Modifier.size(28.dp)) }
+            Text("Bring your own videos", style = Ty.title, color = M.onSurface)
+            Text("Connect Google Drive, pick the folders that hold your videos, or upload new ones. Each folder becomes a category in Movies.", style = Ty.labelMd, color = M.onVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            GradientButton("Connect Google Drive", Icons.Filled.Add, Modifier.fillMaxWidth()) { connector.connect() }
+        }
         vm.driveConns.forEach { c ->
-            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(M.container).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Cloud, null, tint = M.secondary, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(10.dp))
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(M.gradient), contentAlignment = Alignment.Center) {
+                        Text(c.email.take(1).uppercase(), style = Ty.title, color = Color.White)
+                    }
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(c.email, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (c.needsReconnect) "Access was revoked: connect again" else "${c.videos} videos" + (c.lastSync?.let { " · $it" } ?: ""), style = Ty.labelSm, color = if (c.needsReconnect) M.error else M.outline, maxLines = 2)
-                    }
-                    IconBtn(Icons.Outlined.DeleteOutline, "Disconnect", M.outline, 20.dp) { removing = c }
-                }
-                val used = c.usage
-                if (used != null) {
-                    val lim = c.limit
-                    Text(if (lim != null) "${gb(used)} used of ${gb(lim)} · ${gb((lim - used).coerceAtLeast(0))} free" else "${gb(used)} used · unlimited", style = Ty.labelMd, color = M.onVariant)
-                    if (lim != null && lim > 0) LinearProgressIndicator(progress = { (used.toFloat() / lim).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = if (used > lim * .9) M.error else M.secondary, trackColor = M.high)
-                }
-                if (c.roots.isNotEmpty()) Text("Video folders: " + c.roots.joinToString(", ") { it.name }, style = Ty.labelMd, color = M.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (c.needsReconnect) TextButton({ connector.connect() }) { Text("Reconnect", color = M.secondary) }
-                    else {
-                        if (c.canUpload) TextButton({ uploadTo = c }) { Text("Upload video", color = M.secondary) }
-                        else TextButton({ connector.connect() }) { Text("Allow uploads", color = M.secondary) }
-                        TextButton({ picking = c }) { Text(if (c.roots.isEmpty()) "Choose folders" else "Change folders", color = M.secondary) }
-                        if (c.roots.isNotEmpty()) TextButton({ vm.syncDrive(c) }, enabled = !vm.driveBusy) { Text("Sync now", color = M.secondary) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            when {
+                                c.needsReconnect -> Badge("Access revoked", M.error)
+                                c.canUpload -> Badge("Uploads on", M.success)
+                                else -> Badge("Read-only", M.outline)
+                            }
+                            Text("${c.videos} videos" + if (c.roots.isNotEmpty()) " · ${c.roots.size} folder${if (c.roots.size == 1) "" else "s"}" else "", style = Ty.labelSm, color = M.outline)
+                        }
                     }
                     if (vm.driveBusy || c.syncing) CircularProgressIndicator(Modifier.size(18.dp), color = M.secondary, strokeWidth = 2.dp)
+                    else IconBtn(Icons.Outlined.DeleteOutline, "Disconnect", M.outline, 20.dp) { removing = c }
+                }
+                val used = c.usage
+                if (used != null && !c.needsReconnect) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val lim = c.limit
+                    if (lim != null && lim > 0) {
+                        LinearProgressIndicator(progress = { (used.toFloat() / lim).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)), color = if (used > lim * .9) M.error else M.secondary, trackColor = M.high)
+                        Row { Text("${gb(used)} used", style = Ty.labelMd, color = M.onSurface, modifier = Modifier.weight(1f)); Text("${gb((lim - used).coerceAtLeast(0))} free of ${gb(lim)}", style = Ty.labelMd, color = M.onVariant) }
+                    } else Text("${gb(used)} used · unlimited storage", style = Ty.labelMd, color = M.onVariant)
+                }
+                if (c.roots.isNotEmpty()) Text(c.roots.joinToString("  ·  ") { it.name }, style = Ty.labelMd, color = M.onVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                c.lastSync?.let { Text("Last sync: $it", style = Ty.labelSm, color = if (it.startsWith("Last sync failed")) M.error else M.outline, maxLines = 2) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (c.needsReconnect) GradientButton("Reconnect", Icons.Outlined.Link, Modifier.weight(1f), compact = true) { connector.connect() }
+                    else {
+                        SoftButton(if (c.roots.isEmpty()) "Choose folders" else "Folders", Icons.Outlined.FolderOpen, Modifier.weight(1f), compact = true) { picking = c }
+                        if (c.roots.isNotEmpty()) SoftButton("Sync", Icons.Outlined.Sync, Modifier.weight(1f), compact = true) { if (!vm.driveBusy) vm.syncDrive(c) }
+                        if (c.canUpload) GradientButton("Upload", Icons.Outlined.CloudUpload, Modifier.weight(1f), compact = true) { uploadTo = c }
+                        else SoftButton("Allow uploads", Icons.Outlined.CloudUpload, Modifier.weight(1.3f), compact = true) { connector.connect() }
+                    }
                 }
             }
         }
-        SettingsRow(Icons.Filled.Add, if (vm.driveConns.isEmpty()) "Connect Google Drive" else "Add another Drive", "Read-only access to find your videos", tint = M.secondary,
-            trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { connector.connect() }
+        if (vm.driveConns.isNotEmpty()) SoftButton("Add another Drive", Icons.Filled.Add, Modifier.fillMaxWidth(), compact = true) { connector.connect() }
     }
 }
 
