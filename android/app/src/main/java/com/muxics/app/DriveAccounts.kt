@@ -169,6 +169,7 @@ private fun DriveFolderPicker(vm: Vm, conn: Vm.DriveConn, onClose: () -> Unit) {
         title = { Text("Choose video folders", style = Ty.headlineSm, color = M.onSurface) },
         text = {
             Column(Modifier.heightIn(max = 380.dp)) {
+                Text("Tick the box to use a folder; tap its name to open it.", style = Ty.labelMd, color = M.onVariant)
                 Text(path.joinToString(" › ") { it.name }, style = Ty.labelMd, color = M.outline, maxLines = 2)
                 Spacer(Modifier.height(6.dp))
                 if (path.size > 1) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { path.removeAt(path.lastIndex) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -188,10 +189,14 @@ private fun DriveFolderPicker(vm: Vm, conn: Vm.DriveConn, onClose: () -> Unit) {
                     list.isEmpty() -> Text("No sub-folders here", style = Ty.labelMd, color = M.outline, modifier = Modifier.padding(8.dp))
                     else -> LazyColumn {
                         items(list, key = { it.id }) { f ->
-                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { path.add(f) }.padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Folder, null, tint = if (chosen.any { it.id == f.id }) M.secondary else M.outline, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(10.dp))
-                                Text(f.name, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                Icon(Icons.Filled.ChevronRight, null, tint = M.outline)
+                            val on = chosen.any { it.id == f.id }
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (on) M.secondary.copy(alpha = .12f) else Color.Transparent), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(on, { if (on) chosen.removeAll { it.id == f.id } else chosen.add(f) })
+                                Row(Modifier.weight(1f).clickable { path.add(f) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Filled.Folder, null, tint = if (on) M.secondary else M.outline, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(8.dp))
+                                    Text(f.name, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Icon(Icons.Filled.ChevronRight, null, tint = M.outline); Spacer(Modifier.width(4.dp))
+                                }
                             }
                         }
                     }
@@ -199,7 +204,7 @@ private fun DriveFolderPicker(vm: Vm, conn: Vm.DriveConn, onClose: () -> Unit) {
                 if (chosen.isNotEmpty()) { Spacer(Modifier.height(8.dp)); Text("Selected: " + chosen.joinToString(", ") { it.name }, style = Ty.labelMd, color = M.secondary, maxLines = 3) }
             }
         },
-        confirmButton = { TextButton({ vm.setDriveRoots(conn, chosen.toList()); onClose() }) { Text("Save & sync", color = M.secondary) } },
+        confirmButton = { TextButton({ vm.setDriveRoots(conn, chosen.toList()); onClose() }, enabled = chosen.isNotEmpty()) { Text(if (chosen.isEmpty()) "Tick a folder" else "Save & sync (${chosen.size})", color = if (chosen.isEmpty()) M.outline else M.secondary) } },
         dismissButton = { TextButton(onClose) { Text("Cancel", color = M.onVariant) } },
     )
 }
