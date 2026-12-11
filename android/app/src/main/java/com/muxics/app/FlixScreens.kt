@@ -415,10 +415,17 @@ fun VideoDriveSettings() {
 @Composable
 fun FlixCategoriesScreen(nav: FlixNav) {
     val vm = LocalVm.current
+    var uploadDrive by remember { mutableStateOf<Vm.DriveConn?>(null) }
+    uploadDrive?.let { VideoUploadDialog(vm, it) { uploadDrive = null } }
     val videos = vm.visibleVideos
     Column(Modifier.fillMaxSize().padding(top = headerContentTop())) {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Categories", style = Ty.headlineLg, color = M.onSurface); Spacer(Modifier.width(10.dp)); Badge("${vm.topVideoFolders.size}")
+            Spacer(Modifier.weight(1f))
+            IconBtn(Icons.Outlined.CloudUpload, "Upload videos to Drive") {
+                val c = vm.driveConns.firstOrNull { it.canUpload && !it.needsReconnect } ?: vm.driveConns.firstOrNull { !it.needsReconnect }
+                if (c == null) vm.say("Connect a Google Drive in Settings first", "info") else if (!c.canUpload) vm.say("Open Settings ▸ My Google Drives ▸ Allow uploads", "info") else uploadDrive = c
+            }
         }
         if (vm.topVideoFolders.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EmptyState(Icons.Outlined.Movie, "No categories yet", "Connect your Google Drive in Settings and choose your video folders.", "Sync now") { vm.syncVideos() }

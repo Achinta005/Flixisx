@@ -193,7 +193,7 @@ private fun UploadMeter(upload: UploadItem) {
 }
 
 @Composable
-private fun UploadRow(u: UploadItem, vm: Vm) {
+internal fun UploadRow(u: UploadItem, vm: Vm) {
     val (label, color) = when (u.status) {
         UpStatus.Queued -> "Queued" to M.outline
         UpStatus.Preparing -> "Preparing" to M.secondary

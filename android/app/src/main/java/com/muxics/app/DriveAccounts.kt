@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,7 +56,7 @@ internal fun rememberDriveConnector(vm: Vm, onError: (String) -> Unit): DriveCon
             val activity = a as? Activity
             if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank() || activity == null) { onError("Google sign-in isn’t set up in this build"); return@DriveConnector }
             val req = AuthorizationRequest.builder()
-                .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/drive.readonly"), Scope("openid"), Scope("email"), Scope("profile")))
+                .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/drive.readonly"), Scope("https://www.googleapis.com/auth/drive.file"), Scope("openid"), Scope("email"), Scope("profile")))
                 .requestOfflineAccess(BuildConfig.GOOGLE_WEB_CLIENT_ID, true)
                 .build()
             Identity.getAuthorizationClient(activity).authorize(req)
@@ -82,6 +83,8 @@ internal fun DriveAccountsGroup(vm: Vm) {
     val connector = rememberDriveConnector(vm) { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show() }
     var picking by remember { mutableStateOf<Vm.DriveConn?>(null) }
     var removing by remember { mutableStateOf<Vm.DriveConn?>(null) }
+    var uploadTo by remember { mutableStateOf<Vm.DriveConn?>(null) }
+    uploadTo?.let { VideoUploadDialog(vm, it) { uploadTo = null } }
     picking?.let { c -> DriveFolderPicker(vm, c) { picking = null } }
     removing?.let { c -> Confirm("Disconnect ${c.email}?", "Its videos leave your library. Nothing is deleted from Google Drive.", "Disconnect", { vm.unlinkDrive(c) }) { removing = null } }
     SettingsGroup("My Google Drives · Videos") {
@@ -107,6 +110,8 @@ internal fun DriveAccountsGroup(vm: Vm) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (c.needsReconnect) TextButton({ connector.connect() }) { Text("Reconnect", color = M.secondary) }
                     else {
+                        if (c.canUpload) TextButton({ uploadTo = c }) { Text("Upload video", color = M.secondary) }
+                        else TextButton({ connector.connect() }) { Text("Allow uploads", color = M.secondary) }
                         TextButton({ picking = c }) { Text(if (c.roots.isEmpty()) "Choose folders" else "Change folders", color = M.secondary) }
                         if (c.roots.isNotEmpty()) TextButton({ vm.syncDrive(c) }, enabled = !vm.driveBusy) { Text("Sync now", color = M.secondary) }
                     }
@@ -171,5 +176,51 @@ private fun DriveFolderPicker(vm: Vm, conn: Vm.DriveConn, onClose: () -> Unit) {
         },
         confirmButton = { TextButton({ vm.setDriveRoots(conn, chosen.toList()); onClose() }) { Text("Save & sync", color = M.secondary) } },
         dismissButton = { TextButton(onClose) { Text("Cancel", color = M.onVariant) } },
+    )
+}
+
+/**
+ * Upload videos from the phone straight into a linked Drive. They are put in "Flixisx Videos/<category>" (created when new)
+ * and show up in the Movies section like any other video.
+ */
+@Composable
+internal fun VideoUploadDialog(vm: Vm, start: Vm.DriveConn, onClose: () -> Unit) {
+    val targets = vm.driveConns.filter { it.canUpload && !it.needsReconnect }.ifEmpty { listOf(start) }
+    var connId by remember { mutableStateOf(start.id) }
+    var category by rememberSaveable { mutableStateOf("") }
+    val root = vm.videoFolders.firstOrNull { it.name == "Flixisx Videos" && it.parentId == null }
+    val existing = remember(vm.allFolders) { root?.let { r -> vm.childVideoFolders(r.id).map { it.name } }.orEmpty() }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) vm.enqueueVideoUploads(uris, connId, category)
+    }
+    val queue = vm.uploads.filter { it.video != null }
+    AlertDialog(
+        onDismissRequest = onClose, containerColor = M.container,
+        title = { Text("Upload videos to Drive", style = Ty.headlineSm, color = M.onSurface) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (targets.size > 1) item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Drive", style = Ty.labelMd, color = M.outline)
+                        targets.forEach { t -> Chip(t.email, connId == t.id) { connId = t.id } }
+                    }
+                } else item { Text("To ${targets[0].email}", style = Ty.labelLg, color = M.secondary) }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Category folder (created in your Drive if new)", style = Ty.labelMd, color = M.outline)
+                        Field(category, { category = it }, "e.g. Action Movies")
+                        if (existing.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(existing) { n -> Chip(n, category.trim() == n) { category = n } }
+                        }
+                    }
+                }
+                item {
+                    GradientButton("Choose videos", Icons.Outlined.CloudUpload, Modifier.fillMaxWidth()) { pick.launch(arrayOf("video/*")) }
+                }
+                if (queue.isNotEmpty()) items(queue, key = { it.queueId }) { u -> UploadRow(u, vm) }
+            }
+        },
+        confirmButton = { TextButton(onClose) { Text("Done", color = M.secondary) } },
+        dismissButton = { TextButton({ vm.clearFinished() }) { Text("Clear done", color = M.onVariant) } },
     )
 }

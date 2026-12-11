@@ -236,14 +236,14 @@ class Api(private val prefs: Prefs) {
 
     internal fun upload(
         folderId: String, name: String, mime: String, size: Long, state: DriveUploadState,
-        open: () -> InputStream,
+        video: VideoTarget? = null, open: () -> InputStream,
     ): Flow<UploadProgress> = channelFlow {
-        uploadFile(folderId, name, mime, size, state, open) { trySend(it) }
+        uploadFile(folderId, name, mime, size, state, open, video) { trySend(it) }
     }.buffer(Channel.CONFLATED).flowOn(Dispatchers.IO)
 
     private suspend fun uploadFile(
         folderId: String, name: String, mime: String, size: Long, state: DriveUploadState,
-        open: () -> InputStream, publish: (UploadProgress) -> Unit,
+        open: () -> InputStream, video: VideoTarget?, publish: (UploadProgress) -> Unit,
     ) {
         state.requireOwner()
         val staged = if (size <= 0) File.createTempFile("drive-upload-", ".audio", prefs.appCtx.cacheDir) else null
@@ -257,12 +257,13 @@ class Api(private val prefs: Prefs) {
             if (state.session?.size != bytes) state.reset()
             val resume = state.session != null
             val session = state.session ?: try {
-                val body = JSONObject().put("folderId", folderId).put("name", name)
+                val body = if (video != null) JSONObject().put("connectionId", video.connectionId).put("category", video.category).put("name", name)
                     .put("mimeType", contentType).put("size", bytes)
-                DriveUploadSession(JSONObject(call("POST", "upload/session", body)), bytes)
+                else JSONObject().put("folderId", folderId).put("name", name).put("mimeType", contentType).put("size", bytes)
+                DriveUploadSession(JSONObject(call("POST", if (video != null) "drive/upload/session" else "upload/session", body)), bytes)
                     .also { state.session = it }
             } catch (e: ApiError) {
-                if (e.status != 404 || e.message?.startsWith("Cannot POST ") != true) throw e
+                if (video != null || e.status != 404 || e.message?.startsWith("Cannot POST ") != true) throw e
                 uploadViaServer(folderId, name, contentType, bytes, source, progress)
                 return
             }
@@ -275,7 +276,7 @@ class Api(private val prefs: Prefs) {
                     state.requireOwner()
                     try {
                         progress.finalizing()
-                        call("POST", "upload/complete", session.completion)
+                        call("POST", if (video != null) "drive/upload/complete" else "upload/complete", session.completion)
                         state.reset()
                         return
                     } catch (failure: ApiError) {
@@ -287,7 +288,7 @@ class Api(private val prefs: Prefs) {
             }
             state.requireOwner()
             progress.finalizing()
-            call("POST", "upload/complete", session.completion)
+            call("POST", if (video != null) "drive/upload/complete" else "upload/complete", session.completion)
             state.reset()
         } finally {
             staged?.delete()

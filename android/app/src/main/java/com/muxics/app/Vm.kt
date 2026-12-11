@@ -12,9 +12,12 @@ import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** A video upload goes to the user's own Google Drive: which Drive, and the category (sub-folder) to put it in. */
+class VideoTarget(val connectionId: String, val category: String)
+
 enum class UpStatus { Queued, Preparing, Uploading, Finalizing, Done, Failed }
 
-class UploadItem(val uri: Uri, val name: String, size: Long, val mime: String, val folderId: String) {
+class UploadItem(val uri: Uri, val name: String, size: Long, val mime: String, val folderId: String, val video: VideoTarget? = null) {
     internal val queueId = java.util.UUID.randomUUID().toString()
     var status by mutableStateOf(UpStatus.Queued)
     var error by mutableStateOf<String?>(null)
@@ -180,7 +183,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     class DriveRoot(val id: String, val name: String)
     class DriveConn(
         val id: String, val email: String, val roots: List<DriveRoot>, val needsReconnect: Boolean, val videos: Int, val syncing: Boolean,
-        val limit: Long?, val usage: Long?, val usageInDrive: Long?, val lastSync: String?,
+        val limit: Long?, val usage: Long?, val usageInDrive: Long?, val lastSync: String?, val canUpload: Boolean = false,
     )
     var driveConns by mutableStateOf<List<DriveConn>>(emptyList()); private set
     var driveBusy by mutableStateOf(false); private set
@@ -193,7 +196,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
             DriveConn(
                 id = o.getString("id"), email = o.optString("email").ifBlank { o.optString("name", "Google Drive") },
                 roots = r?.let { x -> (0 until x.length()).map { x.getJSONObject(it) }.map { DriveRoot(it.getString("id"), it.optString("name")) } }.orEmpty(),
-                needsReconnect = o.optBoolean("needsReconnect"), videos = o.optInt("videos"), syncing = o.optBoolean("syncing"),
+                needsReconnect = o.optBoolean("needsReconnect"), canUpload = o.optBoolean("canUpload"), videos = o.optInt("videos"), syncing = o.optBoolean("syncing"),
                 limit = q?.takeIf { !it.isNull("limit") }?.optLong("limit"), usage = q?.optLong("usage"), usageInDrive = q?.optLong("usageInDrive"),
                 lastSync = ls?.let { if (it.has("error")) "Last sync failed: ${it.optString("error")}" else "+${it.optInt("added")} new · ${it.optInt("removed")} removed" },
             )
@@ -422,6 +425,18 @@ class Vm(app: Application) : AndroidViewModel(app) {
         }
         pump()
     }
+    /** Videos picked on the phone go straight to the chosen Drive, into the given category folder (created if new). */
+    fun enqueueVideoUploads(uris: List<Uri>, connectionId: String, category: String) {
+        val cr = getApplication<Application>().contentResolver
+        uris.forEach { u ->
+            var name = "video"; var size = 0L
+            cr.query(u, null, null, null, null)?.use { c -> if (c.moveToFirst()) {
+                c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { name = c.getString(it) }
+                c.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 }?.let { size = c.getLong(it) } } }
+            uploads += UploadItem(u, name, size, cr.getType(u)?.takeIf { it.startsWith("video/") } ?: "video/mp4", "", VideoTarget(connectionId, category.trim()))
+        }
+        pump()
+    }
     private var pumping = false
 
     private fun pump() {
@@ -435,8 +450,8 @@ class Vm(app: Application) : AndroidViewModel(app) {
                     item.resetStats()
                     item.status = UpStatus.Preparing
                     try {
-                        api.upload(item.folderId, item.name, item.mime, item.size, item.driveUpload) {
-                            cr.openInputStream(item.uri) ?: throw java.io.IOException("Could not open the audio file")
+                        api.upload(item.folderId, item.name, item.mime, item.size, item.driveUpload, item.video) {
+                            cr.openInputStream(item.uri) ?: throw java.io.IOException("Could not open the file")
                         }.collect(item::update)
                         item.status = UpStatus.Done
                     } catch (e: CancellationException) {
@@ -446,7 +461,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
                         item.status = UpStatus.Failed
                     }
                 }
-                refresh()
+                refresh(); refreshDrives()
             } finally {
                 pumping = false
             }

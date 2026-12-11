@@ -43,6 +43,7 @@ internal class DriveUploadSession(response: JSONObject, val size: Long) {
     val completion: JSONObject = JSONObject()
         .put("fileId", response.getString("fileId"))
         .put("trackId", response.getString("trackId"))
+        .also { j -> response.optString("connectionId").takeIf { it.isNotBlank() }?.let { j.put("connectionId", it) } }
 
     suspend fun send(
         mime: MediaType, resume: Boolean, open: () -> InputStream, progress: UploadProgressReporter,
