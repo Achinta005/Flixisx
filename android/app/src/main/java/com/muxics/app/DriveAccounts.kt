@@ -157,12 +157,13 @@ private fun DriveFolderPicker(vm: Vm, conn: Vm.DriveConn, onClose: () -> Unit) {
                     }
                     Spacer(Modifier.height(6.dp))
                 }
+                val list = folders   // read once: the LazyColumn body runs later, when `folders` may already be reset to null by the next folder tap
                 when {
-                    folders == null -> Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), color = M.secondary, strokeWidth = 2.dp) }
+                    list == null -> Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), color = M.secondary, strokeWidth = 2.dp) }
                     error != null -> Text(error!!, style = Ty.labelMd, color = M.error)
-                    folders!!.isEmpty() -> Text("No sub-folders here", style = Ty.labelMd, color = M.outline, modifier = Modifier.padding(8.dp))
+                    list.isEmpty() -> Text("No sub-folders here", style = Ty.labelMd, color = M.outline, modifier = Modifier.padding(8.dp))
                     else -> LazyColumn {
-                        items(folders!!, key = { it.id }) { f ->
+                        items(list, key = { it.id }) { f ->
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { path.add(f) }.padding(vertical = 10.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Filled.Folder, null, tint = if (chosen.any { it.id == f.id }) M.secondary else M.outline, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(10.dp))
                                 Text(f.name, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
