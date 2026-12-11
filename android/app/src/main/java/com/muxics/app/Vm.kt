@@ -89,6 +89,11 @@ class Vm(app: Application) : AndroidViewModel(app) {
     /** Music folders / video categories are kept apart: a video must never show up in Muxics and vice-versa. */
     val folders: List<Folder> get() = allFolders.filter { it.kind != "video" }
     val videoFolders: List<Folder> get() = allFolders.filter { it.kind == "video" }
+    /** Top-level video categories; sub-categories are reached from their parent. */
+    val topVideoFolders: List<Folder> get() = videoFolders.filter { it.parentId == null || videoFolders.none { p -> p.id == it.parentId } }
+    fun childVideoFolders(id: String): List<Folder> = videoFolders.filter { it.parentId == id }
+    /** A category and everything below it. */
+    fun videoFolderTree(id: String): Set<String> { val out = mutableSetOf(id); var added = true; while (added) { added = false; videoFolders.forEach { if (it.parentId in out && out.add(it.id)) added = true } }; return out }
     /** Top-level music folders; sub-folders are reached from their parent. */
     val topFolders: List<Folder> get() = folders.filter { it.parentId == null || folders.none { p -> p.id == it.parentId } }
     fun childFolders(id: String): List<Folder> = folders.filter { it.parentId == id }
@@ -130,13 +135,13 @@ class Vm(app: Application) : AndroidViewModel(app) {
         if (Session.cacheOwner != null && Session.cacheOwner != uid) wipeLocal()
         Session.save(getApplication<Application>(), s.getString("access_token"), s.getString("refresh_token"), uid, mail)
         authed = true
-        refresh(); refreshYt()
+        refresh(); refreshYt(); refreshDrives()
     }
 
     /** Everything cached for the previous account: library cache, offline downloads, YouTube history, saved songs. */
     private fun wipeLocal() {
         prefs.wipeUserData(); dl.clearAll()
-        tracks = emptyList(); allFolders = emptyList(); playlists = emptyList(); recent = emptyList(); played = emptyList(); loaded = false
+        tracks = emptyList(); allFolders = emptyList(); driveConns = emptyList(); playlists = emptyList(); recent = emptyList(); played = emptyList(); loaded = false
         ytAccount = null; clearYtHistory()
     }
 
@@ -162,13 +167,62 @@ class Vm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             videoSyncing = true
             try {
+                if (driveConns.any { it.roots.isNotEmpty() && !it.needsReconnect }) runCatching { api.driveSyncAll() }
                 val r = JSONObject(api.syncVideos(driveVideoFolder))
-                if (!r.optBoolean("found", true)) say("No Drive folder named \"${driveVideoFolder}\"", "error")
+                if (!r.optBoolean("found", true) && driveConns.isEmpty()) say("No Drive folder named \"${driveVideoFolder}\"", "error")
                 else if (!quiet) say("Videos synced: +${r.optInt("added")} new, ${r.optInt("removed")} removed", "success")
                 refresh(silent = true).join()
             } catch (e: CancellationException) { throw e } catch (e: Exception) { if (!quiet) fail(e) }
             videoSyncing = false
         }
+    }
+
+    // ── The user's own Google Drives for videos ──
+    class DriveRoot(val id: String, val name: String)
+    class DriveConn(
+        val id: String, val email: String, val roots: List<DriveRoot>, val needsReconnect: Boolean, val videos: Int, val syncing: Boolean,
+        val limit: Long?, val usage: Long?, val usageInDrive: Long?, val lastSync: String?,
+    )
+    var driveConns by mutableStateOf<List<DriveConn>>(emptyList()); private set
+    var driveBusy by mutableStateOf(false); private set
+    private fun parseDrives(raw: String): List<DriveConn> {
+        val a = org.json.JSONArray(raw)
+        return (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+            val q = o.optJSONObject("quota")
+            val r = o.optJSONArray("roots")
+            val ls = o.optJSONObject("lastSync")
+            DriveConn(
+                id = o.getString("id"), email = o.optString("email").ifBlank { o.optString("name", "Google Drive") },
+                roots = r?.let { x -> (0 until x.length()).map { x.getJSONObject(it) }.map { DriveRoot(it.getString("id"), it.optString("name")) } }.orEmpty(),
+                needsReconnect = o.optBoolean("needsReconnect"), videos = o.optInt("videos"), syncing = o.optBoolean("syncing"),
+                limit = q?.takeIf { !it.isNull("limit") }?.optLong("limit"), usage = q?.optLong("usage"), usageInDrive = q?.optLong("usageInDrive"),
+                lastSync = ls?.let { if (it.has("error")) "Last sync failed: ${it.optString("error")}" else "+${it.optInt("added")} new · ${it.optInt("removed")} removed" },
+            )
+        }
+    }
+    fun refreshDrives() { viewModelScope.launch { runCatching { api.driveList() }.onSuccess { driveConns = parseDrives(it) } } }
+    fun driveLinked() { say("Google Drive connected", "success"); refreshDrives() }
+    fun unlinkDrive(c: DriveConn) = viewModelScope.launch {
+        runCatching { api.driveUnlink(c.id) }.onSuccess { say("Drive disconnected", "success"); refreshDrives(); refresh(silent = true) }.onFailure(::fail)
+    }
+    fun setDriveRoots(c: DriveConn, roots: List<DriveRoot>) = viewModelScope.launch {
+        driveBusy = true
+        runCatching {
+            val arr = org.json.JSONArray(); roots.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name)) }
+            api.driveRoots(c.id, arr)
+        }.onSuccess { r ->
+            val o = JSONObject(r); say("Videos synced: +${o.optInt("added")} new, ${o.optInt("removed")} removed", "success")
+            refreshDrives(); refresh(silent = true).join()
+        }.onFailure(::fail)
+        driveBusy = false
+    }
+    fun syncDrive(c: DriveConn) = viewModelScope.launch {
+        driveBusy = true
+        runCatching { api.driveSync(c.id) }.onSuccess { r ->
+            val o = JSONObject(r); say("Videos synced: +${o.optInt("added")} new, ${o.optInt("removed")} removed", "success")
+            refreshDrives(); refresh(silent = true).join()
+        }.onFailure(::fail)
+        driveBusy = false
     }
 
     var appMode by mutableStateOf(AppMode.MUSIC)
@@ -225,7 +279,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
             prefs.cache("playlists")?.let { playlists = parsePlaylists(it) }
         }
         playback.restore(tracks)
-        refresh(); if (authed) refreshYt()
+        refresh(); if (authed) { refreshYt(); refreshDrives() }
     }
 
     fun say(msg: String, kind: String = "info", action: Pair<String, () -> Unit>? = null) = toast.show(viewModelScope, msg, kind, action)

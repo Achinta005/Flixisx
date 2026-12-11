@@ -235,10 +235,11 @@ fun FlixisxHomeScreen(nav: FlixNav) {
                 }
             }
         }
-        if (vm.videoFolders.isNotEmpty()) item {
+        if (vm.topVideoFolders.isNotEmpty()) item {
             FlixRow("Categories") {
-                items(vm.videoFolders, key = { it.id }) { f ->
-                    val cover = videos.firstOrNull { it.folderId == f.id }
+                items(vm.topVideoFolders, key = { it.id }) { f ->
+                    val tree = vm.videoFolderTree(f.id)
+                    val cover = videos.firstOrNull { it.folderId in tree }
                     Box(Modifier.size(120.dp, 80.dp).clip(RoundedCornerShape(16.dp)).clickable { nav.go(FlixRoute.Category(f.id)) }) {
                         if (cover != null) FlixThumb(cover, Modifier.matchParentSize(), 16.dp) else Box(Modifier.matchParentSize().background(M.high))
                         Box(Modifier.matchParentSize().background(Scrim))
@@ -281,7 +282,10 @@ private fun PosterRow(title: String, list: List<Track>, onOpen: (Track) -> Unit)
 fun FlixCategoryScreen(folderId: String, nav: FlixNav) {
     val vm = LocalVm.current
     val folder = vm.videoFolders.firstOrNull { it.id == folderId }
-    val all = vm.visibleVideos.filter { it.folderId == folderId }
+    var sub by rememberSaveable(folderId) { mutableStateOf<String?>(null) }   // null = this category and everything below it
+    val subs = vm.childVideoFolders(folderId)
+    val tree = remember(folderId, sub, vm.allFolders) { vm.videoFolderTree(sub ?: folderId) }
+    val all = vm.visibleVideos.filter { it.folderId in tree }
     var sort by rememberSaveable { mutableStateOf("All") }
     val list = when (sort) {
         "Recent" -> all.sortedByDescending { it.createdAt }; "A–Z" -> all.sortedBy { it.title.lowercase() }
@@ -295,6 +299,10 @@ fun FlixCategoryScreen(folderId: String, nav: FlixNav) {
                 Text(folder?.name ?: "Category", style = Ty.headlineMd, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${all.size} Movies · ${"%.1f".format(hours)} hours", style = Ty.labelMd, color = M.onVariant)
             }
+        }
+        if (subs.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Chip("All sub-categories", sub == null) { sub = null } }
+            items(subs, key = { it.id }) { f -> Chip(f.name, sub == f.id) { sub = f.id } }
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(listOf("All", "Recent", "A–Z", "Duration")) { c ->
@@ -412,13 +420,14 @@ fun FlixCategoriesScreen(nav: FlixNav) {
     val videos = vm.visibleVideos
     Column(Modifier.fillMaxSize().padding(top = headerContentTop())) {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Categories", style = Ty.headlineLg, color = M.onSurface); Spacer(Modifier.width(10.dp)); Badge("${vm.videoFolders.size}")
+            Text("Categories", style = Ty.headlineLg, color = M.onSurface); Spacer(Modifier.width(10.dp)); Badge("${vm.topVideoFolders.size}")
         }
-        if (vm.videoFolders.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (vm.topVideoFolders.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EmptyState(Icons.Outlined.Movie, "No categories yet", "Sync your Drive folders to organise movies.", "Sync now") { vm.syncVideos() }
         } else LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, flixBottomPad), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(vm.videoFolders, key = { it.id }) { f ->
-                val inFolder = videos.filter { it.folderId == f.id }
+            items(vm.topVideoFolders, key = { it.id }) { f ->
+                val tree = vm.videoFolderTree(f.id)
+                val inFolder = videos.filter { it.folderId in tree }
                 val cover = inFolder.firstOrNull { it.hasCover } ?: inFolder.firstOrNull()
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(RoundedCornerShape(16.dp)).clickable { nav.go(FlixRoute.Category(f.id)) }) {
                     if (cover != null) FlixThumb(cover, Modifier.matchParentSize(), 16.dp) else Box(Modifier.matchParentSize().background(M.high))

@@ -141,14 +141,10 @@ fun LibraryScreen(nav: Nav) {
                     DropdownMenu(sortMenu, { sortMenu = false }, containerColor = M.high) {
                         listOf("Recently added", "A–Z", "Duration").forEachIndexed { i, s -> DropdownMenuItem(text = { Text(s, color = if (i == sort) M.secondary else M.onSurface) }, onClick = { sort = i; sortMenu = false }) } } }
             }
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(tabs.size) { i -> Chip(tabs[i], tab == i) { tab = i; selected.clear() } }
-            }
-            if (tab == 0 && !selecting) LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { SourceChip("All · ${all.size}", false, src == 0) { src = 0 } }
-                item { SourceChip("Uploaded · ${uploaded.size}", false, src == 1) { src = 1 } }
-                item { SourceChip("Saved from YouTube · ${saved.size}", true, src == 2) { src = 2 } }
-            }
+            LibraryTabs(tabs, tab) { tab = it; selected.clear() }
+            if (tab == 0 && !selecting) SourceFilter(
+                listOf("All sources" to all.size, "Uploaded" to uploaded.size, "Saved from YouTube" to saved.size), src,
+            ) { src = it }
             when (tab) {
                 0 -> if (list.isEmpty()) EmptyState(Icons.Outlined.LibraryMusic, "Nothing here", if (all.isEmpty()) "Upload music, or save songs from YouTube search." else "No songs match this filter.", if (all.isEmpty()) "Upload media" else null) { nav.go(Route.Upload) }
                 else LazyColumn(Modifier.fillMaxSize(), state = nav.songsList, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -199,6 +195,45 @@ fun LibraryScreen(nav: Nav) {
             }
         }
         if (selecting) SelectionBar(all.filter { it.id in selected }, Modifier.align(Alignment.BottomCenter)) { selected.clear() }
+    }
+}
+
+/** Library sections as one underlined tab bar (no pills): the active section is marked by a bar under its label. */
+@Composable
+private fun LibraryTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            tabs.forEachIndexed { i, t ->
+                val on = i == selected
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onSelect(i) }.padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(t, style = Ty.labelLg, color = if (on) M.onSurface else M.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.fillMaxWidth(.5f).height(3.dp).clip(RoundedCornerShape(3.dp)).background(if (on) M.secondary else Color.Transparent))
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(M.high))
+    }
+}
+
+/** One compact "Showing: All sources ▾" control instead of a second row of pills. */
+@Composable
+private fun SourceFilter(options: List<Pair<String, Int>>, selected: Int, onSelect: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Showing", style = Ty.labelMd, color = M.outline)
+        Spacer(Modifier.width(8.dp))
+        Box {
+            Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable { open = true }.padding(start = 6.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${options[selected].first} · ${options[selected].second}", style = Ty.labelLg, color = M.secondary)
+                Icon(Icons.Filled.ArrowDropDown, null, tint = M.secondary)
+            }
+            DropdownMenu(open, { open = false }, containerColor = M.high) {
+                options.forEachIndexed { i, (label, n) ->
+                    DropdownMenuItem(text = { Text("$label · $n", color = if (i == selected) M.secondary else M.onSurface) }, onClick = { onSelect(i); open = false })
+                }
+            }
+        }
     }
 }
 
@@ -287,6 +322,7 @@ fun SettingsScreen(onUpload: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         item { Text("Settings", style = Ty.headlineLg, color = M.onSurface, modifier = Modifier.padding(start = 4.dp, top = 4.dp)) }
         item { AccountGroup(vm) }
+        item { DriveAccountsGroup(vm) }
         // One server for both halves of the app: its status comes first.
         item {
             SettingsGroup("Server") {

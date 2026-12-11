@@ -187,6 +187,15 @@ class Api(private val prefs: Prefs) {
     suspend fun ytTaste() = call("GET", "youtube/taste")
     suspend fun ytUnlink() = call("DELETE", "youtube/link")
 
+    // The user's own Google Drive(s) for videos (separate from the server's storage; read-only).
+    suspend fun driveList() = call("GET", "drive/connections")
+    suspend fun driveLink(serverAuthCode: String) = call("POST", "drive/link", JSONObject().put("serverAuthCode", serverAuthCode))
+    suspend fun driveUnlink(id: String) = call("DELETE", "drive/connections/$id")
+    suspend fun driveFolders(id: String, parent: String) = call("GET", "drive/connections/$id/folders?parent=${java.net.URLEncoder.encode(parent, "UTF-8")}")
+    suspend fun driveRoots(id: String, roots: org.json.JSONArray) = call("PUT", "drive/connections/$id/roots", JSONObject().put("roots", roots))
+    suspend fun driveSync(id: String) = call("POST", "drive/connections/$id/sync")
+    suspend fun driveSyncAll() = call("POST", "drive/sync")
+
     suspend fun tracks() = call("GET", "tracks")
     suspend fun folders() = call("GET", "folders")
     suspend fun playlists() = call("GET", "playlists")
