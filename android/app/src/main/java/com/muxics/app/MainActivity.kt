@@ -100,7 +100,7 @@ private fun Root() {
         // The page crossfades between Music and Movies while the header (and its switcher pill) stays put and slides.
         Crossfade(targetState = vm.appMode, animationSpec = tween(280), label = "mode") { mode ->
           if (mode == AppMode.VIDEO) {
-            Box(Modifier.fillMaxSize()) { FlixRoot(flixNav, onUpload = { vm.appMode = AppMode.MUSIC; nav.go(Route.Upload) }); SheetHost(req) { req = null } }
+            Box(Modifier.fillMaxSize()) { FlixRoot(flixNav, onUpload = { vm.uploadKind = 1; vm.appMode = AppMode.MUSIC; nav.go(Route.Upload) }); SheetHost(req) { req = null } }
           } else
         Box(Modifier.fillMaxSize().background(M.surface)) {
             val r = nav.top

@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun UploadScreen(nav: Nav) {
     val vm = LocalVm.current; val ui = LocalUi.current
+    var kind by rememberSaveable { mutableIntStateOf(vm.uploadKind) }   // 0 music · 1 video
+    LaunchedEffect(Unit) { vm.uploadKind = 0 }
     var folderId by rememberSaveable { mutableStateOf(vm.folders.firstOrNull()?.id) }
     LaunchedEffect(vm.folders) { if (folderId == null || vm.folders.none { it.id == folderId }) folderId = vm.folders.firstOrNull()?.id }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> val fid = folderId; if (uris.isNotEmpty() && fid != null) vm.enqueueUploads(uris, fid) }
@@ -44,10 +46,20 @@ fun UploadScreen(nav: Nav) {
         TopBar("Upload", { nav.back() }) {
             if (done > 0) TextButton(onClick = vm::clearFinished) { Text("Clear done", color = M.secondary, style = Ty.labelLg) }
         }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).clip(RoundedCornerShape(50)).background(M.high).padding(4.dp)) {
+            listOf("Music" to Icons.Filled.MusicNote, "Video" to Icons.Filled.Movie).forEachIndexed { i, (label, icon) ->
+                val on = kind == i
+                Row(Modifier.weight(1f).clip(RoundedCornerShape(50)).then(if (on) Modifier.background(M.gradient) else Modifier).clickable { kind = i }.padding(vertical = 10.dp),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Icon(icon, null, tint = if (on) Color.White else M.onVariant, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
+                    Text(label, style = Ty.labelLg, color = if (on) Color.White else M.onVariant)
+                }
+            }
+        }
         val folderName = vm.folders.firstOrNull { it.id == folderId }?.name
         if (showDevice) DeviceAudioSheet(folderName, { uris -> folderId?.let { vm.enqueueUploads(uris, it) } }, { pick.launch(arrayOf("audio/*")) }) { showDevice = false }
         if (showPicker) FolderPickerSheet(vm.folders, folderId, { folderId = it.id; showPicker = false }, { showPicker = false; ui.open(Req.CreateFolder) }) { showPicker = false }
-        LazyColumn(
+        if (kind == 1) VideoUploadPane(nav, vm) else LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(20.dp, 4.dp, 20.dp, 190.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -94,13 +106,13 @@ fun UploadScreen(nav: Nav) {
                     Text("Newest downloads first · search · pick several at once", style = Ty.labelSm, color = M.onVariant)
                 }
             }
-            if (vm.uploads.isNotEmpty()) item(key = "queueHeader") {
+            if (vm.uploads.any { it.video == null }) item(key = "queueHeader") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Upload queue", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.weight(1f))
                     Text("${vm.uploads.size} file${if (vm.uploads.size == 1) "" else "s"}", style = Ty.labelMd, color = M.onVariant)
                 }
             }
-            items(vm.uploads, key = { it.queueId }) { upload -> UploadRow(upload, vm) }
+            items(vm.uploads.filter { it.video == null }, key = { it.queueId }) { upload -> UploadRow(upload, vm) }
         }
     }
 }
@@ -226,5 +238,77 @@ internal fun UploadRow(u: UploadItem, vm: Vm) {
             if (u.status == UpStatus.Failed || u.status == UpStatus.Queued) IconBtn(Icons.Filled.Close, "Remove", M.outline, 18.dp) { vm.cancelUpload(u) }
         }
         if (u.active) UploadMeter(u)
+    }
+}
+
+/** Video upload: pick a Drive and its root folder, a category (create one if new), then the videos. They go straight to your Drive. */
+@Composable
+private fun VideoUploadPane(nav: Nav, vm: Vm) {
+    val ready = vm.driveConns.filter { it.canUpload && !it.needsReconnect && it.roots.isNotEmpty() }
+    var connId by rememberSaveable { mutableStateOf(ready.firstOrNull()?.id) }
+    val conn = ready.firstOrNull { it.id == connId } ?: ready.firstOrNull()
+    var rootId by rememberSaveable { mutableStateOf<String?>(null) }
+    val root = conn?.roots?.firstOrNull { it.id == rootId } ?: conn?.roots?.firstOrNull()
+    var category by rememberSaveable { mutableStateOf("") }
+    var newCat by remember { mutableStateOf(false) }
+    var catName by remember { mutableStateOf("") }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty() && conn != null && root != null) vm.enqueueVideoUploads(uris, conn.id, root.id, category)
+    }
+    val queue = vm.uploads.filter { it.video != null }
+    if (newCat && conn != null && root != null) AlertDialog(
+        onDismissRequest = { newCat = false }, containerColor = M.container,
+        title = { Text("New category", style = Ty.headlineSm, color = M.onSurface) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Creates a folder inside “${root.name}” in your Drive.", style = Ty.labelMd, color = M.onVariant); Field(catName, { catName = it }, "e.g. Action Movies") } },
+        confirmButton = { TextButton({ vm.createDriveCategory(conn, root.id, catName) { category = it }; catName = ""; newCat = false }, enabled = catName.isNotBlank()) { Text("Create", color = M.secondary) } },
+        dismissButton = { TextButton({ newCat = false }) { Text("Cancel", color = M.onVariant) } },
+    )
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 190.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (conn == null || root == null) item {
+            val why = when {
+                vm.driveConns.isEmpty() -> "Connect your Google Drive in Settings first."
+                vm.driveConns.none { it.canUpload } -> "Allow uploads on your Drive in Settings (Google Drive ▸ Manage)."
+                else -> "Choose the folder that holds your videos in Settings (Google Drive ▸ Manage)."
+            }
+            EmptyState(Icons.Outlined.CloudUpload, "Videos upload to your Drive", why, "Open Settings") { nav.tab(Route.Settings) }
+        } else {
+            item { StepHeader(1, "Choose where to save") }
+            item {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(M.container).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (ready.size > 1) {
+                        Text("Drive", style = Ty.labelMd, color = M.outline)
+                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(ready, key = { it.id }) { d -> Chip(d.email, d.id == conn.id) { connId = d.id; rootId = null } } }
+                    } else Text("Drive: ${conn.email}", style = Ty.labelLg, color = M.onSurface)
+                    if (conn.roots.size > 1) {
+                        Text("Videos folder", style = Ty.labelMd, color = M.outline)
+                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(conn.roots, key = { it.id }) { r -> Chip(r.name, r.id == root.id) { rootId = r.id } } }
+                    } else Text("Folder: ${root.name}", style = Ty.labelLg, color = M.onSurface)
+                }
+            }
+            item { StepHeader(2, "Choose a category") }
+            item {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item { Chip("＋ New category", false) { newCat = true } }
+                        item { Chip("None (${root.name})", category.isBlank()) { category = "" } }
+                        items(vm.topVideoFolders, key = { it.id }) { f -> Chip(f.name, category == f.name) { category = f.name } }
+                    }
+                    Text(if (category.isBlank()) "Videos go straight into “${root.name}”" else "Saved to ${root.name} / $category", style = Ty.labelMd, color = M.secondary)
+                }
+            }
+            item { StepHeader(3, "Choose your videos") }
+            item {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .35f), M.low))).clickable { pick.launch(arrayOf("video/*")) }.padding(vertical = 28.dp, horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(Modifier.size(64.dp).clip(CircleShape).background(M.gradient), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.CloudUpload, null, tint = Color.White, modifier = Modifier.size(30.dp)) }
+                    Text("Choose videos from your phone", style = Ty.headlineSm, color = M.onSurface)
+                    Text("Sent straight to your Google Drive · pick several at once", style = Ty.labelMd, color = M.onVariant)
+                }
+            }
+        }
+        if (queue.isNotEmpty()) item { Text("Upload queue · ${queue.size}", style = Ty.headlineSm, color = M.onSurface) }
+        items(queue, key = { it.queueId }) { u -> UploadRow(u, vm) }
     }
 }

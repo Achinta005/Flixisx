@@ -170,7 +170,7 @@ fun FlixRoot(nav: FlixNav, onUpload: () -> Unit) {
                     FlixRoute.Home -> FlixisxHomeScreen(nav)
                     FlixRoute.Discover -> FlixDiscoverScreen(nav)
                     FlixRoute.Watchlist -> FlixWatchlistScreen(nav)
-                    FlixRoute.Categories -> FlixCategoriesScreen(nav)
+                    FlixRoute.Categories -> FlixCategoriesScreen(nav, onUpload)
                     FlixRoute.Settings -> SettingsScreen(onUpload)
                     is FlixRoute.Category -> FlixCategoryScreen(page.folderId, nav)
                     is FlixRoute.Player -> FlixPlayerScreen(page.videoId, nav)
@@ -384,48 +384,16 @@ fun FlixWatchlistScreen(nav: FlixNav) {
 
 // ── Settings: unified page lives in Screens.kt (SettingsScreen)
 
-/** "Google Drive · Videos" group; also embedded in the music-mode SettingsScreen. */
-@Composable
-fun VideoDriveSettings() {
-    val vm = LocalVm.current
-    var edit by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf(vm.driveVideoFolder) }
-    var clear by remember { mutableStateOf(false) }
-    SettingsGroup("Videos") {
-        SettingsRow(Icons.Outlined.Sync, "Sync Now", "Re-scan Drive for new videos", tint = M.secondary,
-            trailing = { if (vm.loading || vm.videoSyncing) CircularProgressIndicator(Modifier.size(20.dp), color = M.secondary, strokeWidth = 2.dp) else Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { vm.syncVideos() }
-        SettingsRow(Icons.Outlined.Image, "Thumbnail Cache", "Free space used by artwork", tint = M.secondary,
-            trailing = { Text("Clear", style = Ty.labelLg, color = M.secondary) }) { clear = true }
-    }
-    if (edit) AlertDialog(
-        onDismissRequest = { edit = false }, containerColor = M.container,
-        title = { Text("Videos folder", style = Ty.headlineSm, color = M.onSurface) }, text = { Field(name, { name = it }, "Folder name") },
-        confirmButton = { TextButton({ vm.setVideoFolder(name.trim().ifBlank { "Movie Archives" }); edit = false }) { Text("Save", color = M.secondary) } },
-        dismissButton = { TextButton({ edit = false }) { Text("Cancel", color = M.onVariant) } },
-    )
-    if (clear) {
-        val ctx = androidx.compose.ui.platform.LocalContext.current
-        Confirm("Clear thumbnail cache?", "Artwork will be downloaded again when needed.", "Clear", {
-            coil.Coil.imageLoader(ctx).run { memoryCache?.clear(); diskCache?.clear() }; vm.say("Thumbnail cache cleared", "success")
-        }) { clear = false }
-    }
-}
-
 // ── Categories tab (sits where Music has Playlists, so the two bottom bars match) ──
 @Composable
-fun FlixCategoriesScreen(nav: FlixNav) {
+fun FlixCategoriesScreen(nav: FlixNav, onUpload: () -> Unit) {
     val vm = LocalVm.current
-    var uploadDrive by remember { mutableStateOf<Vm.DriveConn?>(null) }
-    uploadDrive?.let { VideoUploadDialog(vm, it) { uploadDrive = null } }
     val videos = vm.visibleVideos
     Column(Modifier.fillMaxSize().padding(top = headerContentTop())) {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Categories", style = Ty.headlineLg, color = M.onSurface); Spacer(Modifier.width(10.dp)); Badge("${vm.topVideoFolders.size}")
             Spacer(Modifier.weight(1f))
-            IconBtn(Icons.Outlined.CloudUpload, "Upload videos to Drive") {
-                val c = vm.driveConns.firstOrNull { it.canUpload && !it.needsReconnect } ?: vm.driveConns.firstOrNull { !it.needsReconnect }
-                if (c == null) vm.say("Connect a Google Drive in Settings first", "info") else if (!c.canUpload) vm.say("Open Settings ▸ My Google Drives ▸ Allow uploads", "info") else uploadDrive = c
-            }
+            IconBtn(Icons.Outlined.CloudUpload, "Upload") { vm.uploadKind = 1; onUpload() }
         }
         if (vm.topVideoFolders.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EmptyState(Icons.Outlined.Movie, "No categories yet", "Connect your Google Drive in Settings and choose your video folders.", "Sync now") { vm.syncVideos() }

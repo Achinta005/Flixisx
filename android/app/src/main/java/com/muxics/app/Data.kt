@@ -193,6 +193,7 @@ class Api(private val prefs: Prefs) {
     suspend fun driveUnlink(id: String) = call("DELETE", "drive/connections/$id")
     suspend fun driveFolders(id: String, parent: String) = call("GET", "drive/connections/$id/folders?parent=${java.net.URLEncoder.encode(parent, "UTF-8")}")
     suspend fun driveRoots(id: String, roots: org.json.JSONArray) = call("PUT", "drive/connections/$id/roots", JSONObject().put("roots", roots))
+    suspend fun driveCategory(id: String, rootId: String, name: String) = call("POST", "drive/connections/$id/categories", JSONObject().put("rootId", rootId).put("name", name))
     suspend fun driveSync(id: String) = call("POST", "drive/connections/$id/sync")
     suspend fun driveSyncAll() = call("POST", "drive/sync")
 
@@ -257,7 +258,7 @@ class Api(private val prefs: Prefs) {
             if (state.session?.size != bytes) state.reset()
             val resume = state.session != null
             val session = state.session ?: try {
-                val body = if (video != null) JSONObject().put("connectionId", video.connectionId).put("category", video.category).put("name", name)
+                val body = if (video != null) JSONObject().put("connectionId", video.connectionId).put("rootId", video.rootId).put("category", video.category).put("name", name)
                     .put("mimeType", contentType).put("size", bytes)
                 else JSONObject().put("folderId", folderId).put("name", name).put("mimeType", contentType).put("size", bytes)
                 DriveUploadSession(JSONObject(call("POST", if (video != null) "drive/upload/session" else "upload/session", body)), bytes)

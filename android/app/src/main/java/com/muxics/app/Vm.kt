@@ -13,7 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** A video upload goes to the user's own Google Drive: which Drive, and the category (sub-folder) to put it in. */
-class VideoTarget(val connectionId: String, val category: String)
+class VideoTarget(val connectionId: String, val rootId: String, val category: String)
 
 enum class UpStatus { Queued, Preparing, Uploading, Finalizing, Done, Failed }
 
@@ -187,6 +187,11 @@ class Vm(app: Application) : AndroidViewModel(app) {
     )
     var driveConns by mutableStateOf<List<DriveConn>>(emptyList()); private set
     var driveBusy by mutableStateOf(false); private set
+    /** Which tab the Upload page opens on: 0 music, 1 video. */
+    var uploadKind by mutableIntStateOf(0)
+    fun createDriveCategory(c: DriveConn, rootId: String, name: String, done: (String) -> Unit) = viewModelScope.launch {
+        runCatching { api.driveCategory(c.id, rootId, name) }.onSuccess { say("Category \"${name.trim()}\" created", "success"); refresh(silent = true); done(name.trim()) }.onFailure(::fail)
+    }
     private fun parseDrives(raw: String): List<DriveConn> {
         val a = org.json.JSONArray(raw)
         return (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
@@ -426,14 +431,14 @@ class Vm(app: Application) : AndroidViewModel(app) {
         pump()
     }
     /** Videos picked on the phone go straight to the chosen Drive, into the given category folder (created if new). */
-    fun enqueueVideoUploads(uris: List<Uri>, connectionId: String, category: String) {
+    fun enqueueVideoUploads(uris: List<Uri>, connectionId: String, rootId: String, category: String) {
         val cr = getApplication<Application>().contentResolver
         uris.forEach { u ->
             var name = "video"; var size = 0L
             cr.query(u, null, null, null, null)?.use { c -> if (c.moveToFirst()) {
                 c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { name = c.getString(it) }
                 c.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 }?.let { size = c.getLong(it) } } }
-            uploads += UploadItem(u, name, size, cr.getType(u)?.takeIf { it.startsWith("video/") } ?: "video/mp4", "", VideoTarget(connectionId, category.trim()))
+            uploads += UploadItem(u, name, size, cr.getType(u)?.takeIf { it.startsWith("video/") } ?: "video/mp4", "", VideoTarget(connectionId, rootId, category.trim()))
         }
         pump()
     }

@@ -319,48 +319,34 @@ fun SettingsScreen(onUpload: () -> Unit) {
     val vm = LocalVm.current
     val songs = vm.visibleTracks
     val usedBytes = remember(songs) { songs.sumOf { it.size } }
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+    var clearCache by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    if (clearCache) Confirm("Clear thumbnail cache?", "Artwork will be downloaded again when needed.", "Clear", {
+        coil.Coil.imageLoader(ctx).run { memoryCache?.clear(); diskCache?.clear() }; vm.say("Thumbnail cache cleared", "success")
+    }) { clearCache = false }
+    // Four plain groups: who you are → where your media lives → how the app behaves → about.
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item { Text("Settings", style = Ty.headlineLg, color = M.onSurface, modifier = Modifier.padding(start = 4.dp, top = 4.dp)) }
         item { AccountGroup(vm) }
         item { DriveAccountsGroup(vm) }
-        // One server for both halves of the app: its status comes first.
         item {
-            SettingsGroup("Server") {
-                SettingsRow(
-                    if (vm.offline) Icons.Outlined.CloudOff else Icons.Outlined.CloudDone, if (vm.offline) "Can't reach server" else "Connected",
-                    if (vm.offline) "Showing your last synced library" else vm.serverUrl.removePrefix("https://"), tint = if (vm.offline) M.error else M.success,
-                )
-            }
-        }
-        // ── Music ──
-        item { SectionLabel("Music", Icons.Filled.MusicNote) }
-        item {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .65f), M.container))).padding(vertical = 20.dp, horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Your music library", style = Ty.labelMd, color = M.onVariant)
-                    Text(fmtSize(usedBytes), style = Ty.headlineLg.copy(fontSize = 34.sp, lineHeight = 40.sp), color = M.onSurface)
-                }
-                Row(Modifier.fillMaxWidth()) {
-                    StatCell("${songs.size}", if (songs.size == 1) "Song" else "Songs", Modifier.weight(1f)); StatCell("${vm.playlists.size}", if (vm.playlists.size == 1) "Playlist" else "Playlists", Modifier.weight(1f)); StatCell("${vm.folders.size}", "Folders", Modifier.weight(1f))
-                }
+            SettingsGroup("Library") {
+                SettingsRow(Icons.Outlined.LibraryMusic, "${songs.size} songs · ${vm.playlists.size} playlists · ${vm.visibleVideos.size} videos", fmtSize(usedBytes) + " of music", tint = M.primary)
+                SettingsRow(Icons.Outlined.CloudUpload, "Upload", "Music or videos from your phone", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }, onClick = onUpload)
+                SettingsRow(Icons.Outlined.Sync, "Refresh library", "Fetch the latest songs, videos and playlists", tint = M.secondary,
+                    trailing = { if (vm.loading) CircularProgressIndicator(Modifier.size(20.dp), color = M.secondary, strokeWidth = 2.dp) else Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { vm.refresh() }
+                SettingsRow(Icons.Outlined.Image, "Clear thumbnail cache", "Free space used by artwork", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { clearCache = true }
             }
         }
         item { OfflineSettingsCard() }
-        item {
-            SettingsGroup("Library") {
-                SettingsRow(Icons.Outlined.Sync, "Sync now", "Fetch the latest songs and playlists", tint = M.secondary,
-                    trailing = { if (vm.loading) CircularProgressIndicator(Modifier.size(20.dp), color = M.secondary, strokeWidth = 2.dp) else Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { vm.refresh() }
-                SettingsRow(Icons.Outlined.CloudUpload, "Upload media", "Add music from your phone", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }, onClick = onUpload)
-            }
-        }
-        // ── Movies ──
-        item { SectionLabel("Movies", Icons.Filled.Movie) }
-        item { VideoDriveSettings() }
         item { UpdateSettingsGroup() }
         item {
             SettingsGroup("About") {
-                SettingsRow(Icons.Outlined.Info, "Flix", "Version ${BuildConfig.VERSION_NAME}", tint = M.primary)
-                SettingsRow(Icons.Outlined.GraphicEq, "Your personal cloud media player", "Stream music and movies from your own server, anywhere", tint = M.primary)
+                SettingsRow(
+                    if (vm.offline) Icons.Outlined.CloudOff else Icons.Outlined.CloudDone, if (vm.offline) "Can't reach server" else "Server connected",
+                    if (vm.offline) "Showing your last synced library" else vm.serverUrl.removePrefix("https://"), tint = if (vm.offline) M.error else M.success,
+                )
+                SettingsRow(Icons.Outlined.Info, "Flix ${BuildConfig.VERSION_NAME}", "Your personal cloud media player", tint = M.primary)
             }
         }
     }
