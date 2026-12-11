@@ -222,7 +222,7 @@ fun FlixisxHomeScreen(nav: FlixNav) {
     fun open(t: Track, list: List<Track>) { vm.playback.playFrom(list, t, TrackFolderName(vm, t)); nav.go(FlixRoute.Player(t.id)) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = headerContentTop(), bottom = flixBottomPad), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        if (videos.isEmpty()) item { EmptyState(Icons.Outlined.Movie, "No videos yet", "Upload videos to your library and they'll appear here.") }
+        if (videos.isEmpty()) item { EmptyState(Icons.Outlined.Movie, "No videos yet", "Connect your Google Drive in Settings and choose your video folders.") }
         hero?.let { h ->
             item {
                 Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)).clickable { open(h, newest) }) {
@@ -354,7 +354,7 @@ fun FlixWatchlistScreen(nav: FlixNav) {
                 when (tab) {
                     "Watchlist" -> EmptyState(Icons.Outlined.Movie, "No movies saved yet", "Tap + on any movie to keep it here.", "Browse movies") { tab = "All" }
                     "Downloaded" -> EmptyState(Icons.Outlined.Download, "Nothing downloaded", "Downloaded movies play without internet.")
-                    else -> EmptyState(Icons.Outlined.Movie, "No movies yet", "Sync your Drive folder to load movies.", "Sync now") { vm.syncVideos() }
+                    else -> EmptyState(Icons.Outlined.Movie, "No movies yet", "Connect your Google Drive in Settings and choose your video folders.", "Sync now") { vm.syncVideos() }
                 }
             }
         } else LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, flixBottomPad), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -391,9 +391,7 @@ fun VideoDriveSettings() {
     var edit by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf(vm.driveVideoFolder) }
     var clear by remember { mutableStateOf(false) }
-    SettingsGroup("Google Drive · Videos") {
-        SettingsRow(Icons.Outlined.Folder, "Movie Archives Folder", vm.driveVideoFolder, tint = M.primary,
-            trailing = { Text("Change", style = Ty.labelLg, color = M.secondary) }) { name = vm.driveVideoFolder; edit = true }
+    SettingsGroup("Videos") {
         SettingsRow(Icons.Outlined.Sync, "Sync Now", "Re-scan Drive for new videos", tint = M.secondary,
             trailing = { if (vm.loading || vm.videoSyncing) CircularProgressIndicator(Modifier.size(20.dp), color = M.secondary, strokeWidth = 2.dp) else Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { vm.syncVideos() }
         SettingsRow(Icons.Outlined.Image, "Thumbnail Cache", "Free space used by artwork", tint = M.secondary,
@@ -423,7 +421,7 @@ fun FlixCategoriesScreen(nav: FlixNav) {
             Text("Categories", style = Ty.headlineLg, color = M.onSurface); Spacer(Modifier.width(10.dp)); Badge("${vm.topVideoFolders.size}")
         }
         if (vm.topVideoFolders.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            EmptyState(Icons.Outlined.Movie, "No categories yet", "Sync your Drive folders to organise movies.", "Sync now") { vm.syncVideos() }
+            EmptyState(Icons.Outlined.Movie, "No categories yet", "Connect your Google Drive in Settings and choose your video folders.", "Sync now") { vm.syncVideos() }
         } else LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, flixBottomPad), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(vm.topVideoFolders, key = { it.id }) { f ->
                 val tree = vm.videoFolderTree(f.id)

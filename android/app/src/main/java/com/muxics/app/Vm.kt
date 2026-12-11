@@ -167,9 +167,8 @@ class Vm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             videoSyncing = true
             try {
-                if (driveConns.any { it.roots.isNotEmpty() && !it.needsReconnect }) runCatching { api.driveSyncAll() }
                 val r = JSONObject(api.syncVideos(driveVideoFolder))
-                if (!r.optBoolean("found", true) && driveConns.isEmpty()) say("No Drive folder named \"${driveVideoFolder}\"", "error")
+                if (driveConns.isEmpty() && !quiet) say("Connect a Google Drive in Settings to load your videos", "info")
                 else if (!quiet) say("Videos synced: +${r.optInt("added")} new, ${r.optInt("removed")} removed", "success")
                 refresh(silent = true).join()
             } catch (e: CancellationException) { throw e } catch (e: Exception) { if (!quiet) fail(e) }
