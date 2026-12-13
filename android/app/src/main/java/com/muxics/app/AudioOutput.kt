@@ -3,6 +3,7 @@
 package com.muxics.app
 
 import android.Manifest
+import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioDeviceCallback
@@ -47,21 +48,50 @@ object AudioOutput {
 
     private fun kindOf(t: Int) = when (t) {
         AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> AudioOut.Kind.SPEAKER
-        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 26, 27, 30 -> AudioOut.Kind.BLUETOOTH   // 26/27: BLE headset/speaker, 30: BLE broadcast
+        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 26, 27 -> AudioOut.Kind.BLUETOOTH   // 26/27: BLE headset/speaker (exclude 30: BLE broadcast)
         AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_LINE_ANALOG -> AudioOut.Kind.WIRED
         AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_ACCESSORY -> AudioOut.Kind.USB
         AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_HDMI_ARC, AudioDeviceInfo.TYPE_DOCK -> AudioOut.Kind.OTHER
         else -> null
     }
 
+    @Suppress("MissingPermission")
+    private fun bondedNameMap(ctx: Context): Map<String, String> {
+        if (Build.VERSION.SDK_INT >= 31 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            return emptyMap()
+        }
+        return runCatching {
+            val bm = ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+            bm?.adapter?.bondedDevices?.associate { it.address.uppercase() to (it.name ?: "") }.orEmpty()
+        }.getOrDefault(emptyMap())
+    }
+
     fun refresh(ctx: Context) {
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val list = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).mapNotNull { d ->
+        val bonded = bondedNameMap(ctx)
+        val model = Build.MODEL.orEmpty().trim()
+        val raw = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).mapNotNull { d ->
             val k = kindOf(d.type) ?: return@mapNotNull null
-            // A2DP and SCO profiles of the same headset would show up twice; keep one row per name.
-            val name = if (k == AudioOut.Kind.SPEAKER) "Phone speaker" else d.productName?.toString()?.takeIf { it.isNotBlank() } ?: when (k) { AudioOut.Kind.BLUETOOTH -> "Bluetooth device"; AudioOut.Kind.WIRED -> "Wired headphones"; AudioOut.Kind.USB -> "USB audio"; else -> "External speaker" }
+            val addr = if (Build.VERSION.SDK_INT >= 28) d.address.orEmpty().uppercase() else ""
+            val rawName = d.productName?.toString()?.trim().orEmpty()
+            val isPhoneModel = model.isNotBlank() && rawName.equals(model, ignoreCase = true)
+            // Some OEM ROMs expose virtual/SCO routes with Build.MODEL (e.g. "V2545") and no Bluetooth address.
+            if (k != AudioOut.Kind.SPEAKER && isPhoneModel && addr.isBlank()) return@mapNotNull null
+            val resolvedBtName = if (k == AudioOut.Kind.BLUETOOTH) bonded[addr]?.takeIf { it.isNotBlank() } else null
+            val name = when {
+                k == AudioOut.Kind.SPEAKER -> "Phone speaker"
+                resolvedBtName != null -> resolvedBtName
+                rawName.isNotBlank() && !isPhoneModel -> rawName
+                k == AudioOut.Kind.BLUETOOTH -> "Bluetooth speaker"
+                k == AudioOut.Kind.WIRED -> "Wired headphones"
+                k == AudioOut.Kind.USB -> "USB audio"
+                else -> "External speaker"
+            }
             AudioOut(d.id, name, k, d)
-        }.distinctBy { it.kind to it.name }.sortedBy { it.kind.ordinal }
+        }
+        // Prefer A2DP / BLE over SCO when both exist for the same Bluetooth device, and keep one row per (kind, name).
+        val sortedByProfile = raw.sortedBy { if (it.info.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) 1 else 0 }
+        val list = sortedByProfile.distinctBy { it.kind to it.name }.sortedBy { it.kind.ordinal }
         devices = list
         if (preferredId != null && list.none { it.id == preferredId }) { preferredId = null; apply(PlayerHolder.get(ctx)) }   // chosen device went away
     }
@@ -128,10 +158,14 @@ fun AudioOutputSheet(onClose: () -> Unit) {
     Sheet(onClose) {
         Text("Play on", style = Ty.headlineSm, color = M.onSurface)
         Text("Choose where the sound comes out", style = Ty.labelMd, color = M.secondary, modifier = Modifier.padding(bottom = 10.dp))
-        OutputRow(Icons.Outlined.AutoMode, "Automatic", "Follows your connected devices", out.preferredId == null) { AudioOutput.select(ctx, null); onClose() }
+        val activeOut = out.active()
+        val autoSub = if (activeOut != null) "Playing on ${activeOut.name}" else "Follows your connected devices"
+        OutputRow(Icons.Outlined.AutoMode, "Automatic", autoSub, out.preferredId == null) { AudioOutput.select(ctx, null); onClose() }
         out.devices.forEach { d ->
-            val sub = when (d.kind) { AudioOut.Kind.SPEAKER -> "This phone"; AudioOut.Kind.BLUETOOTH -> "Bluetooth"; AudioOut.Kind.WIRED -> "Wired"; AudioOut.Kind.USB -> "USB"; else -> "External" }
-            OutputRow(d.kind.icon, d.name, sub, out.preferredId == d.id) { AudioOutput.select(ctx, d); onClose() }
+            val kindLabel = when (d.kind) { AudioOut.Kind.SPEAKER -> "This phone"; AudioOut.Kind.BLUETOOTH -> "Bluetooth"; AudioOut.Kind.WIRED -> "Wired"; AudioOut.Kind.USB -> "USB"; else -> "External" }
+            val isPlayingHere = activeOut?.id == d.id
+            val sub = if (isPlayingHere) "$kindLabel · Playing now" else kindLabel
+            OutputRow(d.kind.icon, d.name, sub, out.preferredId == d.id, active = isPlayingHere) { AudioOutput.select(ctx, d); onClose() }
         }
         if (!out.hasExternal) Text("No Bluetooth or wired device connected. Pair one in your phone's Bluetooth settings and it will appear here.", style = Ty.labelMd, color = M.outline, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
         if (!btOk) Text("Allow Bluetooth access to see your connected devices by name.", style = Ty.labelMd, color = M.secondary, modifier = Modifier.padding(top = 10.dp, start = 4.dp).clickable { ask.launch(Manifest.permission.BLUETOOTH_CONNECT) })
@@ -142,17 +176,19 @@ fun AudioOutputSheet(onClose: () -> Unit) {
 }
 
 @Composable
-private fun OutputRow(icon: ImageVector, title: String, sub: String, selected: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp)).background(if (selected) M.primaryContainer.copy(alpha = .3f) else Color.Transparent).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
+private fun OutputRow(icon: ImageVector, title: String, sub: String, selected: Boolean, active: Boolean = false, onClick: () -> Unit) {
+    val highlight = selected || active
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp)).background(if (highlight) M.primaryContainer.copy(alpha = if (selected) .3f else .16f) else Color.Transparent).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(if (selected) M.secondary else M.highest), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = if (selected) Color.White else M.onVariant, modifier = Modifier.size(22.dp))
+        Box(Modifier.size(40.dp).clip(CircleShape).background(if (highlight) M.secondary else M.highest), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = if (highlight) Color.White else M.onVariant, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = Ty.bodyLg, color = if (selected) M.secondary else M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sub, style = Ty.labelSm, color = M.outline)
+            Text(title, style = Ty.bodyLg, color = if (highlight) M.secondary else M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = Ty.labelSm, color = if (active) M.secondary else M.outline)
         }
         if (selected) Icon(Icons.Filled.Check, null, tint = M.secondary, modifier = Modifier.size(20.dp))
+        else if (active) Equalizer(M.secondary)
     }
 }

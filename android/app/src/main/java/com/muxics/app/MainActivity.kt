@@ -118,7 +118,7 @@ private fun Root() {
                 Box(Modifier.fillMaxSize().background(M.surface)) {
                     when (page) {
                         Route.Home -> HomeScreen(nav); Route.Library -> LibraryScreen(nav); Route.Playlists -> PlaylistsScreen(nav); Route.Settings -> SettingsScreen(onUpload = { nav.go(Route.Upload) })
-                        Route.Upload -> UploadScreen(nav); Route.Search -> SearchScreen(nav)
+                        Route.Upload -> UploadScreen(nav); Route.Search -> SearchScreen(nav); Route.Favourites -> FavouritesScreen(nav)
                         is Route.YouTubeCollection -> YouTubeMusicCollectionScreen(page.collection, nav)
                         is Route.Playlist -> PlaylistDetailScreen(page.id, nav); is Route.Folder -> FolderDetailScreen(page.id, nav); is Route.Group -> GroupDetailScreen(page.kind, page.key, nav)
                     }

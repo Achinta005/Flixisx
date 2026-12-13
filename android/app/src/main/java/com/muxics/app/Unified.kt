@@ -63,11 +63,11 @@ internal fun ytKind(type: YouTubeMusicFilter) = when (type) {
 @Composable
 internal fun rememberYtFeed(nav: Nav): List<YouTubeMusicSection>? {
     val vm = LocalVm.current
-    LaunchedEffect(vm.ytAccount) {
-        if (nav.ytFeed != null && nav.ytFeedFor == vm.ytAccount) return@LaunchedEffect
-        val taste = if (vm.ytAccount == null) null else try { parseYtTaste(vm.api.ytTaste()) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+    LaunchedEffect(vm.ytAccount, vm.ytFeedEpoch) {
+        if (nav.ytFeed != null && nav.ytFeedFor == vm.ytAccount && vm.ytFeedEpoch == 0) return@LaunchedEffect
+        val taste = if (vm.ytAccount == null) null else try { parseYtTaste(vm.api.ytTaste(refresh = vm.ytFeedEpoch > 0)) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         try {
-            val feed = homeSections(vm.youtubeMusic, vm.ytHistory.toList(), nav.ytTrending, taste)
+            val feed = homeSections(vm.youtubeMusic, vm.recentMix, nav.ytTrending, taste, vm.visibleTracks, vm.favSongs.toList())
             if (feed.isNotEmpty()) { nav.ytFeed = feed; nav.ytTaste = taste; nav.ytFeedFor = vm.ytAccount }
         } catch (e: CancellationException) { throw e } catch (_: Exception) {}
     }
@@ -189,6 +189,21 @@ fun HomeScreen(nav: Nav) {
         }
         if (vm.loaded && tracks.isEmpty() && playedTracks.isEmpty()) item { EmptyState(Icons.Outlined.LibraryMusic, "No songs yet", "Upload music, or search to play anything from YouTube.", "Upload media") { nav.go(Route.Upload) } }
         songRail("played", "Recently played", playedTracks, vm, more)
+        if (vm.favSongs.isNotEmpty() || vm.favPlaylistIds.isNotEmpty() || vm.favChannels.isNotEmpty()) {
+            rail("favourites", "Favourites", "See all", { nav.go(Route.Favourites) }) {
+                items(vm.favSongs.take(10), key = { "fs-" + it.id }) { t ->
+                    MediaCard(t, pb.current?.id == t.id, pb.isPlaying, { more(t) }) {
+                        if (t.youtubeVideoId != null) pb.playRadio(vm.youtubeMusic, t) else pb.playFrom(vm.favSongs, t, "Favourites")
+                    }
+                }
+                items(vm.playlists.filter { vm.isFavPlaylist(it.id) }.take(6), key = { "fp-" + it.id }) { p ->
+                    PlaylistCard(p, Modifier.width(144.dp)) { nav.go(Route.Playlist(p.id)) }
+                }
+                items(vm.favChannels.take(6), key = { "fc-" + it.url }) { c ->
+                    CollectionCard(c) { nav.go(Route.YouTubeCollection(c)) }
+                }
+            }
+        }
         feedRails(personal, vm, nav, more)
         songRail("added", "Recently added", recentTracks, vm, more, "See all") { nav.tab(Route.Library) }
         if (vm.playlists.isNotEmpty()) rail("playlists", "Your playlists", "See all", { nav.tab(Route.Playlists) }) {

@@ -184,7 +184,7 @@ class Api(private val prefs: Prefs) {
     // The linked Google/YouTube account belongs to the signed-in Flixisx account (the server knows who is asking).
     suspend fun ytStatus() = call("GET", "youtube/status")
     suspend fun ytLink(serverAuthCode: String) = call("POST", "youtube/link", JSONObject().put("serverAuthCode", serverAuthCode))
-    suspend fun ytTaste() = call("GET", "youtube/taste")
+    suspend fun ytTaste(refresh: Boolean = false) = call("GET", if (refresh) "youtube/taste?refresh=1" else "youtube/taste")
     suspend fun ytUnlink() = call("DELETE", "youtube/link")
 
     // The user's own Google Drive(s) for videos (separate from the server's storage; read-only).
@@ -222,12 +222,31 @@ class Api(private val prefs: Prefs) {
     suspend fun deletePlaylist(id: String) = call("DELETE", "playlists/$id")
     suspend fun addToPlaylist(id: String, trackIds: List<String>) =
         call("POST", "playlists/$id/tracks", JSONObject().put("trackIds", JSONArray(trackIds)))
-    /** Tells the server which songs were played (id + start time ms); it uses them to tune the daily AI mood playlists. */
-    suspend fun reportPlays(plays: List<Pair<String, Long>>) =
-        call("POST", "plays", JSONObject().put("plays", JSONArray(plays.map { JSONObject().put("trackId", it.first).put("at", it.second) })))
     suspend fun removeFromPlaylist(id: String, trackId: String) = call("DELETE", "playlists/$id/tracks/$trackId")
     suspend fun reorderPlaylist(id: String, trackIds: List<String>) =
         call("PATCH", "playlists/$id/order", JSONObject().put("trackIds", JSONArray(trackIds)))
+
+    suspend fun favourites() = call("GET", "favourites")
+    suspend fun toggleFavourite(
+        kind: String,
+        itemId: String,
+        title: String = "",
+        subtitle: String = "",
+        artwork: String = "",
+        duration: Int = 0,
+        url: String = "",
+    ) = call(
+        "POST",
+        "favourites/toggle",
+        JSONObject()
+            .put("kind", kind)
+            .put("itemId", itemId)
+            .put("title", title)
+            .put("subtitle", subtitle)
+            .put("artwork", artwork)
+            .put("duration", duration)
+            .put("url", url),
+    )
 
     suspend fun deleteTrack(id: String) = call("DELETE", "tracks/$id")
     suspend fun copyTrack(id: String, folderId: String) = call("POST", "tracks/$id/copy", JSONObject().put("targetFolderId", folderId))

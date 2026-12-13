@@ -208,7 +208,15 @@ class Vm(app: Application) : AndroidViewModel(app) {
         }
     }
     fun refreshDrives() { viewModelScope.launch { runCatching { api.driveList() }.onSuccess { driveConns = parseDrives(it) } } }
-    fun driveLinked() { say("Google Drive connected", "success"); refreshDrives() }
+    fun driveLinked(raw: String? = null) {
+        val conn = raw?.let { runCatching { parseDrives("[$it]").firstOrNull() }.getOrNull() }
+        if (conn != null && !conn.canUpload) {
+            say("Drive connected (read-only) — tap \"Allow uploads\" to enable uploads", "info")
+        } else {
+            say("Google Drive connected", "success")
+        }
+        refreshDrives()
+    }
     fun unlinkDrive(c: DriveConn) = viewModelScope.launch {
         runCatching { api.driveUnlink(c.id) }.onSuccess { say("Drive disconnected", "success"); refreshDrives(); refresh(silent = true) }.onFailure(::fail)
     }
@@ -253,22 +261,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     private fun markPlayed(t: Track) {
         recentOrder = (listOf(t.id) + recentOrder.filter { it != t.id }).take(50); prefs.recentMix = recentOrder
         if (t.youtubeVideoId != null) { recordYtPlay(t); return }
-        played = (listOf(t.id) + played.filter { it != t.id }).take(20); prefs.played = played; reportPlay(t)
-    }
-
-    // Listening behaviour for the server's AI mood playlists: batched, best-effort (a failed send is retried with the next batch).
-    private val pendingPlays = ArrayList<Pair<String, Long>>()
-    private var playFlush: Job? = null
-    private fun reportPlay(t: Track) {
-        pendingPlays.add(t.id to System.currentTimeMillis())
-        if (playFlush?.isActive == true) return
-        playFlush = viewModelScope.launch {
-            delay(30_000)
-            val batch = pendingPlays.take(100)
-            if (batch.isEmpty()) return@launch
-            if (runCatching { api.reportPlays(batch) }.isSuccess) pendingPlays.removeAll(batch.toSet())
-            else while (pendingPlays.size > 300) pendingPlays.removeAt(0)
-        }
+        played = (listOf(t.id) + played.filter { it != t.id }).take(20); prefs.played = played
     }
 
     init {
@@ -284,6 +277,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
             prefs.cache("tracks")?.let { tracks = parseTracks(it) }
             prefs.cache("folders")?.let { allFolders = parseFolders(it) }
             prefs.cache("playlists")?.let { playlists = parsePlaylists(it) }
+            prefs.cache("favourites")?.let { applyFavouritesJson(it) }
         }
         playback.restore(tracks)
         refresh(); if (authed) { refreshYt(); refreshDrives() }
@@ -303,14 +297,20 @@ class Vm(app: Application) : AndroidViewModel(app) {
         return viewModelScope.launch {
             if (!silent) loading = true
             try {
-                val (tr, fo, p) = coroutineScope {
-                    val t = async { api.tracks() }; val f = async { api.folders() }; val pl = async { runCatching { api.playlists() } }
-                    Triple(t.await(), f.await(), pl.await())
+                val (tr, fo, p, fav) = coroutineScope {
+                    val t = async { api.tracks() }; val f = async { api.folders() }
+                    val pl = async { runCatching { api.playlists() } }
+                    val fv = async { runCatching { api.favourites() } }
+                    listOf(t.await(), f.await(), pl.await(), fv.await())
                 }
-                tracks = parseTracks(tr); playback.restore(tracks); allFolders = parseFolders(fo)
-                prefs.putCache("tracks", tr); prefs.putCache("folders", fo)
-                p.getOrNull()?.let { playlists = parsePlaylists(it); prefs.putCache("playlists", it) }
-                if (p.isFailure && !offline && !silent) say("Playlists unavailable — the server may need updating", "error")
+                @Suppress("UNCHECKED_CAST") val pRes = p as Result<String>
+                @Suppress("UNCHECKED_CAST") val fvRes = fav as Result<String>
+                val trStr = tr as String; val foStr = fo as String
+                tracks = parseTracks(trStr); playback.restore(tracks); allFolders = parseFolders(foStr)
+                prefs.putCache("tracks", trStr); prefs.putCache("folders", foStr)
+                pRes.getOrNull()?.let { playlists = parsePlaylists(it); prefs.putCache("playlists", it) }
+                fvRes.getOrNull()?.let { applyFavouritesJson(it); prefs.putCache("favourites", it) }
+                if (pRes.isFailure && !offline && !silent) say("Playlists unavailable — the server may need updating", "error")
                 dl.syncLibrary(tracks)
                 offline = false; lastRefresh = SystemClock.elapsedRealtime()
             } catch (e: CancellationException) { throw e
@@ -348,10 +348,12 @@ class Vm(app: Application) : AndroidViewModel(app) {
     }
 
     // ── playlists ──
-    fun createPlaylist(name: String, desc: String, thenAdd: List<String> = emptyList(), done: (Playlist?) -> Unit = {}) = viewModelScope.launch {
+    fun createPlaylist(name: String, desc: String, thenAdd: List<Track> = emptyList(), done: (Playlist?) -> Unit = {}) = viewModelScope.launch {
         runCatching {
             val p = parsePlaylist(org.json.JSONObject(api.createPlaylist(name, desc)))
-            if (thenAdd.isNotEmpty()) api.addToPlaylist(p.id, thenAdd)
+            val (yt, lib) = thenAdd.partition { it.youtubeVideoId != null }
+            if (lib.isNotEmpty()) api.addToPlaylist(p.id, lib.map { it.id })
+            if (yt.isNotEmpty()) api.playlistYoutubeAdd(p.id, yt)
             p
         }.onSuccess { say("Playlist \"$name\" created", "success"); refresh(); done(it) }.onFailure { fail(it); done(null) }
     }
@@ -490,9 +492,96 @@ class Vm(app: Application) : AndroidViewModel(app) {
     /** Email/name of the linked Google account, null when none. */
     var ytAccount by mutableStateOf<String?>(null)
         private set
+    var ytFeedEpoch by mutableIntStateOf(0)
+        private set
     fun refreshYt() { viewModelScope.launch { runCatching { JSONObject(api.ytStatus()) }.onSuccess { ytAccount = if (it.optBoolean("connected")) it.optString("email").ifBlank { it.optString("name", "YouTube") } else null } } }
-    fun ytLinked(name: String) { ytAccount = name }
-    fun ytUnlink() { viewModelScope.launch { runCatching { api.ytUnlink() }.onSuccess { ytAccount = null; say("YouTube disconnected", "success") }.onFailure(::fail) } }
+    fun ytLinked(name: String) { ytAccount = name; ytFeedEpoch++ }
+    fun ytUnlink() { viewModelScope.launch { runCatching { api.ytUnlink() }.onSuccess { ytAccount = null; ytFeedEpoch++; say("YouTube disconnected", "success") }.onFailure(::fail) } }
+
+    // ── Favourites (songs, YouTube songs, playlists, YouTube channels) ──
+    val favSongs = mutableStateListOf<Track>()
+    val favPlaylistIds = mutableStateListOf<String>()
+    val favChannels = mutableStateListOf<YouTubeMusicResult.Collection>()
+
+    private fun applyFavouritesJson(raw: String) {
+        val o = JSONObject(raw)
+        val songs = o.optJSONArray("songs")?.let { parseTracks(it.toString()) }.orEmpty()
+        val pls = o.optJSONArray("playlistIds")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+        val chs = o.optJSONArray("channels")?.let { a ->
+            (0 until a.length()).map { a.getJSONObject(it) }.map { c ->
+                YouTubeMusicResult.Collection(
+                    url = c.optString("url"),
+                    title = c.optString("title"),
+                    subtitle = "Favourite channel",
+                    artwork = c.optString("artwork").ifBlank { null },
+                    type = YouTubeMusicFilter.CHANNELS,
+                )
+            }
+        }.orEmpty()
+        favSongs.clear(); favSongs.addAll(songs)
+        favPlaylistIds.clear(); favPlaylistIds.addAll(pls)
+        favChannels.clear(); favChannels.addAll(chs)
+    }
+
+    fun isFavSong(t: Track) = favSongs.any { it.id == t.id }
+    fun isFavPlaylist(id: String) = favPlaylistIds.contains(id)
+    fun isFavChannel(url: String) = favChannels.any { it.url == url }
+
+    fun toggleFavSong(t: Track) {
+        val was = isFavSong(t)
+        if (was) favSongs.removeAll { it.id == t.id } else favSongs.add(0, t)
+        say(if (was) "Removed from Favourites" else "Added to Favourites", "success")
+        viewModelScope.launch {
+            val isYt = t.youtubeVideoId != null
+            runCatching {
+                api.toggleFavourite(
+                    kind = if (isYt) "yt_song" else "song",
+                    itemId = t.youtubeVideoId ?: t.id,
+                    title = t.title,
+                    subtitle = t.artist,
+                    artwork = t.externalArtworkUrl.orEmpty(),
+                    duration = t.duration,
+                )
+            }.onFailure {
+                if (was) favSongs.add(0, t) else favSongs.removeAll { it.id == t.id }
+                fail(it)
+            }
+        }
+    }
+
+    fun toggleFavPlaylist(p: Playlist) {
+        val was = isFavPlaylist(p.id)
+        if (was) favPlaylistIds.remove(p.id) else favPlaylistIds.add(0, p.id)
+        say(if (was) "Removed from Favourites" else "Added to Favourites", "success")
+        viewModelScope.launch {
+            runCatching { api.toggleFavourite(kind = "playlist", itemId = p.id, title = p.name) }
+                .onFailure {
+                    if (was) favPlaylistIds.add(0, p.id) else favPlaylistIds.remove(p.id)
+                    fail(it)
+                }
+        }
+    }
+
+    fun toggleFavChannel(c: YouTubeMusicResult.Collection) {
+        val was = isFavChannel(c.url)
+        if (was) favChannels.removeAll { it.url == c.url } else favChannels.add(0, c)
+        say(if (was) "Removed channel from Favourites" else "Channel added to Favourites", "success")
+        viewModelScope.launch {
+            runCatching {
+                api.toggleFavourite(
+                    kind = "yt_channel",
+                    itemId = c.url,
+                    title = c.title,
+                    subtitle = "YouTube Channel",
+                    artwork = c.artwork.orEmpty(),
+                    url = c.url,
+                )
+            }.onFailure {
+                if (was) favChannels.add(0, c) else favChannels.removeAll { it.url == c.url }
+                fail(it)
+            }
+        }
+    }
 
     // ── YouTube play history (this phone only) ──
     /** Most recent first; feeds "Recently played" and the suggestions on the Explore home. */

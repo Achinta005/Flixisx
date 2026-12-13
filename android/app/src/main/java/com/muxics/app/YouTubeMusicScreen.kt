@@ -3,8 +3,10 @@ package com.muxics.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
@@ -72,8 +74,16 @@ internal fun YouTubeMusicCollectionScreen(collection: YouTubeMusicResult.Collect
         tabs = try { source.channelTabs(collection.url) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
         if (tab.isBlank()) tab = tabs.firstOrNull()?.id.orEmpty()
     }
+    val vm = LocalVm.current
     Column(Modifier.fillMaxSize().background(YT.bg)) {
-        TopBar(collection.title, onBack = { nav.back() })
+        TopBar(collection.title, onBack = { nav.back() }) {
+            if (isChannel) {
+                val fav = vm.isFavChannel(collection.url)
+                IconBtn(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, if (fav) "Unfavourite channel" else "Favourite channel", tint = if (fav) Color(0xFFFF4081) else YT.text) {
+                    vm.toggleFavChannel(collection)
+                }
+            }
+        }
         if (isChannel && tabs.size > 1) {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(tabs) { t -> YtChip(t.label, tab == t.id) { tab = t.id } }
@@ -101,29 +111,93 @@ private suspend fun radioFor(source: YouTubeMusicAdapter, cur: Track): List<Trac
 internal fun Playback.playRadio(source: YouTubeMusicAdapter, first: Track, lead: List<Track> = emptyList()) =
     play(listOf(first) + lead.filter { it.id != first.id }, 0, "YouTube", refill = { cur -> radioFor(source, cur) })
 
-/** Explore home: suggestions built from what was played here lately, then what's trending. */
-internal suspend fun homeSections(source: YouTubeMusicAdapter, history: List<Track>, trendingQuery: String, taste: YtTaste? = null): List<YouTubeMusicSection> =
+/** Explore home: smart suggestions built from playstyles (recent YouTube + library plays, favourite/top artists, liked songs) and trending. */
+internal suspend fun homeSections(
+    source: YouTubeMusicAdapter,
+    history: List<Track>,
+    trendingQuery: String,
+    taste: YtTaste? = null,
+    libraryTracks: List<Track> = emptyList(),
+    favSongs: List<Track> = emptyList(),
+): List<YouTubeMusicSection> =
     kotlinx.coroutines.coroutineScope {
-        // Seeds: what you play here, plus (when YouTube is connected) a rotating pick of your latest liked songs.
-        val likedSeeds = taste?.liked?.take(12)?.shuffled()?.take(3)?.mapNotNull { it.youtubeVideoId }.orEmpty()
-        val seeds = (history.take(3).mapNotNull { it.youtubeVideoId } + likedSeeds).distinct()
-        val played = history.mapNotNull { it.youtubeVideoId }.toSet()
-        val related = seeds.map { id ->
+        val ytRecent = history.filter { it.youtubeVideoId != null }
+        val libRecent = history.filter { it.youtubeVideoId == null }
+        val isKnownArtist: (String) -> Boolean = { a -> a.isNotBlank() && !a.equals("Unknown", true) && !a.equals("Unknown Artist", true) }
+
+        // Top artists from recent plays, favourites, and uploaded library.
+        val artistWeights = LinkedHashMap<String, Int>()
+        fun bumpArtist(a: String, w: Int) {
+            if (!isKnownArtist(a)) return
+            val key = a.trim().lowercase()
+            artistWeights[key] = (artistWeights[key] ?: 0) + w
+        }
+        history.take(15).forEach { bumpArtist(it.artist, 4) }
+        favSongs.take(15).forEach { bumpArtist(it.artist, 3) }
+        taste?.liked?.take(15)?.forEach { bumpArtist(it.artist, 2) }
+        libraryTracks.take(40).forEach { bumpArtist(it.artist, 1) }
+
+        val ytSeeds = (
+            ytRecent.take(4).mapNotNull { it.youtubeVideoId } +
+            favSongs.mapNotNull { it.youtubeVideoId }.shuffled().take(2) +
+            taste?.liked?.take(15)?.shuffled()?.take(3)?.mapNotNull { it.youtubeVideoId }.orEmpty()
+        ).distinct().take(7)
+
+        // Also seed from recent uploaded songs or top library artists so non-YouTube listening shapes suggestions too.
+        val searchSeeds = buildList {
+            libRecent.firstOrNull { isKnownArtist(it.artist) }?.let { add("${it.title} ${it.artist}") }
+            artistWeights.entries.sortedByDescending { it.value }.map { it.key }.take(2).forEach { add("$it songs") }
+        }.distinct().take(2)
+
+        val playedIds = history.mapNotNull { it.youtubeVideoId }.toSet()
+        val likedIds = taste?.liked?.mapNotNull { it.youtubeVideoId }?.toSet().orEmpty()
+        val skipIds = playedIds + likedIds
+
+        val relatedJobs = ytSeeds.map { id ->
             async { try { source.related(id) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } }
         }
-        val trending = async { try { source.search(trendingQuery, YouTubeMusicFilter.SONGS).results } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } }
-        val lists = related.map { it.await() }
-        // Interleave so every recent song contributes, drop what was already played.
-        val mixed = ArrayList<YouTubeMusicResult>()
-        for (i in 0 until (lists.maxOfOrNull { it.size } ?: 0)) lists.forEach { l -> l.getOrNull(i)?.let(mixed::add) }
-        val suggested = mixed.filterNot { r -> r is YouTubeMusicResult.Song && r.track.youtubeVideoId in played }
-            .distinctBy { it.key }.take(20)
+        val searchJobs = searchSeeds.map { q ->
+            async { try { source.search(q, YouTubeMusicFilter.SONGS).results } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } }
+        }
+        val trendingJob = async { try { source.search(trendingQuery, YouTubeMusicFilter.SONGS).results } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() } }
+
+        val candidateLists = relatedJobs.map { it.await() } + searchJobs.map { it.await() }
+
+        fun norm(s: String) = s.lowercase().replace(Regex("\\([^)]*\\)|\\[[^]]*]"), "").replace(Regex("[^a-z0-9]"), "")
+        data class Scored(val result: YouTubeMusicResult.Song, var score: Double)
+        val byKey = LinkedHashMap<String, Scored>()
+
+        candidateLists.forEach { list ->
+            list.filterIsInstance<YouTubeMusicResult.Song>().forEachIndexed { idx, r ->
+                val vid = r.track.youtubeVideoId ?: return@forEachIndexed
+                if (vid in skipIds) return@forEachIndexed
+                val dedupKey = norm(r.track.title).ifBlank { vid } + "|" + norm(r.track.artist)
+                val artistBoost = if (artistWeights.containsKey(r.track.artist.trim().lowercase())) 4.0 else 0.0
+                val rankScore = (20 - idx).coerceAtLeast(1) * 0.25 + artistBoost
+                val existing = byKey[dedupKey]
+                if (existing == null) byKey[dedupKey] = Scored(r, rankScore)
+                else existing.score += 3.0 + rankScore * 0.5
+            }
+        }
+
+        // Keep at most 2 songs per artist so suggestions stay diverse and fresh.
+        val perArtist = HashMap<String, Int>()
+        val suggested = byKey.values
+            .sortedByDescending { it.score }
+            .filter { s ->
+                val a = s.result.track.artist.trim().lowercase().ifBlank { s.result.key }
+                val n = perArtist[a] ?: 0
+                if (n >= 2) false else { perArtist[a] = n + 1; true }
+            }
+            .take(20)
+            .map { it.result }
+
         val seen = suggested.map { it.key }.toSet()
         buildList {
             if (taste != null && taste.liked.isNotEmpty()) add(YouTubeMusicSection("Your liked songs", taste.liked.take(20).map { YouTubeMusicResult.Song(it) }))
             if (suggested.isNotEmpty()) add(YouTubeMusicSection("Suggested for you", suggested))
             if (taste != null && taste.channels.isNotEmpty()) add(YouTubeMusicSection("Your channels", taste.channels.take(20)))
-            val hot = trending.await().filter { it.key !in seen && !(it is YouTubeMusicResult.Song && it.track.youtubeVideoId in played) }
+            val hot = trendingJob.await().filter { it.key !in seen && !(it is YouTubeMusicResult.Song && it.track.youtubeVideoId in playedIds) }
             if (hot.isNotEmpty()) add(YouTubeMusicSection("Trending now", hot))
         }
     }
@@ -455,6 +529,8 @@ internal fun YoutubeActionSheet(t: Track, onClose: () -> Unit) {
             Text(t.artist, style = Ty.labelMd, color = M.onVariant, modifier = Modifier.padding(bottom = 10.dp))
             if (vm.showPlayer) SheetAction(Icons.Outlined.Bedtime, "Sleep timer",
                 if (vm.playback.sleepActive) (if (vm.playback.sleepAtSongEnd) "Stops after this song" else "Stops in ${fmtTime(((vm.playback.sleepLeftMs ?: 0) + 999) / 1000)}") else "Stop playback after a while") { onClose(); ui.open(Req.SleepTimer) }
+            val isFav = vm.isFavSong(t)
+            SheetAction(if (isFav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, if (isFav) "Remove from Favourites" else "Add to Favourites") { vm.toggleFavSong(t); onClose() }
             SheetAction(Icons.AutoMirrored.Outlined.PlaylistPlay, "Play next", "Top of queue") { vm.playback.playNext(t); vm.say("Playing next", "success"); onClose() }
             SheetAction(Icons.Outlined.PlaylistAdd, "Add to playlist", "Mix it with your own music") { onClose(); ui.open(Req.AddToPlaylist(listOf(t))) }
             SheetAction(Icons.Outlined.QueueMusic, "Add to queue", "End of queue") { vm.playback.enqueue(t); vm.say("Added to queue", "success"); onClose() }

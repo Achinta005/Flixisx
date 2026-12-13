@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -32,7 +33,7 @@ import java.time.LocalTime
 
 sealed interface Route {
     data object Home : Route; data object Library : Route; data object Playlists : Route; data object Settings : Route
-    data object Upload : Route; data object Search : Route
+    data object Upload : Route; data object Search : Route; data object Favourites : Route
     data class YouTubeCollection(val collection: YouTubeMusicResult.Collection) : Route
     data class Playlist(val id: String) : Route; data class Folder(val id: String) : Route
     /** kind = "artist" | "album" */
@@ -254,7 +255,11 @@ fun PlaylistsScreen(nav: Nav) {
                 }
             }
             item(span = { GridItemSpan(2) }) {
-                SettingsGroup("Create") { SettingsRow(Icons.Filled.Add, "New playlist", "Group your favourite songs", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { ui.open(Req.CreatePlaylist()) } }
+                val favCount = vm.favSongs.size + vm.favPlaylistIds.size + vm.favChannels.size
+                SettingsGroup("Create & Favourites") {
+                    SettingsRow(Icons.Filled.Add, "New playlist", "Group your favourite songs", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { ui.open(Req.CreatePlaylist()) }
+                    SettingsRow(Icons.Filled.Favorite, "Favourites", if (favCount == 0) "Songs, playlists & YouTube channels" else "$favCount saved", tint = Color(0xFFFF4081), trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { nav.go(Route.Favourites) }
+                }
             }
             if (vm.playlists.isEmpty()) item(span = { GridItemSpan(2) }) { EmptyState(Icons.Outlined.QueueMusic, "No playlists yet", "Create one above and mix songs from your library and YouTube.") }
             else {
@@ -284,8 +289,8 @@ fun PlaylistsScreen(nav: Nav) {
 @Composable
 fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth()) {
-        Text(title.uppercase(), style = Ty.labelSm, color = M.outline, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(M.container).padding(vertical = 6.dp), content = content)
+        Text(title, style = Ty.labelLg, color = M.onVariant, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(M.container).border(1.dp, M.outlineVariant.copy(alpha = .65f), RoundedCornerShape(20.dp)).padding(vertical = 6.dp), content = content)
     }
 }
 
@@ -313,40 +318,107 @@ fun StatCell(value: String, label: String, modifier: Modifier) {
     }
 }
 
-/** One settings page for the whole app: server, then Music settings, then Movies settings. */
+/** One settings page for the whole app: search/filter + Account, Drive, Library, Offline, Updates & About. */
 @Composable
 fun SettingsScreen(onUpload: () -> Unit) {
     val vm = LocalVm.current
     val songs = vm.visibleTracks
     val usedBytes = remember(songs) { songs.sumOf { it.size } }
     var clearCache by remember { mutableStateOf(false) }
+    var q by rememberSaveable { mutableStateOf("") }
+    var filterTab by rememberSaveable { mutableIntStateOf(0) } // 0 All, 1 Accounts, 2 Drive, 3 Library, 4 Offline, 5 About
     val ctx = androidx.compose.ui.platform.LocalContext.current
     if (clearCache) Confirm("Clear thumbnail cache?", "Artwork will be downloaded again when needed.", "Clear", {
         coil.Coil.imageLoader(ctx).run { memoryCache?.clear(); diskCache?.clear() }; vm.say("Thumbnail cache cleared", "success")
     }) { clearCache = false }
-    // Four plain groups: who you are → where your media lives → how the app behaves → about.
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        item { Text("Settings", style = Ty.headlineLg, color = M.onSurface, modifier = Modifier.padding(start = 4.dp, top = 4.dp)) }
-        item { AccountGroup(vm) }
-        item { DriveAccountsGroup(vm) }
+
+    val needle = q.trim().lowercase()
+    fun showSection(idx: Int, vararg keywords: String): Boolean {
+        if (filterTab != 0 && filterTab != idx) return false
+        if (needle.isEmpty()) return true
+        return keywords.any { it.contains(needle) }
+    }
+
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp, 10.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
-            SettingsGroup("Library") {
-                SettingsRow(Icons.Outlined.LibraryMusic, "${songs.size} songs · ${vm.playlists.size} playlists · ${vm.visibleVideos.size} videos", fmtSize(usedBytes) + " of music", tint = M.primary)
-                SettingsRow(Icons.Outlined.CloudUpload, "Upload", "Music or videos from your phone", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }, onClick = onUpload)
-                SettingsRow(Icons.Outlined.Sync, "Refresh library", "Fetch the latest songs, videos and playlists", tint = M.secondary,
-                    trailing = { if (vm.loading) CircularProgressIndicator(Modifier.size(20.dp), color = M.secondary, strokeWidth = 2.dp) else Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { vm.refresh() }
-                SettingsRow(Icons.Outlined.Image, "Clear thumbnail cache", "Free space used by artwork", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { clearCache = true }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Settings", style = Ty.headlineLg, color = M.onSurface)
+                val statusColor = if (vm.offline) M.error else Color(0xFF22C55E)
+                Row(
+                    Modifier.clip(CircleShape).background(statusColor.copy(alpha = .14f)).border(1.dp, statusColor.copy(alpha = .35f), CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(statusColor))
+                    Text(if (vm.offline) "Offline" else "Connected", style = Ty.labelSm, color = statusColor)
+                }
             }
         }
-        item { OfflineSettingsCard() }
-        item { UpdateSettingsGroup() }
         item {
-            SettingsGroup("About") {
-                SettingsRow(
-                    if (vm.offline) Icons.Outlined.CloudOff else Icons.Outlined.CloudDone, if (vm.offline) "Can't reach server" else "Server connected",
-                    if (vm.offline) "Showing your last synced library" else vm.serverUrl.removePrefix("https://"), tint = if (vm.offline) M.error else M.success,
-                )
-                SettingsRow(Icons.Outlined.Info, "Flix ${BuildConfig.VERSION_NAME}", "Your personal cloud media player", tint = M.primary)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(16.dp)).background(M.container).border(1.dp, M.outlineVariant.copy(alpha = .65f), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Search, null, tint = M.outline, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = q,
+                        onValueChange = { q = it },
+                        singleLine = true,
+                        textStyle = Ty.bodyMd.copy(color = M.onSurface),
+                        cursorBrush = SolidColor(M.secondary),
+                        modifier = Modifier.weight(1f),
+                        decorationBox = { inner -> if (q.isEmpty()) Text("Search settings, accounts, storage…", style = Ty.bodyMd, color = M.outline, maxLines = 1); inner() },
+                    )
+                    if (q.isNotEmpty()) Icon(Icons.Filled.Close, "Clear", tint = M.outline, modifier = Modifier.size(18.dp).clickable { q = "" })
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val tabs = listOf("All", "Accounts", "Drive", "Library", "Offline", "About")
+                    items(tabs.size) { i -> Chip(tabs[i], filterTab == i) { filterTab = i } }
+                }
+            }
+        }
+        if (showSection(1, "account", "sign out", "youtube", "connect", "email", "profile")) {
+            item { AccountGroup(vm) }
+        }
+        if (showSection(2, "drive", "google", "storage", "upload", "permission", "folder", "sync", "video")) {
+            item { DriveAccountsGroup(vm) }
+        }
+        if (showSection(3, "library", "media", "songs", "playlists", "videos", "upload", "refresh", "cache", "thumbnail")) {
+            item {
+                SettingsGroup("Library & Media") {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        StatCell("${songs.size}", "Songs", Modifier.weight(1f))
+                        Box(Modifier.width(1.dp).height(26.dp).background(M.outlineVariant.copy(alpha = .6f)))
+                        StatCell("${vm.playlists.size}", "Playlists", Modifier.weight(1f))
+                        Box(Modifier.width(1.dp).height(26.dp).background(M.outlineVariant.copy(alpha = .6f)))
+                        StatCell("${vm.visibleVideos.size}", "Videos", Modifier.weight(1f))
+                        Box(Modifier.width(1.dp).height(26.dp).background(M.outlineVariant.copy(alpha = .6f)))
+                        StatCell(fmtSize(usedBytes), "Size", Modifier.weight(1f))
+                    }
+                    HorizontalDivider(color = M.outlineVariant.copy(alpha = .5f), modifier = Modifier.padding(horizontal = 14.dp))
+                    SettingsRow(Icons.Outlined.CloudUpload, "Upload media", "Music or videos from your phone", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }, onClick = onUpload)
+                    SettingsRow(Icons.Outlined.Sync, "Refresh library", "Fetch the latest songs, videos and playlists", tint = M.secondary,
+                        trailing = { if (vm.loading) CircularProgressIndicator(Modifier.size(20.dp), color = M.secondary, strokeWidth = 2.dp) else Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { vm.refresh() }
+                    SettingsRow(Icons.Outlined.Image, "Clear thumbnail cache", "Free space used by artwork", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { clearCache = true }
+                }
+            }
+        }
+        if (showSection(4, "offline", "download", "wifi", "wi-fi", "cache", "storage", "selective", "full")) {
+            item { OfflineSettingsCard() }
+        }
+        if (showSection(5, "update", "version", "about", "server", "flix", "check")) {
+            item { UpdateSettingsGroup() }
+            item {
+                SettingsGroup("About") {
+                    SettingsRow(
+                        if (vm.offline) Icons.Outlined.CloudOff else Icons.Outlined.CloudDone, if (vm.offline) "Can't reach server" else "Server connected",
+                        if (vm.offline) "Showing your last synced library" else vm.serverUrl.removePrefix("https://"), tint = if (vm.offline) M.error else Color(0xFF22C55E),
+                    )
+                    HorizontalDivider(color = M.outlineVariant.copy(alpha = .5f), modifier = Modifier.padding(horizontal = 14.dp))
+                    SettingsRow(Icons.Outlined.Info, "Flix ${BuildConfig.VERSION_NAME}", "Your personal cloud media player", tint = M.primary)
+                }
             }
         }
     }
@@ -372,5 +444,73 @@ fun SelectionBar(picked: List<Track>, modifier: Modifier = Modifier, clear: () -
         GradientButton("Playlist", Icons.Outlined.PlaylistAdd, Modifier.weight(1f), compact = true) { ui.open(Req.AddToPlaylist(picked) { clear() }) }
         SoftButton("Move / Copy", Icons.Outlined.DriveFileMove, Modifier.weight(1.2f), compact = true) { ui.open(Req.MoveCopyTracks(picked) { clear() }) }
         SoftButton("${picked.size}", Icons.Outlined.DeleteOutline, danger = true, compact = true) { ui.open(Req.DeleteTracks(picked) { clear() }) }
+    }
+}
+
+@Composable
+fun FavouritesScreen(nav: Nav) {
+    val vm = LocalVm.current; val pb = vm.playback; val ui = LocalUi.current
+    var tab by rememberSaveable { mutableIntStateOf(0) } // 0 All, 1 Songs, 2 Playlists, 3 Channels
+    var menuFor by remember { mutableStateOf<Track?>(null) }
+    menuFor?.let { YoutubeActionSheet(it) { menuFor = null } }
+    val more: (Track) -> Unit = { if (it.youtubeVideoId != null) menuFor = it else ui.open(Req.TrackMenu(it)) }
+    val favPlaylists = remember(vm.playlists, vm.favPlaylistIds.size) { vm.playlists.filter { vm.isFavPlaylist(it.id) } }
+    val total = vm.favSongs.size + favPlaylists.size + vm.favChannels.size
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Favourites", { nav.back() })
+        if (total > 0) {
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { Chip("All ($total)", tab == 0) { tab = 0 } }
+                item { Chip("Songs (${vm.favSongs.size})", tab == 1) { tab = 1 } }
+                item { Chip("Playlists (${favPlaylists.size})", tab == 2) { tab = 2 } }
+                item { Chip("Channels (${vm.favChannels.size})", tab == 3) { tab = 3 } }
+            }
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (total == 0) {
+                item { EmptyState(Icons.Outlined.FavoriteBorder, "No favourites yet", "Tap the heart icon on any song, playlist, or YouTube channel to save it here.") }
+            } else {
+                if ((tab == 0 || tab == 1) && vm.favSongs.isNotEmpty()) {
+                    item { Text("FAVOURITE SONGS", style = Ty.labelSm, color = M.outline, modifier = Modifier.padding(start = 8.dp, top = 4.dp)) }
+                    items(vm.favSongs, key = { "fs-" + it.id }) { t ->
+                        TrackRow(t, playing = pb.current?.id == t.id && pb.isPlaying, card = true, onClick = {
+                            if (t.youtubeVideoId != null) pb.playRadio(vm.youtubeMusic, t) else pb.playFrom(vm.favSongs, t, "Favourites")
+                        }, onMore = { more(t) })
+                    }
+                }
+                if ((tab == 0 || tab == 2) && favPlaylists.isNotEmpty()) {
+                    item { Text("FAVOURITE PLAYLISTS", style = Ty.labelSm, color = M.outline, modifier = Modifier.padding(start = 8.dp, top = 8.dp)) }
+                    items(favPlaylists, key = { "fp-" + it.id }) { p ->
+                        SettingsRow(Icons.Outlined.QueueMusic, p.name, tracksLabel(p.trackCount), tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) {
+                            nav.go(Route.Playlist(p.id))
+                        }
+                    }
+                }
+                if ((tab == 0 || tab == 3) && vm.favChannels.isNotEmpty()) {
+                    item { Text("FAVOURITE CHANNELS", style = Ty.labelSm, color = M.outline, modifier = Modifier.padding(start = 8.dp, top = 8.dp)) }
+                    items(vm.favChannels, key = { "fc-" + it.url }) { c ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(M.container).clickable { nav.go(Route.YouTubeCollection(c)) }.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(48.dp).clip(CircleShape).background(M.high), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Outlined.Person, null, tint = M.outline, modifier = Modifier.size(24.dp))
+                                if (c.artwork != null) coil.compose.AsyncImage(c.artwork, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(c.title, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("YouTube Channel", style = Ty.labelMd, color = M.onVariant)
+                            }
+                            IconBtn(Icons.Filled.Favorite, "Unfavourite channel", tint = Color(0xFFFF4081)) { vm.toggleFavChannel(c) }
+                        }
+                    }
+                }
+                if ((tab == 1 && vm.favSongs.isEmpty()) || (tab == 2 && favPlaylists.isEmpty()) || (tab == 3 && vm.favChannels.isEmpty())) {
+                    item { EmptyState(Icons.Outlined.FavoriteBorder, "Nothing here yet", "Favourite items of this type will appear here.") }
+                }
+            }
+        }
     }
 }

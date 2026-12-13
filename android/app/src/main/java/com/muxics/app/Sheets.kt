@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -15,7 +18,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Every sheet / dialog the app can show, requested from anywhere via LocalUi. */
@@ -55,6 +64,8 @@ fun SheetHost(req: Req?, close: () -> Unit) {
                         Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { Badge(fmtSize(t.size), M.outline) } }
                 }
                 if (fromPlayer) SheetAction(Icons.Outlined.Bedtime, "Sleep timer", if (pb.sleepActive) (if (pb.sleepAtSongEnd) "Stops after this song" else "Stops in ${fmtTime(((pb.sleepLeftMs ?: 0) + 999) / 1000)}") else "Stop playback after a while") { close(); ui.open(Req.SleepTimer) }
+                val isFav = vm.isFavSong(t)
+                SheetAction(if (isFav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, if (isFav) "Remove from Favourites" else "Add to Favourites") { vm.toggleFavSong(t); close() }
                 SheetAction(Icons.Outlined.PlaylistPlay, "Play next", "Top of queue") { pb.playNext(t); vm.say("Playing next", "success"); close() }
                 SheetAction(Icons.Outlined.QueueMusic, "Add to queue", "End of queue") { pb.enqueue(t); vm.say("Added to queue", "success"); close() }
                 SheetAction(Icons.Outlined.PlaylistAdd, "Add to playlist") { close(); ui.open(Req.AddToPlaylist(listOf(t))) }
@@ -104,7 +115,7 @@ fun SheetHost(req: Req?, close: () -> Unit) {
                 Field(name, { name = it }, "Playlist name"); Spacer(Modifier.height(10.dp))
                 Field(desc, { desc = it }, "Description (optional)", singleLine = false, minLines = 2); Spacer(Modifier.height(16.dp))
                 GradientButton(if (busy) "Creating…" else "Create playlist", Icons.Filled.Add, Modifier.fillMaxWidth(), enabled = name.isNotBlank() && !busy) {
-                    busy = true; vm.createPlaylist(name.trim(), desc.trim(), req.thenAdd.map { it.id }) { ok -> busy = false; if (ok != null) { req.done(); close() } }
+                    busy = true; vm.createPlaylist(name.trim(), desc.trim(), req.thenAdd) { ok -> busy = false; if (ok != null) { req.done(); close() } }
                 }
             }
         }
@@ -151,6 +162,8 @@ fun SheetHost(req: Req?, close: () -> Unit) {
             val ui = LocalUi.current
             Sheet(close) {
                 Text(req.p.name, style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 10.dp))
+                val isFav = vm.isFavPlaylist(req.p.id)
+                SheetAction(if (isFav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, if (isFav) "Remove from Favourites" else "Add to Favourites") { vm.toggleFavPlaylist(req.p); close() }
                 SheetAction(Icons.Outlined.Edit, "Rename") { close(); ui.open(Req.RenamePlaylist(req.p)) }
                 SheetAction(Icons.Outlined.DeleteOutline, "Delete playlist", "Songs stay in your library", danger = true) { close(); ui.open(Req.DeletePlaylist(req.p, req.onDeleted)) }
             }
@@ -164,21 +177,7 @@ fun SheetHost(req: Req?, close: () -> Unit) {
             }
         }
         is Req.DeletePlaylist -> Confirm("Delete \"${req.p.name}\"?", "This can't be undone. The songs themselves stay in your library.", "Delete playlist", { vm.deletePlaylist(req.p, req.done) }, close)
-        is Req.AddSongsPicker -> {
-            val chosen = remember { mutableStateListOf<String>() }
-            val inPl = remember { mutableStateOf<Set<String>>(emptySet()) }
-            LaunchedEffect(Unit) { vm.playlistDetail(req.p.id).onSuccess { d -> inPl.value = d.tracks.map { it.id }.toSet() } }
-            Sheet(close) {
-                Text("Add songs to ${req.p.name}", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 10.dp))
-                LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                    items(vm.visibleTracks.filter { it.id !in inPl.value }, key = { it.id }) { t ->
-                        TrackRow(t, selectMode = true, selected = t.id in chosen, onClick = { if (t.id in chosen) chosen.remove(t.id) else chosen.add(t.id) })
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                GradientButton(if (chosen.isEmpty()) "Select songs" else "Add ${chosen.size} song(s)", Icons.Filled.Add, Modifier.fillMaxWidth(), enabled = chosen.isNotEmpty()) { vm.addToPlaylist(req.p, chosen.toList()); close() }
-            }
-        }
+        is Req.AddSongsPicker -> AddSongsPickerSheet(req.p, close)
         Req.CreateFolder -> {
             var name by remember { mutableStateOf("") }
             Sheet(close) {
@@ -318,6 +317,224 @@ fun RingtoneSheet(t: Track, close: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+
+/** Picker for adding both uploaded library tracks and YouTube searched songs (with live suggestions) to a playlist. */
+@Composable
+private fun AddSongsPickerSheet(p: Playlist, close: () -> Unit) {
+    val vm = LocalVm.current
+    val focusManager = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    val chosen = remember { mutableStateMapOf<String, Track>() }
+    var inPl by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var tab by remember { mutableIntStateOf(0) } // 0 = Library, 1 = YouTube
+    var libQuery by remember { mutableStateOf("") }
+    var ytQuery by remember { mutableStateOf("") }
+    var submittedYtQuery by remember { mutableStateOf("") }
+    var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var ytResults by remember { mutableStateOf<List<Track>>(emptyList()) }
+    var ytSearching by remember { mutableStateOf(false) }
+    var ytErr by remember { mutableStateOf<String?>(null) }
+    var searchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    LaunchedEffect(p.id) {
+        vm.playlistDetail(p.id).onSuccess { d -> inPl = d.tracks.map { it.id }.toSet() }
+    }
+
+    fun runYtSearch(raw: String) {
+        val q = raw.trim()
+        if (q.isBlank()) return
+        ytQuery = q
+        submittedYtQuery = q
+        suggestions = emptyList()
+        focusManager.clearFocus()
+        searchJob?.cancel()
+        searchJob = scope.launch {
+            ytSearching = true
+            ytErr = null
+            try {
+                val page = vm.youtubeMusic.search(q, YouTubeMusicFilter.SONGS)
+                ytResults = page.results.filterIsInstance<YouTubeMusicResult.Song>().map { it.track }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ytResults = emptyList()
+                ytErr = e.friendly()
+            } finally {
+                ytSearching = false
+            }
+        }
+    }
+
+    LaunchedEffect(tab, ytQuery) {
+        if (tab != 1) return@LaunchedEffect
+        val q = ytQuery.trim()
+        if (q.isBlank()) {
+            suggestions = emptyList()
+            submittedYtQuery = ""
+            ytResults = emptyList()
+            ytErr = null
+            return@LaunchedEffect
+        }
+        if (q == submittedYtQuery) return@LaunchedEffect
+        delay(220)
+        suggestions = try {
+            vm.youtubeMusic.suggestions(q)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    Sheet(close) {
+        Text("Add songs to ${p.name}", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 10.dp))
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Library", tab == 0) { tab = 0 }
+            Chip("YouTube", tab == 1) { tab = 1 }
+        }
+
+        val activeQuery = if (tab == 0) libQuery else ytQuery
+        Row(
+            Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(M.high).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Search, null, tint = M.outline, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            BasicTextField(
+                value = activeQuery,
+                onValueChange = { if (tab == 0) libQuery = it else ytQuery = it },
+                singleLine = true,
+                textStyle = Ty.bodyMd.copy(color = M.onSurface),
+                cursorBrush = SolidColor(M.secondary),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    if (tab == 1) runYtSearch(ytQuery) else focusManager.clearFocus()
+                }),
+                modifier = Modifier.weight(1f),
+                decorationBox = { inner ->
+                    if (activeQuery.isEmpty()) {
+                        Text(
+                            if (tab == 0) "Filter uploaded songs…" else "Search YouTube songs…",
+                            style = Ty.bodyMd,
+                            color = M.outline,
+                            maxLines = 1,
+                        )
+                    }
+                    inner()
+                },
+            )
+            if (activeQuery.isNotEmpty()) {
+                Icon(
+                    Icons.Filled.Close,
+                    "Clear",
+                    tint = M.outline,
+                    modifier = Modifier.size(18.dp).clickable {
+                        if (tab == 0) libQuery = "" else ytQuery = ""
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        if (tab == 0) {
+            val needle = libQuery.trim().lowercase()
+            val libTracks = remember(vm.visibleTracks, inPl, needle) {
+                vm.visibleTracks.filter {
+                    it.id !in inPl && (needle.isEmpty() || it.title.lowercase().contains(needle) || it.artist.lowercase().contains(needle) || it.album.lowercase().contains(needle))
+                }
+            }
+            LazyColumn(Modifier.heightIn(min = 180.dp, max = 360.dp)) {
+                if (libTracks.isEmpty()) {
+                    item {
+                        EmptyState(
+                            Icons.Outlined.MusicNote,
+                            if (needle.isEmpty()) "No more library songs" else "No matches",
+                            if (needle.isEmpty()) "All your uploaded songs are already in this playlist, or switch to YouTube." else "Try another search or switch to YouTube.",
+                        )
+                    }
+                } else {
+                    items(libTracks, key = { it.id }) { t ->
+                        TrackRow(t, selectMode = true, selected = t.id in chosen, onClick = {
+                            if (t.id in chosen) chosen.remove(t.id) else chosen[t.id] = t
+                        })
+                    }
+                }
+            }
+        } else {
+            val showSuggestions = suggestions.isNotEmpty() && ytQuery.trim() != submittedYtQuery
+            val quickYt = remember(vm.ytSaved.size, vm.ytHistory.size, inPl) {
+                (vm.ytSaved + vm.ytHistory).distinctBy { it.id }.filter { it.id !in inPl }
+            }
+            LazyColumn(Modifier.heightIn(min = 180.dp, max = 360.dp)) {
+                when {
+                    showSuggestions -> {
+                        items(suggestions, key = { it }) { s ->
+                            Row(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { runYtSearch(s) }.padding(horizontal = 8.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Outlined.Search, null, tint = M.outline, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(12.dp))
+                                Text(s, style = Ty.bodyMd, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                Icon(
+                                    Icons.Filled.NorthWest,
+                                    "Use suggestion",
+                                    tint = M.outline,
+                                    modifier = Modifier.size(18.dp).clickable { ytQuery = s },
+                                )
+                            }
+                        }
+                    }
+                    ytSearching -> {
+                        item {
+                            Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = M.secondary)
+                            }
+                        }
+                    }
+                    ytErr != null -> {
+                        item { EmptyState(Icons.Outlined.CloudOff, "YouTube search failed", ytErr!!, "Retry") { runYtSearch(ytQuery) } }
+                    }
+                    submittedYtQuery.isNotBlank() -> {
+                        val visible = ytResults.filter { it.id !in inPl }
+                        if (visible.isEmpty()) {
+                            item { EmptyState(Icons.Outlined.SearchOff, "No songs found", "Try another query on YouTube.") }
+                        } else {
+                            items(visible, key = { it.id }) { t ->
+                                TrackRow(t, selectMode = true, selected = t.id in chosen, onClick = {
+                                    if (t.id in chosen) chosen.remove(t.id) else chosen[t.id] = t
+                                })
+                            }
+                        }
+                    }
+                    quickYt.isNotEmpty() -> {
+                        item { Text("RECENT & SAVED ON YOUTUBE", style = Ty.labelSm, color = M.outline, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp)) }
+                        items(quickYt, key = { it.id }) { t ->
+                            TrackRow(t, selectMode = true, selected = t.id in chosen, onClick = {
+                                if (t.id in chosen) chosen.remove(t.id) else chosen[t.id] = t
+                            })
+                        }
+                    }
+                    else -> {
+                        item { EmptyState(Icons.Outlined.Search, "Search YouTube", "Type a song or artist name above to see suggestions and add tracks.") }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        GradientButton(
+            if (chosen.isEmpty()) "Select songs" else "Add ${chosen.size} song(s)",
+            Icons.Filled.Add,
+            Modifier.fillMaxWidth(),
+            enabled = chosen.isNotEmpty(),
+        ) {
+            vm.addTracksToPlaylist(p, chosen.values.toList())
+            close()
         }
     }
 }

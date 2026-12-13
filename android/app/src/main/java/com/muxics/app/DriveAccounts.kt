@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -39,7 +40,7 @@ internal fun rememberDriveConnector(vm: Vm, onError: (String) -> Unit): DriveCon
     val scope = rememberCoroutineScope()
     val link = { code: String ->
         scope.launch {
-            try { vm.api.driveLink(code); vm.driveLinked() }
+            try { val res = vm.api.driveLink(code); vm.driveLinked(res) }
             catch (e: CancellationException) { throw e } catch (e: Exception) { onError(e.message ?: "Couldn’t connect Google Drive") }
         }
     }
@@ -83,31 +84,95 @@ internal fun DriveAccountsGroup(vm: Vm) {
     val ctx = LocalContext.current
     val connector = rememberDriveConnector(vm) { android.widget.Toast.makeText(ctx, it, android.widget.Toast.LENGTH_LONG).show() }
     var managing by remember { mutableStateOf<String?>(null) }
+    var pickingFor by remember { mutableStateOf<String?>(null) }
     vm.driveConns.firstOrNull { it.id == managing }?.let { DriveManageDialog(vm, it, connector) { managing = null } }
-    SettingsGroup("Google Drive") {
-        if (vm.driveConns.isEmpty()) SettingsRow(Icons.Outlined.CloudQueue, "Connect Google Drive", "Use your own Drive for videos", tint = M.secondary,
+    vm.driveConns.firstOrNull { it.id == pickingFor }?.let { DriveFolderPicker(vm, it) { pickingFor = null } }
+    SettingsGroup("Google Drive Storage") {
+        if (vm.driveConns.isEmpty()) SettingsRow(Icons.Outlined.CloudQueue, "Connect Google Drive", "Grants read & upload access in one step", tint = M.secondary,
             trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { connector.connect() }
         vm.driveConns.forEach { c ->
-            Column(Modifier.fillMaxWidth().clickable { managing = c.id }.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(M.high).border(1.dp, M.outlineVariant.copy(alpha = .5f), RoundedCornerShape(16.dp)).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Cloud, null, tint = if (c.needsReconnect) M.error else M.secondary, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(12.dp))
+                    Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background((if (c.needsReconnect) M.error else M.secondary).copy(alpha = .14f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.Cloud, null, tint = if (c.needsReconnect) M.error else M.secondary, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(c.email, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (c.needsReconnect) "Access revoked · tap to reconnect" else "${c.videos} videos", style = Ty.labelSm, color = if (c.needsReconnect) M.error else M.outline)
+                        val folderSub = if (c.roots.isEmpty()) "No video folder chosen" else "${c.roots.size} folder(s): " + c.roots.joinToString(", ") { it.name }
+                        Text(
+                            if (c.needsReconnect) "Reconnect required" else "${c.videos} videos · $folderSub",
+                            style = Ty.labelSm,
+                            color = if (c.needsReconnect) M.error else M.onVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    if (vm.driveBusy || c.syncing) CircularProgressIndicator(Modifier.size(20.dp), color = M.secondary, strokeWidth = 2.dp)
-                    else if (!c.needsReconnect) Text("Sync", style = Ty.labelLg, color = M.secondary, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { vm.syncDrive(c) }.padding(horizontal = 10.dp, vertical = 6.dp))
+                    if (!c.needsReconnect && c.canUpload) {
+                        val green = Color(0xFF22C55E)
+                        Text("Uploads enabled", style = Ty.labelSm, color = green, modifier = Modifier.clip(CircleShape).background(green.copy(alpha = .14f)).padding(horizontal = 8.dp, vertical = 4.dp))
+                    }
+                }
+                if (!c.needsReconnect && !c.canUpload) {
+                    val amber = Color(0xFFF59E0B)
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(amber.copy(alpha = .14f)).border(1.dp, amber.copy(alpha = .35f), RoundedCornerShape(12.dp)).clickable { connector.connect() }.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.CloudUpload, null, tint = amber, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(8.dp))
+                        Text("Upload permission needed — tap to grant", style = Ty.labelMd, color = amber, modifier = Modifier.weight(1f))
+                        Icon(Icons.Filled.ChevronRight, null, tint = amber, modifier = Modifier.size(16.dp))
+                    }
                 }
                 val used = c.usage; val lim = c.limit
                 if (used != null && !c.needsReconnect) {
-                    if (lim != null && lim > 0) {
-                        LinearProgressIndicator(progress = { (used.toFloat() / lim).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = if (used > lim * .9) M.error else M.secondary, trackColor = M.high)
-                        Text("${gb(used)} used · ${gb((lim - used).coerceAtLeast(0))} free of ${gb(lim)}", style = Ty.labelSm, color = M.onVariant)
-                    } else Text("${gb(used)} used · unlimited", style = Ty.labelSm, color = M.onVariant)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (lim != null && lim > 0) {
+                            LinearProgressIndicator(progress = { (used.toFloat() / lim).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)), color = if (used > lim * .9) M.error else M.secondary, trackColor = M.highest)
+                            Text("${gb(used)} used · ${gb((lim - used).coerceAtLeast(0))} free of ${gb(lim)}", style = Ty.labelSm, color = M.onVariant)
+                        } else Text("${gb(used)} used · unlimited", style = Ty.labelSm, color = M.onVariant)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (c.needsReconnect) {
+                        Row(
+                            Modifier.weight(1f).clip(CircleShape).background(M.error.copy(alpha = .14f)).clickable { connector.connect() }.padding(horizontal = 12.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.Link, null, tint = M.error, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(6.dp))
+                            Text("Reconnect", style = Ty.labelMd, color = M.error)
+                        }
+                    } else {
+                        Row(
+                            Modifier.weight(1f).clip(CircleShape).background(M.primary.copy(alpha = .14f)).clickable { pickingFor = c.id }.padding(horizontal = 10.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.FolderOpen, null, tint = M.primary, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(5.dp))
+                            Text("Folders (${c.roots.size})", style = Ty.labelMd, color = M.primary, maxLines = 1)
+                        }
+                        Row(
+                            Modifier.weight(1f).clip(CircleShape).background(M.secondary.copy(alpha = .14f)).clickable { if (!vm.driveBusy && !c.syncing) vm.syncDrive(c) }.padding(horizontal = 10.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (vm.driveBusy || c.syncing) CircularProgressIndicator(Modifier.size(14.dp), color = M.secondary, strokeWidth = 2.dp)
+                            else Icon(Icons.Outlined.Sync, null, tint = M.secondary, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(if (c.syncing) "Syncing" else "Sync", style = Ty.labelMd, color = M.secondary, maxLines = 1)
+                        }
+                    }
+                    Row(
+                        Modifier.clip(CircleShape).background(M.highest).clickable { managing = c.id }.padding(horizontal = 12.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Filled.MoreHoriz, "Manage", tint = M.onVariant, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
         }
-        if (vm.driveConns.isNotEmpty()) SettingsRow(Icons.Filled.Add, "Add another Drive", null, tint = M.secondary) { connector.connect() }
+        if (vm.driveConns.isNotEmpty()) SettingsRow(Icons.Filled.Add, "Add Google Drive", "Grants read & upload access in one step", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { connector.connect() }
     }
 }
 

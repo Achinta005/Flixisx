@@ -26,14 +26,21 @@ fun OfflineSettingsCard() {
     val audio = remember(vm.visibleTracks) { vm.visibleTracks.filter { it.kind != "video" } }
     val total = audio.size
     val saved = audio.count { dl.isDone(it.id) }
-    SettingsGroup("Offline") {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Offline music · songs are saved in their original quality (movies are not included)", style = Ty.labelMd, color = M.onVariant)
+    SettingsGroup("Offline & Downloads") {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Songs are saved in original quality (movies excluded)", style = Ty.labelMd, color = M.onVariant, modifier = Modifier.padding(horizontal = 4.dp))
             OfflineMode.entries.forEach { m ->
-                Row(Modifier.fillMaxWidth().clickable { dl.updateMode(m) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(dl.mode == m, { dl.updateMode(m) })
+                val selected = dl.mode == m
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) M.secondary.copy(alpha = .12f) else M.high)
+                        .clickable { dl.updateMode(m) }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected, { dl.updateMode(m) }, colors = RadioButtonDefaults.colors(selectedColor = M.secondary))
                     Column(Modifier.weight(1f)) {
-                        Text(m.label, style = Ty.title, color = M.onSurface)
+                        Text(m.label, style = Ty.title, color = if (selected) M.secondary else M.onSurface)
                         Text(if (m == OfflineMode.FULL) "Keep all ${tracksLabel(total)} on this device (≈ ${fmtSize(audio.sumOf { it.size })})" else m.sub, style = Ty.labelMd, color = M.onVariant)
                     }
                 }

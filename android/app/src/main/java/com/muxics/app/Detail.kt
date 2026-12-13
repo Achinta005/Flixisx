@@ -96,7 +96,11 @@ fun PlaylistDetailScreen(id: String, nav: Nav) {
     if (summary == null && vm.loaded) { LaunchedEffect(Unit) { nav.back() }; return }
     val p = summary ?: return
     Column(Modifier.fillMaxSize()) {
-        TopBar("Playlist", { nav.back() }) { IconBtn(Icons.Filled.MoreVert, "More") { ui.open(Req.PlaylistMenu(p) { nav.back() }) } }
+        TopBar("Playlist", { nav.back() }) {
+            val fav = vm.isFavPlaylist(p.id)
+            IconBtn(if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, if (fav) "Unfavourite" else "Favourite", tint = if (fav) Color(0xFFFF4081) else M.onSurface) { vm.toggleFavPlaylist(p) }
+            IconBtn(Icons.Filled.MoreVert, "More") { ui.open(Req.PlaylistMenu(p) { nav.back() }) }
+        }
         val list = tracks
         when {
             list == null && err != null -> EmptyState(Icons.Outlined.CloudOff, "Couldn't load playlist", err!!)
@@ -112,7 +116,7 @@ fun PlaylistDetailScreen(id: String, nav: Nav) {
                             if (list.isNotEmpty()) Text("Drag ⋮⋮ to reorder", style = Ty.labelSm, color = M.onVariant)
                         }
                     }
-                    if (list.isEmpty()) EmptyState(Icons.Outlined.QueueMusic, "This playlist is empty", "Add songs from your library.", "Add songs") { ui.open(Req.AddSongsPicker(p)) }
+                    if (list.isEmpty()) EmptyState(Icons.Outlined.QueueMusic, "This playlist is empty", "Add songs from your library or YouTube.", "Add songs") { ui.open(Req.AddSongsPicker(p)) }
                 },
                 onMove = { from, to -> val m = list.toMutableList(); m.add(to, m.removeAt(from)); tracks = m; scope.launch { vm.reorder(p, m.map { it.id }) } },
             ) { t, _, handle ->

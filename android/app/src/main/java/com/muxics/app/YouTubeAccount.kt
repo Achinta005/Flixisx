@@ -132,11 +132,37 @@ internal fun AccountGroup(vm: Vm) {
         dismissButton = { TextButton(onClick = { signOut = false }) { Text("Cancel") } },
     )
     if (disconnect && linked != null) YtDisconnectDialog(linked, { disconnect = false; vm.ytUnlink() }, { disconnect = false })
-    SettingsGroup("Account") {
-        SettingsRow(Icons.Outlined.Person, vm.userEmail ?: "Signed in", "Your library is private to this account", tint = M.primary,
-            trailing = { Text("Sign out", style = Ty.labelLg, color = M.error) }) { signOut = true }
-        SettingsRow(Icons.Filled.PlayArrow, "YouTube", if (linked != null) "Connected as $linked" else "Mix your liked songs and subscriptions into Home, Search and playlists",
-            tint = Color(0xFFFF0033), trailing = { Text(if (linked != null) "Disconnect" else "Connect", style = Ty.labelLg, color = if (linked != null) M.error else M.secondary) }) {
+    SettingsGroup("Account & Connected Services") {
+        SettingsRow(
+            Icons.Outlined.Person,
+            vm.userEmail ?: "Signed in",
+            "Private cloud library",
+            tint = M.primary,
+            trailing = {
+                Text(
+                    "Sign out",
+                    style = Ty.labelLg,
+                    color = M.error,
+                    modifier = Modifier.clip(CircleShape).background(M.error.copy(alpha = .12f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            },
+        ) { signOut = true }
+        androidx.compose.material3.HorizontalDivider(color = M.outlineVariant.copy(alpha = .5f), modifier = Modifier.padding(horizontal = 14.dp))
+        SettingsRow(
+            Icons.Filled.PlayArrow,
+            "YouTube",
+            if (linked != null) "Connected as $linked" else "Syncs liked songs & subscribed channels",
+            tint = Color(0xFFFF0033),
+            trailing = {
+                val col = if (linked != null) M.error else M.secondary
+                Text(
+                    if (linked != null) "Disconnect" else "Connect",
+                    style = Ty.labelLg,
+                    color = col,
+                    modifier = Modifier.clip(CircleShape).background(col.copy(alpha = .12f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            },
+        ) {
             if (linked != null) disconnect = true else connector.connect()
         }
     }
