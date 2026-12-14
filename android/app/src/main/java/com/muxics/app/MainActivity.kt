@@ -137,9 +137,9 @@ private fun Root() {
             // toasts / sheets must sit above the full-screen player too
             if (vm.showPlayer) Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp)) { ToastHost() }
             SheetHost(req) { req = null }
-            UpdateDialog()
         }
         }
+        UpdateDialog()
         // Fixed switcher on every tab (Settings is shared by both sides, so it has no switcher).
         val showHeader = if (vm.appMode == AppMode.MUSIC) nav.top in tabRoutes && nav.top != Route.Settings && !vm.showPlayer else flixNav.top in flixTabs && flixNav.top != FlixRoute.Settings
         androidx.compose.animation.AnimatedVisibility(showHeader, Modifier.align(Alignment.TopStart), enter = fadeIn(tween(180)), exit = fadeOut(tween(120))) {

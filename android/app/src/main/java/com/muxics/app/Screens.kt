@@ -21,7 +21,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -315,112 +314,6 @@ fun StatCell(value: String, label: String, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, style = Ty.title, color = M.onSurface, maxLines = 1, softWrap = false)
         Text(label, style = Ty.labelSm, color = M.onVariant, maxLines = 1, softWrap = false)
-    }
-}
-
-/** One settings page for the whole app: search/filter + Account, Drive, Library, Offline, Updates & About. */
-@Composable
-fun SettingsScreen(onUpload: () -> Unit) {
-    val vm = LocalVm.current
-    val songs = vm.visibleTracks
-    val usedBytes = remember(songs) { songs.sumOf { it.size } }
-    var clearCache by remember { mutableStateOf(false) }
-    var q by rememberSaveable { mutableStateOf("") }
-    var filterTab by rememberSaveable { mutableIntStateOf(0) } // 0 All, 1 Accounts, 2 Drive, 3 Library, 4 Offline, 5 About
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    if (clearCache) Confirm("Clear thumbnail cache?", "Artwork will be downloaded again when needed.", "Clear", {
-        coil.Coil.imageLoader(ctx).run { memoryCache?.clear(); diskCache?.clear() }; vm.say("Thumbnail cache cleared", "success")
-    }) { clearCache = false }
-
-    val needle = q.trim().lowercase()
-    fun showSection(idx: Int, vararg keywords: String): Boolean {
-        if (filterTab != 0 && filterTab != idx) return false
-        if (needle.isEmpty()) return true
-        return keywords.any { it.contains(needle) }
-    }
-
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp, 10.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Settings", style = Ty.headlineLg, color = M.onSurface)
-                val statusColor = if (vm.offline) M.error else Color(0xFF22C55E)
-                Row(
-                    Modifier.clip(CircleShape).background(statusColor.copy(alpha = .14f)).border(1.dp, statusColor.copy(alpha = .35f), CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(statusColor))
-                    Text(if (vm.offline) "Offline" else "Connected", style = Ty.labelSm, color = statusColor)
-                }
-            }
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(16.dp)).background(M.container).border(1.dp, M.outlineVariant.copy(alpha = .65f), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Outlined.Search, null, tint = M.outline, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(10.dp))
-                    androidx.compose.foundation.text.BasicTextField(
-                        value = q,
-                        onValueChange = { q = it },
-                        singleLine = true,
-                        textStyle = Ty.bodyMd.copy(color = M.onSurface),
-                        cursorBrush = SolidColor(M.secondary),
-                        modifier = Modifier.weight(1f),
-                        decorationBox = { inner -> if (q.isEmpty()) Text("Search settings, accounts, storage…", style = Ty.bodyMd, color = M.outline, maxLines = 1); inner() },
-                    )
-                    if (q.isNotEmpty()) Icon(Icons.Filled.Close, "Clear", tint = M.outline, modifier = Modifier.size(18.dp).clickable { q = "" })
-                }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val tabs = listOf("All", "Accounts", "Drive", "Library", "Offline", "About")
-                    items(tabs.size) { i -> Chip(tabs[i], filterTab == i) { filterTab = i } }
-                }
-            }
-        }
-        if (showSection(1, "account", "sign out", "youtube", "connect", "email", "profile")) {
-            item { AccountGroup(vm) }
-        }
-        if (showSection(2, "drive", "google", "storage", "upload", "permission", "folder", "sync", "video")) {
-            item { DriveAccountsGroup(vm) }
-        }
-        if (showSection(3, "library", "media", "songs", "playlists", "videos", "upload", "refresh", "cache", "thumbnail")) {
-            item {
-                SettingsGroup("Library & Media") {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        StatCell("${songs.size}", "Songs", Modifier.weight(1f))
-                        Box(Modifier.width(1.dp).height(26.dp).background(M.outlineVariant.copy(alpha = .6f)))
-                        StatCell("${vm.playlists.size}", "Playlists", Modifier.weight(1f))
-                        Box(Modifier.width(1.dp).height(26.dp).background(M.outlineVariant.copy(alpha = .6f)))
-                        StatCell("${vm.visibleVideos.size}", "Videos", Modifier.weight(1f))
-                        Box(Modifier.width(1.dp).height(26.dp).background(M.outlineVariant.copy(alpha = .6f)))
-                        StatCell(fmtSize(usedBytes), "Size", Modifier.weight(1f))
-                    }
-                    HorizontalDivider(color = M.outlineVariant.copy(alpha = .5f), modifier = Modifier.padding(horizontal = 14.dp))
-                    SettingsRow(Icons.Outlined.CloudUpload, "Upload media", "Music or videos from your phone", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }, onClick = onUpload)
-                    SettingsRow(Icons.Outlined.Sync, "Refresh library", "Fetch the latest songs, videos and playlists", tint = M.secondary,
-                        trailing = { if (vm.loading) CircularProgressIndicator(Modifier.size(20.dp), color = M.secondary, strokeWidth = 2.dp) else Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { vm.refresh() }
-                    SettingsRow(Icons.Outlined.Image, "Clear thumbnail cache", "Free space used by artwork", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { clearCache = true }
-                }
-            }
-        }
-        if (showSection(4, "offline", "download", "wifi", "wi-fi", "cache", "storage", "selective", "full")) {
-            item { OfflineSettingsCard() }
-        }
-        if (showSection(5, "update", "version", "about", "server", "flix", "check")) {
-            item { UpdateSettingsGroup() }
-            item {
-                SettingsGroup("About") {
-                    SettingsRow(
-                        if (vm.offline) Icons.Outlined.CloudOff else Icons.Outlined.CloudDone, if (vm.offline) "Can't reach server" else "Server connected",
-                        if (vm.offline) "Showing your last synced library" else vm.serverUrl.removePrefix("https://"), tint = if (vm.offline) M.error else Color(0xFF22C55E),
-                    )
-                    HorizontalDivider(color = M.outlineVariant.copy(alpha = .5f), modifier = Modifier.padding(horizontal = 14.dp))
-                    SettingsRow(Icons.Outlined.Info, "Flix ${BuildConfig.VERSION_NAME}", "Your personal cloud media player", tint = M.primary)
-                }
-            }
-        }
     }
 }
 

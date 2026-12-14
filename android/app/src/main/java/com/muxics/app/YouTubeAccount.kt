@@ -6,22 +6,7 @@ import android.content.ContextWrapper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -116,7 +101,6 @@ internal fun YtDisconnectDialog(name: String, onConfirm: () -> Unit, onDismiss: 
     )
 }
 
-/** Settings ▸ Account: your login and the linked YouTube account as two compact rows, like every other settings group. */
 @Composable
 internal fun AccountGroup(vm: Vm) {
     val ctx = LocalContext.current
@@ -131,39 +115,26 @@ internal fun AccountGroup(vm: Vm) {
         confirmButton = { TextButton(onClick = { signOut = false; vm.logout() }) { Text("Sign out") } },
         dismissButton = { TextButton(onClick = { signOut = false }) { Text("Cancel") } },
     )
-    if (disconnect && linked != null) YtDisconnectDialog(linked, { disconnect = false; vm.ytUnlink() }, { disconnect = false })
-    SettingsGroup("Account & Connected Services") {
-        SettingsRow(
-            Icons.Outlined.Person,
-            vm.userEmail ?: "Signed in",
-            "Private cloud library",
-            tint = M.primary,
-            trailing = {
-                Text(
-                    "Sign out",
-                    style = Ty.labelLg,
-                    color = M.error,
-                    modifier = Modifier.clip(CircleShape).background(M.error.copy(alpha = .12f)).padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-            },
-        ) { signOut = true }
-        androidx.compose.material3.HorizontalDivider(color = M.outlineVariant.copy(alpha = .5f), modifier = Modifier.padding(horizontal = 14.dp))
-        SettingsRow(
-            Icons.Filled.PlayArrow,
-            "YouTube",
-            if (linked != null) "Connected as $linked" else "Syncs liked songs & subscribed channels",
-            tint = Color(0xFFFF0033),
-            trailing = {
-                val col = if (linked != null) M.error else M.secondary
-                Text(
-                    if (linked != null) "Disconnect" else "Connect",
-                    style = Ty.labelLg,
-                    color = col,
-                    modifier = Modifier.clip(CircleShape).background(col.copy(alpha = .12f)).padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-            },
-        ) {
-            if (linked != null) disconnect = true else connector.connect()
+    if (disconnect && linked != null) {
+        YtDisconnectDialog(linked, { disconnect = false; vm.ytUnlink() }, { disconnect = false })
+    }
+    SettingsSection("Account & Connected Services") {
+        SettingsCard {
+            SettingsEntry(
+                SettingsIcon.Person, SettingsTone.Primary, vm.userEmail ?: "Signed in", "Private cloud library",
+                trailing = { SettingsPill("Sign out", onClick = { signOut = true }) },
+            )
+            SettingsDivider()
+            SettingsEntry(
+                SettingsIcon.Play, SettingsTone.YouTube,
+                if (linked != null) "Connected as $linked" else "YouTube not connected",
+                "Syncs liked songs & subscribed channels",
+                trailing = {
+                    SettingsPill(if (linked != null) "Disconnect" else "Connect", onClick = {
+                        if (linked != null) disconnect = true else connector.connect()
+                    })
+                },
+            )
         }
     }
 }

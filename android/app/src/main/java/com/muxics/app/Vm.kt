@@ -13,7 +13,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** A video upload goes to the user's own Google Drive: which Drive, and the category (sub-folder) to put it in. */
-class VideoTarget(val connectionId: String, val rootId: String, val category: String)
+class VideoTarget(val connectionId: String, val rootId: String, val category: String) : java.io.Serializable
 
 enum class UpStatus { Queued, Preparing, Uploading, Finalizing, Done, Failed }
 
@@ -111,6 +111,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var offline by mutableStateOf(false); private set
     var loaded by mutableStateOf(false); private set
     val serverUrl = Config.BASE_URL
+    var serverResponseMs by mutableStateOf<Long?>(null); private set
     /** False → show the login screen. */
     var authed by mutableStateOf(Session.access != null); private set
     val userEmail: String? get() = Session.email
@@ -181,6 +182,13 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     // ── The user's own Google Drives for videos ──
     class DriveRoot(val id: String, val name: String)
+    suspend fun driveFolders(connectionId: String, parentId: String): List<DriveRoot> {
+        val folders = org.json.JSONArray(api.driveFolders(connectionId, parentId))
+        return List(folders.length()) { index ->
+            val folder = folders.getJSONObject(index)
+            DriveRoot(folder.getString("id"), folder.getString("name"))
+        }
+    }
     class DriveConn(
         val id: String, val email: String, val roots: List<DriveRoot>, val needsReconnect: Boolean, val videos: Int, val syncing: Boolean,
         val limit: Long?, val usage: Long?, val usageInDrive: Long?, val lastSync: String?, val canUpload: Boolean = false,
@@ -189,9 +197,15 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var driveBusy by mutableStateOf(false); private set
     /** Which tab the Upload page opens on: 0 music, 1 video. */
     var uploadKind by mutableIntStateOf(0)
-    fun createDriveCategory(c: DriveConn, rootId: String, name: String, done: (String) -> Unit) = viewModelScope.launch {
-        runCatching { api.driveCategory(c.id, rootId, name) }.onSuccess { say("Category \"${name.trim()}\" created", "success"); refresh(silent = true); done(name.trim()) }.onFailure(::fail)
+    fun createDriveCategory(c: DriveConn, rootId: String, name: String, done: (Result<String>) -> Unit) = viewModelScope.launch {
+        val result = runCatching {
+            api.driveCategory(c.id, rootId, name)
+            name
+        }
+        if (result.isSuccess) refresh(silent = true)
+        done(result)
     }
+
     private fun parseDrives(raw: String): List<DriveConn> {
         val a = org.json.JSONArray(raw)
         return (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
@@ -298,7 +312,11 @@ class Vm(app: Application) : AndroidViewModel(app) {
             if (!silent) loading = true
             try {
                 val (tr, fo, p, fav) = coroutineScope {
-                    val t = async { api.tracks() }; val f = async { api.folders() }
+                    val t = async { api.tracks() }
+                    val f = async {
+                        val start = SystemClock.elapsedRealtime()
+                        api.folders().also { serverResponseMs = SystemClock.elapsedRealtime() - start }
+                    }
                     val pl = async { runCatching { api.playlists() } }
                     val fv = async { runCatching { api.favourites() } }
                     listOf(t.await(), f.await(), pl.await(), fv.await())
@@ -755,7 +773,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var updateChecking by mutableStateOf(false); private set
     /** The "update available" popup; closing it leaves the update resumable from Settings. */
     var updateDialog by mutableStateOf(false)
-    private var lastUpdateCheck = 0L; private var dismissedFor: String? = null; private var dlJob: Job? = null
+    private var lastUpdateCheck by mutableLongStateOf(0L)
+    val hasCheckedForUpdates get() = lastUpdateCheck != 0L
+    private var dismissedFor: String? = null; private var dlJob: Job? = null
 
     /** Silent checks (app resume) run at most every 6 h; Settings → "Check for updates" passes manual = true. */
     fun checkUpdate(manual: Boolean = false) {

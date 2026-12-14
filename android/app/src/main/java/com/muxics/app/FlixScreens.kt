@@ -382,7 +382,7 @@ fun FlixWatchlistScreen(nav: FlixNav) {
     }
 }
 
-// ── Settings: unified page lives in Screens.kt (SettingsScreen)
+// ── Settings: shared with Music in SettingsScreen.kt
 
 // ── Categories tab (sits where Music has Playlists, so the two bottom bars match) ──
 @Composable

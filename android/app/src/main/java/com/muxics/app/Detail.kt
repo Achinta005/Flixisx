@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -76,11 +78,64 @@ private fun HeroHeader(cover: @Composable () -> Unit, kind: String, title: Strin
 }
 
 @Composable
-private fun PlayShuffle(tracks: List<Track>, label: String) {
+private fun CollectionOverview(
+    title: String,
+    summary: String,
+    description: String,
+    cover: @Composable (Modifier) -> Unit,
+    titleStyle: TextStyle = Ty.headlineSm,
+    parent: String? = null,
+    actions: @Composable ColumnScope.() -> Unit,
+) {
+    var expanded by remember(title, description) { mutableStateOf(false) }
+    var truncated by remember(title, description) { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .65f), M.container))).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = truncated || expanded) { expanded = !expanded },
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            cover(Modifier.size(72.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (parent != null) {
+                    Text(parent, style = Ty.labelSm, color = M.onVariant, maxLines = if (expanded) Int.MAX_VALUE else 1,
+                        overflow = TextOverflow.Ellipsis, onTextLayout = { if (it.hasVisualOverflow) truncated = true })
+                }
+                Text(title, style = titleStyle, color = M.onSurface, maxLines = if (expanded) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis, onTextLayout = { if (it.hasVisualOverflow) truncated = true })
+                Text(summary, style = Ty.labelMd, color = M.onVariant)
+                if (description.isNotBlank()) {
+                    Text(description, style = Ty.labelMd, color = M.onVariant, maxLines = if (expanded) Int.MAX_VALUE else 2,
+                        overflow = TextOverflow.Ellipsis, onTextLayout = { if (it.hasVisualOverflow) truncated = true })
+                }
+            }
+            if (truncated) {
+                Icon(
+                    if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    if (expanded) "Collapse details" else "Expand details",
+                    tint = M.onVariant, modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        actions()
+    }
+}
+
+@Composable
+private fun PlayShuffle(tracks: List<Track>, label: String, compact: Boolean = false, trailing: @Composable RowScope.() -> Unit = {}) {
     val pb = LocalVm.current.playback
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        GradientButton("Play", Icons.Filled.PlayArrow, Modifier.weight(1f), enabled = tracks.isNotEmpty()) { pb.play(tracks, label = label) }
-        SoftButton("Shuffle", Icons.Filled.Shuffle, Modifier.weight(1f)) { if (tracks.isNotEmpty()) pb.play(tracks, label = label, shuffled = true) }
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GradientButton("Play", Icons.Filled.PlayArrow, Modifier.weight(1f), enabled = tracks.isNotEmpty(), compact = compact) { pb.play(tracks, label = label) }
+        SoftButton("Shuffle", Icons.Filled.Shuffle, Modifier.weight(1f), compact = compact) { if (tracks.isNotEmpty()) pb.play(tracks, label = label, shuffled = true) }
+        trailing()
     }
 }
 
@@ -108,13 +163,15 @@ fun PlaylistDetailScreen(id: String, nav: Nav) {
             else -> ReorderList(
                 list, { it.id }, 64.dp, Modifier.fillMaxSize(), PaddingValues(16.dp, 0.dp, 16.dp, 190.dp),
                 header = {
-                    HeroHeader({ Mosaic(p.coverTrackIds, Modifier.size(180.dp), 22.dp, urls = p.coverUrls) }, "PLAYLIST", p.name, "${tracksLabel(list.size)}${if (p.totalDuration > 0) " · ${fmtTotal(p.totalDuration)}" else ""}", p.description) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PlayShuffle(list, p.name)
-                            SoftButton("Add songs", Icons.Filled.Add, Modifier.fillMaxWidth()) { ui.open(Req.AddSongsPicker(p)) }
-                            KeepOfflineButton(ownerOfPlaylist(p.id), list, Modifier.fillMaxWidth())
-                            if (list.isNotEmpty()) Text("Drag ⋮⋮ to reorder", style = Ty.labelSm, color = M.onVariant)
+                    val duration = if (p.totalDuration > 0) " · ${fmtTotal(p.totalDuration)}" else ""
+                    CollectionOverview(
+                        p.name, tracksLabel(list.size) + duration, p.description,
+                        cover = { Mosaic(p.coverTrackIds, it, 14.dp, urls = p.coverUrls) },
+                    ) {
+                        PlayShuffle(list, p.name, compact = true) {
+                            IconBtn(Icons.Filled.PlaylistAdd, "Add songs", M.onSurface) { ui.open(Req.AddSongsPicker(p)) }
                         }
+                        KeepOfflineButton(ownerOfPlaylist(p.id), list, Modifier.fillMaxWidth())
                     }
                     if (list.isEmpty()) EmptyState(Icons.Outlined.QueueMusic, "This playlist is empty", "Add songs from your library or YouTube.", "Add songs") { ui.open(Req.AddSongsPicker(p)) }
                 },
@@ -143,12 +200,35 @@ fun FolderDetailScreen(id: String, nav: Nav) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 190.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
                 val subs = vm.childFolders(f.id)
-                HeroHeader({ Box(Modifier.size(120.dp).clip(RoundedCornerShape(30.dp)).background(Brush.linearGradient(listOf(Color(android.graphics.Color.parseColor(f.color.takeIf { it.startsWith("#") } ?: "#6D28D9")), M.tertiaryContainer))), contentAlignment = Alignment.Center) {
-                        if (f.imageUrl.isNotBlank()) coil.compose.AsyncImage(f.imageUrl, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                        else Icon(Icons.Filled.Folder, null, tint = Color.White, modifier = Modifier.size(52.dp)) } },
-                    if (f.parentId == null) "FOLDER" else "FOLDER · ${vm.folderPath(f).substringBeforeLast(" / ")}", f.name,
-                    tracksLabel(tracks.size) + if (subs.isNotEmpty()) " · ${subs.size} folder${if (subs.size == 1) "" else "s"}" else "", f.description, folderTitleStyle(Ty.headlineMd, f.titleFont)) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) { SoftButton("New folder inside", Icons.Filled.CreateNewFolder, Modifier.fillMaxWidth()) { ui.open(Req.CreateSubfolder(f)) }; PlayShuffle(tracks, f.name); KeepOfflineButton(ownerOfFolder(f.id), tracks, Modifier.fillMaxWidth()); SoftButton("Upload to this folder", Icons.Outlined.CloudUpload, Modifier.fillMaxWidth()) { nav.go(Route.Upload) } }
+                val counts = tracksLabel(tracks.size) + when (subs.size) {
+                    0 -> ""
+                    1 -> " · 1 folder"
+                    else -> " · ${subs.size} folders"
+                }
+                CollectionOverview(
+                    f.name, counts, f.description,
+                    titleStyle = folderTitleStyle(Ty.headlineSm, f.titleFont),
+                    parent = f.parentId?.let { vm.folderPath(f).substringBeforeLast(" / ", "") }?.takeIf { it.isNotBlank() },
+                    cover = { modifier ->
+                        val color = runCatching { Color(android.graphics.Color.parseColor(f.color)) }.getOrDefault(M.primaryContainer)
+                        Box(
+                            modifier.clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(color, M.tertiaryContainer))),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (f.imageUrl.isNotBlank()) {
+                                coil.compose.AsyncImage(f.imageUrl, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                            } else {
+                                Icon(Icons.Filled.Folder, null, tint = Color.White, modifier = Modifier.size(32.dp))
+                            }
+                        }
+                    },
+                ) {
+                    PlayShuffle(tracks, f.name, compact = true)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SoftButton("New folder", Icons.Filled.CreateNewFolder, Modifier.weight(1f), compact = true) { ui.open(Req.CreateSubfolder(f)) }
+                        SoftButton("Upload", Icons.Outlined.CloudUpload, Modifier.weight(1f), compact = true) { nav.go(Route.Upload) }
+                    }
+                    KeepOfflineButton(ownerOfFolder(f.id), tracks, Modifier.fillMaxWidth())
                 }
             }
             val subFolders = vm.childFolders(id)

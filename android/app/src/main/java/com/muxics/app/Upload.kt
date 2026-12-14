@@ -8,6 +8,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -30,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 
 @Composable
 fun UploadScreen(nav: Nav) {
@@ -70,20 +72,10 @@ fun UploadScreen(nav: Nav) {
                     SoftButton("Create a folder first", Icons.Filled.CreateNewFolder, Modifier.fillMaxWidth()) { ui.open(Req.CreateFolder) }
                 } else {
                     val selectedFolder = vm.folders.firstOrNull { it.id == folderId }
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(M.container).clickable { showPicker = true }.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(M.secondaryContainer.copy(alpha = .3f)), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Folder, null, tint = M.secondary)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(selectedFolder?.name ?: "Select a folder", style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (selectedFolder != null) "${tracksLabel(selectedFolder.trackCount)} · tap to change (${vm.folders.size} folders)" else "Tap to choose", style = Ty.labelMd, color = M.onVariant)
-                        }
-                        Icon(Icons.Filled.UnfoldMore, null, tint = M.outline)
-                    }
+                    DestinationCard(
+                        selectedFolder?.name ?: "Select a folder",
+                        if (selectedFolder != null) "${tracksLabel(selectedFolder.trackCount)} · tap to change (${vm.folders.size} folders)" else "Tap to choose",
+                    ) { showPicker = true }
                 }
             }
             item(key = "step2") { StepHeader(2, "Choose your music") }
@@ -117,35 +109,76 @@ fun UploadScreen(nav: Nav) {
     }
 }
 
-/** Searchable, vertically scrolling folder list: stays tidy with any number of folders. */
+@Composable
+private fun DestinationCard(title: String, detail: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(M.container).clickable(onClick = onClick).padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(M.secondaryContainer.copy(alpha = .3f)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Folder, null, tint = M.secondary)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = Ty.labelMd, color = M.onVariant)
+        }
+        Icon(Icons.Filled.UnfoldMore, null, tint = M.outline)
+    }
+}
+
+private data class Destination(val id: String, val name: String, val detail: String)
+
 @Composable
 internal fun FolderPickerSheet(folders: List<Folder>, selectedId: String?, onPick: (Folder) -> Unit, onNew: () -> Unit, onClose: () -> Unit) {
-    var q by remember { mutableStateOf("") }
-    val shown = remember(folders, q) { folders.filter { it.name.contains(q.trim(), ignoreCase = true) } }
+    val choices = remember(folders) { folders.map { Destination(it.id, it.name, tracksLabel(it.trackCount)) } }
+    DestinationSheet(
+        choices, selectedId,
+        onPick = { id -> onPick(folders.first { it.id == id }) },
+        onNew = onNew,
+        onClose = onClose,
+    )
+}
+
+@Composable
+private fun DestinationSheet(
+    folders: List<Destination>,
+    selectedId: String?,
+    onPick: (String) -> Unit,
+    onNew: () -> Unit,
+    onClose: () -> Unit,
+    status: @Composable () -> Unit = {},
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val shown = remember(folders, query) { folders.filter { it.name.contains(query.trim(), ignoreCase = true) } }
     Sheet(onClose) {
         Text("Destination folder", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.padding(bottom = 10.dp))
-        if (folders.size > 6) OutlinedTextField(
-            q, { q = it }, singleLine = true, placeholder = { Text("Search folders") },
+        status()
+        if (folders.size > 6 || query.isNotEmpty()) OutlinedTextField(
+            query, { query = it }, singleLine = true, placeholder = { Text("Search folders") },
             leadingIcon = { Icon(Icons.Outlined.Search, null) }, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
         )
-        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(shown, key = { it.id }) { f ->
-                val sel = f.id == selectedId
+        LazyColumn(
+            Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            items(shown, key = { it.id }) { folder ->
+                val selected = folder.id == selectedId
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (sel) M.primaryContainer.copy(alpha = .3f) else Color.Transparent)
-                        .clickable { onPick(f) }.padding(horizontal = 10.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (selected) M.primaryContainer.copy(alpha = .3f) else Color.Transparent)
+                        .clickable { onPick(folder.id) }.padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(if (sel) Icons.Filled.FolderOpen else Icons.Outlined.Folder, null, tint = if (sel) M.secondary else M.onVariant)
+                    Icon(if (selected) Icons.Filled.FolderOpen else Icons.Outlined.Folder, null, tint = if (selected) M.secondary else M.onVariant)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(f.name, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(tracksLabel(f.trackCount), style = Ty.labelMd, color = M.onVariant)
+                        Text(folder.name, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(folder.detail, style = Ty.labelMd, color = M.onVariant)
                     }
-                    if (sel) Icon(Icons.Filled.Check, null, tint = M.secondary)
+                    if (selected) Icon(Icons.Filled.Check, null, tint = M.secondary)
                 }
             }
-            if (shown.isEmpty()) item { Text("No folder matches “$q”", style = Ty.bodyMd, color = M.outline, modifier = Modifier.padding(12.dp)) }
+            if (shown.isEmpty()) item { Text("No folder matches “$query”", style = Ty.bodyMd, color = M.outline, modifier = Modifier.padding(12.dp)) }
         }
         SoftButton("New folder", Icons.Filled.CreateNewFolder, Modifier.fillMaxWidth().padding(top = 10.dp), onClick = onNew)
     }
@@ -241,28 +274,118 @@ internal fun UploadRow(u: UploadItem, vm: Vm) {
     }
 }
 
-/** Video upload: pick a Drive and its root folder, a category (create one if new), then the videos. They go straight to your Drive. */
+/** Drive uploads address the configured root by ID and one immediate child by name. */
+@Composable
+private fun VideoDestinationSheet(
+    vm: Vm,
+    connectionId: String,
+    root: Vm.DriveRoot,
+    selected: String,
+    onPick: (String) -> Unit,
+    onNew: () -> Unit,
+    onClose: () -> Unit,
+) {
+    var children by remember { mutableStateOf<List<String>?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    LaunchedEffect(connectionId, root.id, retry) {
+        failed = false
+        try {
+            children = vm.driveFolders(connectionId, root.id)
+                .filter { it.id != root.id }
+                .map { it.name.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .sortedWith(String.CASE_INSENSITIVE_ORDER)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    val choices = remember(root.name, children) {
+        listOf(Destination("", root.name, "Save directly in this folder")) +
+            children.orEmpty().map { name ->
+                val path = "${root.name} / $name"
+                if (name == root.name) Destination(name, path, "Subfolder")
+                else Destination(name, name, path)
+            }
+    }
+    DestinationSheet(choices, selected, onPick, onNew, onClose) {
+        if (failed) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Couldn’t load subfolders", Modifier.weight(1f), style = Ty.labelMd, color = M.error)
+                TextButton(onClick = { retry++ }) { Text("Retry") }
+            }
+        } else if (children == null) {
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(bottom = 8.dp), color = M.secondary)
+        }
+    }
+}
+
 @Composable
 private fun VideoUploadPane(nav: Nav, vm: Vm) {
     val ready = vm.driveConns.filter { it.canUpload && !it.needsReconnect && it.roots.isNotEmpty() }
-    var connId by rememberSaveable { mutableStateOf(ready.firstOrNull()?.id) }
+    var connId by rememberSaveable { mutableStateOf<String?>(null) }
     val conn = ready.firstOrNull { it.id == connId } ?: ready.firstOrNull()
     var rootId by rememberSaveable { mutableStateOf<String?>(null) }
     val root = conn?.roots?.firstOrNull { it.id == rootId } ?: conn?.roots?.firstOrNull()
-    var category by rememberSaveable { mutableStateOf("") }
-    var newCat by remember { mutableStateOf(false) }
-    var catName by remember { mutableStateOf("") }
+    var pending by rememberSaveable { mutableStateOf<VideoTarget?>(null) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty() && conn != null && root != null) vm.enqueueVideoUploads(uris, conn.id, root.id, category)
+        val target = pending
+        pending = null
+        if (uris.isNotEmpty() && target != null) {
+            vm.enqueueVideoUploads(uris, target.connectionId, target.rootId, target.category)
+        }
     }
     val queue = vm.uploads.filter { it.video != null }
-    if (newCat && conn != null && root != null) AlertDialog(
-        onDismissRequest = { newCat = false }, containerColor = M.container,
-        title = { Text("New category", style = Ty.headlineSm, color = M.onSurface) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Creates a folder inside “${root.name}” in your Drive.", style = Ty.labelMd, color = M.onVariant); Field(catName, { catName = it }, "e.g. Action Movies") } },
-        confirmButton = { TextButton({ vm.createDriveCategory(conn, root.id, catName) { category = it }; catName = ""; newCat = false }, enabled = catName.isNotBlank()) { Text("Create", color = M.secondary) } },
-        dismissButton = { TextButton({ newCat = false }) { Text("Cancel", color = M.onVariant) } },
-    )
+    var category by rememberSaveable(conn?.id, root?.id) { mutableStateOf("") }
+    var showPicker by rememberSaveable(conn?.id, root?.id) { mutableStateOf(false) }
+    var newFolder by rememberSaveable(conn?.id, root?.id) { mutableStateOf(false) }
+    if (conn != null && root != null) {
+        if (showPicker) {
+            VideoDestinationSheet(
+                vm, conn.id, root, category,
+                onPick = { category = it; showPicker = false },
+                onNew = { showPicker = false; newFolder = true },
+                onClose = { showPicker = false },
+            )
+        }
+        if (newFolder) {
+            var name by rememberSaveable { mutableStateOf("") }
+            var creating by remember { mutableStateOf(false) }
+            var createError by remember { mutableStateOf<String?>(null) }
+            AlertDialog(
+                onDismissRequest = { if (!creating) newFolder = false }, containerColor = M.container,
+                title = { Text("New folder", style = Ty.headlineSm, color = M.onSurface) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Create a folder inside “${root.name}” in your Drive.", style = Ty.labelMd, color = M.onVariant)
+                        if (creating) {
+                            Text("Creating “${name.trim()}”…", style = Ty.bodyMd, color = M.onSurface)
+                            LinearProgressIndicator(Modifier.fillMaxWidth(), color = M.secondary)
+                        } else {
+                            Field(name, { name = it; createError = null }, "Folder name")
+                            createError?.let { Text(it, style = Ty.labelMd, color = M.error) }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        creating = true
+                        vm.createDriveCategory(conn, root.id, name.trim()) { result ->
+                            creating = false
+                            result.onSuccess {
+                                category = it
+                                newFolder = false
+                            }.onFailure { createError = it.friendly() }
+                        }
+                    }, enabled = !creating && name.isNotBlank()) { Text("Create") }
+                },
+                dismissButton = { TextButton({ newFolder = false }, enabled = !creating) { Text("Cancel") } },
+            )
+        }
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 190.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (conn == null || root == null) item {
             val why = when {
@@ -272,34 +395,38 @@ private fun VideoUploadPane(nav: Nav, vm: Vm) {
             }
             EmptyState(Icons.Outlined.CloudUpload, "Videos upload to your Drive", why, "Open Settings") { nav.tab(Route.Settings) }
         } else {
-            item { StepHeader(1, "Choose where to save") }
-            item {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(M.container).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (ready.size > 1) {
-                        Text("Drive", style = Ty.labelMd, color = M.outline)
-                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(ready, key = { it.id }) { d -> Chip(d.email, d.id == conn.id) { connId = d.id; rootId = null } } }
-                    } else Text("Drive: ${conn.email}", style = Ty.labelLg, color = M.onSurface)
-                    if (conn.roots.size > 1) {
-                        Text("Videos folder", style = Ty.labelMd, color = M.outline)
-                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(conn.roots, key = { it.id }) { r -> Chip(r.name, r.id == root.id) { rootId = r.id } } }
-                    } else Text("Folder: ${root.name}", style = Ty.labelLg, color = M.onSurface)
-                }
-            }
-            item { StepHeader(2, "Choose a category") }
-            item {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item { Chip("＋ New category", false) { newCat = true } }
-                        item { Chip("None (${root.name})", category.isBlank()) { category = "" } }
-                        items(vm.topVideoFolders, key = { it.id }) { f -> Chip(f.name, category == f.name) { category = f.name } }
+            item { StepHeader(1, "Choose a destination folder") }
+            if (ready.size > 1) item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(ready, key = { it.id }) { drive ->
+                        Chip(drive.email, drive.id == conn.id) {
+                            if (drive.id != conn.id) {
+                                connId = drive.id
+                                rootId = null
+                            }
+                        }
                     }
-                    Text(if (category.isBlank()) "Videos go straight into “${root.name}”" else "Saved to ${root.name} / $category", style = Ty.labelMd, color = M.secondary)
                 }
             }
-            item { StepHeader(3, "Choose your videos") }
+            if (conn.roots.size > 1) item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(conn.roots, key = { it.id }) { folder ->
+                        Chip(folder.name, folder.id == root.id) { rootId = folder.id }
+                    }
+                }
+            }
+            item {
+                val path = if (category.isBlank()) root.name else "${root.name} / $category"
+                DestinationCard(path, "${conn.email} · tap to change") { showPicker = true }
+            }
+            item { StepHeader(2, "Choose your videos") }
             item {
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .35f), M.low))).clickable { pick.launch(arrayOf("video/*")) }.padding(vertical = 28.dp, horizontal = 24.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .35f), M.low)))
+                        .clickable {
+                            pending = VideoTarget(conn.id, root.id, category)
+                            pick.launch(arrayOf("video/*"))
+                        }.padding(vertical = 28.dp, horizontal = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Box(Modifier.size(64.dp).clip(CircleShape).background(M.gradient), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.CloudUpload, null, tint = Color.White, modifier = Modifier.size(30.dp)) }

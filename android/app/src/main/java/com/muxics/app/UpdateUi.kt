@@ -1,12 +1,13 @@
 package com.muxics.app
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 /** Popup shown when a newer GitHub release exists. Closing it keeps the update resumable from Settings. */
@@ -37,21 +38,65 @@ fun UpdateDialog() {
     )
 }
 
-/** Settings → "App update": check, resume the download, or install an already-downloaded APK. */
 @Composable
 fun UpdateSettingsGroup() {
     val vm = LocalVm.current
-    val u = vm.update
-    SettingsGroup("App update") {
-        when {
-            u == null -> SettingsRow(Icons.Outlined.SystemUpdate, "Check for updates", "Version ${BuildConfig.VERSION_NAME}", tint = M.secondary,
-                trailing = { if (vm.updateChecking) CircularProgressIndicator(Modifier.size(20.dp), color = M.secondary, strokeWidth = 2.dp) else Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { vm.checkUpdate(manual = true) }
-            vm.updateProgress >= 0f -> SettingsRow(Icons.Outlined.SystemUpdate, "Downloading ${u.version}", "${(vm.updateProgress * 100).toInt()}%", tint = M.secondary,
-                trailing = { CircularProgressIndicator(progress = { vm.updateProgress }, modifier = Modifier.size(20.dp), color = M.secondary, strokeWidth = 2.dp) })
-            vm.updateFile != null -> SettingsRow(Icons.Outlined.SystemUpdate, "Install ${u.version}", "Downloaded · tap to install", tint = M.success,
-                trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { vm.installUpdate() }
-            else -> SettingsRow(Icons.Outlined.SystemUpdate, "Update to ${u.version}", vm.updateError ?: "Tap to download and install", tint = M.secondary,
-                trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { vm.updateDialog = true; vm.downloadUpdate() }
+    val context = LocalContext.current
+    val update = vm.update
+    val version = "v${BuildConfig.VERSION_NAME}"
+    val responseMs = vm.serverResponseMs
+    val status = when {
+        vm.updateChecking -> "Checking..."
+        vm.updateProgress >= 0f -> "Downloading · ${(vm.updateProgress * 100).toInt()}%"
+        vm.updateFile != null -> "v${update?.version} · Downloaded"
+        update != null -> vm.updateError ?: "v${update.version} available"
+        vm.hasCheckedForUpdates -> "$version · Up to date"
+        else -> version
+    }
+    SettingsSection("Updates & About") {
+        SettingsCard {
+            SettingsEntry(
+                SettingsIcon.SystemUpdate, SettingsTone.Primary, "App updates", status,
+                subtitleStyle = SettingsType.numeric,
+                trailing = {
+                    when {
+                        vm.updateChecking -> SettingsProgress()
+                        vm.updateProgress >= 0f -> CircularProgressIndicator(
+                            progress = { vm.updateProgress },
+                            modifier = Modifier.size(20.dp), color = SettingsColors.secondary, strokeWidth = 2.dp,
+                        )
+                        vm.updateFile != null -> SettingsPill("Install", onClick = vm::installUpdate)
+                        update != null -> SettingsPill(if (vm.updateError != null) "Retry" else "Download", onClick = {
+                            vm.updateDialog = true
+                            vm.downloadUpdate()
+                        })
+                        else -> SettingsPill("Check for updates", onClick = { vm.checkUpdate(manual = true) })
+                    }
+                },
+            )
+            SettingsDivider()
+            SettingsEntry(
+                SettingsIcon.Dns, SettingsTone.Secondary, "Server", vm.serverUrl.substringAfter("://").substringBefore('/'),
+                subtitleStyle = SettingsType.numeric,
+                trailing = {
+                    val label = when {
+                        vm.offline -> "Offline"
+                        responseMs != null -> "$responseMs ms"
+                        else -> "Connected"
+                    }
+                    SettingsStatus(label, connected = !vm.offline)
+                },
+            )
+            SettingsDivider()
+            SettingsEntry(
+                SettingsIcon.Info, SettingsTone.Neutral, "App info", "Flixisx $version (Build ${BuildConfig.VERSION_CODE})",
+                subtitleStyle = SettingsType.numeric,
+                onClick = {
+                    val uri = Uri.fromParts("package", context.packageName, null)
+                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, uri))
+                },
+                trailing = { SettingsSymbol(SettingsIcon.Chevron) },
+            )
         }
     }
 }
