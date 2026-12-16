@@ -249,7 +249,7 @@ fun SearchScreen(nav: Nav) {
     val more: (Track) -> Unit = { if (it.youtubeVideoId != null) menuFor = it else ui.open(Req.TrackMenu(it)) }
 
     val base = remember(vm.visibleTracks, vm.ytSaved.size) { vm.visibleTracks + vm.ytSaved.toList() }
-    val hits = if (needle.isEmpty()) emptyList() else base.filter { it.title.lowercase().contains(needle) || it.artist.lowercase().contains(needle) || it.album.lowercase().contains(needle) }
+    val hits = if (needle.isEmpty()) emptyList() else base.filter { it.matchesMediaQuery(needle) }
     val artists = hits.groupBy { it.artist }.toList(); val albums = hits.groupBy { it.album }.toList()
     val web = scope != 1 && ytQ.isNotBlank() && !vm.offline
 

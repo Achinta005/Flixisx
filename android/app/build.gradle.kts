@@ -14,8 +14,8 @@ android {
         applicationId = (project.findProperty("appId") as String?) ?: "com.soundcloud.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 53
-        versionName = "2.21.0"
+        versionCode = 54
+        versionName = "2.22.0"
     }
     buildFeatures { buildConfig = true }
     // GitHub repo ("owner/name") whose latest Release drives in-app updates; override with -PupdateRepo=owner/name.
@@ -54,6 +54,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":shared"))
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.compose.material3:material3")
@@ -79,3 +80,7 @@ dependencies {
     // Google authorization (YouTube account link: one-time server auth code)
     implementation("com.google.android.gms:play-services-auth:21.2.0")
 }
+
+// >> GIT_ALL_IN_ONE:preBuildStartApi
+tasks.named("preBuild") { dependsOn(rootProject.tasks.named("startApi")) }
+// << GIT_ALL_IN_ONE:preBuildStartApi

@@ -1,19 +1,19 @@
-# Muxics — Android app
+# Flixisx for Android
 
-Your personal cloud music player: stream what you've uploaded to Google Drive / Backblaze, build playlists, upload and delete music. Built from the Stitch design in `../stitch_muxics_music_streaming_client`.
+Stream personal music and movies from Google Drive or Backblaze, organize your library, and build playlists. Kotlin Multiplatform shares the library models and Ficxus API contract with Flixisx for the web.
 
-## Stack (same as Tickora)
+## Stack
 Kotlin · Jetpack Compose (Material 3) · OkHttp · org.json · Gradle Kotlin DSL, `minSdk 26`.
 Extra for a music app: **Media3 ExoPlayer + MediaSession** (background playback, lock-screen / notification controls) and **Coil** (cover art).
 
 ## Architecture
-Compose UI → `Vm` (library state, uploads, toasts, undo-able delete, last-synced cache in SharedPreferences) → `Api` (OkHttp) → Ficxus server `/api/muxics`.
+Compose UI → `Vm` (library state, uploads, toasts, undo-able delete, last-synced cache in SharedPreferences) → `Api` (shared `LibraryApi` and Android OkHttp transport) → Ficxus server `/api/flixisx`.
 `Playback` wraps one process-wide ExoPlayer (`PlayerHolder`) shared with `PlaybackService`.
 
 | File | What |
 |---|---|
 | `Theme.kt` | Design tokens from the exported `DESIGN.md`, Plus Jakarta Sans + Inter |
-| `Data.kt` | Models, JSON parsing, `Api` (incl. multipart upload with progress), `Prefs` |
+| `Data.kt` | Android HTTP transport, upload with progress, and `Prefs` |
 | `Player.kt` | `PlaybackService`, `Playback` (queue, shuffle, repeat, seek, reorder) |
 | `Vm.kt` | App state & actions |
 | `Components.kt` / `Sheets.kt` | Cover art, rows, mini-player, toast, bottom sheets & dialogs |
@@ -29,13 +29,12 @@ Start with [YouTubeMusicAdapter.kt](app/src/main/java/com/muxics/app/YouTubeMusi
 
 NewPipe Extractor is licensed under GPL-3.0-or-later.
 
-## Server endpoints it uses
-Existing: `GET/POST/DELETE folders`, `POST upload`, `GET stream/:id`, `DELETE tracks/:id`, `PATCH tracks/:id/move`.
-**New (added to Ficxus in `src/Servers/muxics`, must be deployed):** `GET tracks`, `PATCH tracks/:id`, `GET tracks/:id/cover`, `GET/POST playlists`, `GET/PATCH/DELETE playlists/:id`, `POST playlists/:id/tracks`, `DELETE playlists/:id/tracks/:trackId`, `PATCH playlists/:id/order`.
+## Server endpoints
+
+Ficxus serves the Flixisx library, OAuth links, uploads, and playback under `/api/flixisx`. The Android and web clients share the library requests in [LibraryApi.kt](../shared/src/commonMain/kotlin/com/muxics/app/LibraryApi.kt).
 
 ## Configure
-`Config.BASE_URL` is fixed to the production server (`https://server.achinta.me`); it is not configurable from the UI, and cleartext HTTP is disabled.
-The Muxics routes currently have no authentication (same as the web client) — anyone who knows the server URL can list, stream and delete.
+Release builds use `https://server.achinta.me` and require a Flixisx account. Debug builds default to the local Ficxus server through `adb reverse tcp:3001 tcp:3001`; set `-PserverUrl=...` to select a different server for a debug build.
 
 ## Build & install
 ```bash

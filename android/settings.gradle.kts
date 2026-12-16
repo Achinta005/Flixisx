@@ -1,10 +1,14 @@
 pluginManagement {
-    repositories { google(); mavenCentral(); gradlePluginPortal() }
+    repositories {
+        if (providers.gradleProperty("webOnly").orNull != "true") google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
+        if (providers.gradleProperty("webOnly").orNull != "true") google()
         mavenCentral()
         maven("https://jitpack.io") {
             content {
@@ -14,5 +18,8 @@ dependencyResolutionManagement {
         }
     }
 }
-rootProject.name = "Muxics"
-include(":app")
+rootProject.name = "Flixisx"
+if (providers.gradleProperty("webOnly").orNull != "true") include(":app")
+include(":shared", ":web")
+project(":shared").projectDir = file("../shared")
+project(":web").projectDir = file("../web")

@@ -20,57 +20,6 @@ import java.io.InputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-// ── Models ────────────────────────────────────────────────────────────────
-data class Track(
-    val id: String, val title: String, val artist: String, val album: String, val duration: Int,
-    val folderId: String, val mimeType: String, val size: Long, val hasCover: Boolean,
-    /** ISO-8601 upload time from the server; sorts correctly as plain text. */
-    val createdAt: String = "",
-    val kind: String = "audio", val width: Int = 0, val height: Int = 0,
-    /** Poster version (bumps when the server regenerates the poster) so the image cache refreshes. */
-    val thumbV: Int = 0,
-    val youtubeVideoId: String? = null,
-    val externalArtworkUrl: String? = null,
-)
-data class Folder(
-    val id: String, val name: String, val color: String, val trackCount: Int, val kind: String = "audio",
-    val parentId: String? = null, val description: String = "", val titleFont: String = "default", val imageUrl: String = "",
-)
-data class Playlist(
-    val id: String, val name: String, val description: String, val trackCount: Int, val totalDuration: Int,
-    val coverTrackIds: List<String>,
-    /** Artwork URLs of YouTube songs in the playlist (shown when library covers don't fill the mosaic). */
-    val coverUrls: List<String> = emptyList(),
-)
-data class PlaylistDetail(val summary: Playlist, val tracks: List<Track>)
-
-private fun JSONObject.s(k: String, d: String = ""): String = if (isNull(k)) d else optString(k, d)
-private fun JSONArray.objs(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
-
-fun parseTrack(o: JSONObject) = Track(
-    o.s("_id"), o.s("title", "Untitled"), o.s("artist", "Unknown Artist"), o.s("album", "Unknown Album"),
-    o.optInt("duration"), o.s("folderId"), o.s("mimeType", "audio/mpeg"), o.optLong("size"),
-    o.optBoolean("hasCover"), o.s("createdAt"), o.s("kind", "audio"), o.optInt("width"), o.optInt("height"), o.optInt("thumbV"),
-    // YouTube songs kept inside a playlist come back with their video id and artwork.
-    youtubeVideoId = o.s("youtubeVideoId").ifBlank { null }, externalArtworkUrl = o.s("externalArtworkUrl").ifBlank { null },
-)
-fun parseTracks(raw: String) = JSONArray(raw).objs().map(::parseTrack)
-fun parseFolders(raw: String) = JSONArray(raw).objs().map { Folder(it.s("_id"), it.s("name"), it.s("color", "#6D28D9"), it.optInt("trackCount"), it.s("kind", "audio"),
-    it.optString("parentId").takeIf { p -> p.isNotBlank() && p != "null" }, it.s("description"), it.s("titleFont", "default"), it.s("imageUrl")) }
-fun parsePlaylist(o: JSONObject) = Playlist(
-    o.s("_id"), o.s("name"), o.s("description"), o.optInt("trackCount"), o.optInt("totalDuration"),
-    o.optJSONArray("coverTrackIds")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
-    o.optJSONArray("coverUrls")?.let { a -> (0 until a.length()).map { a.getString(it) }.filter { it.isNotBlank() } } ?: emptyList(),
-)
-fun parsePlaylists(raw: String) = JSONArray(raw).objs().map(::parsePlaylist)
-fun parsePlaylistDetail(raw: String): PlaylistDetail {
-    val o = JSONObject(raw)
-    return PlaylistDetail(parsePlaylist(o), o.optJSONArray("tracks")?.objs()?.map(::parseTrack) ?: emptyList())
-}
-
-fun fmtTime(sec: Long): String { val s = sec.coerceAtLeast(0); return "%d:%02d".format(s / 60, s % 60) }
-fun fmtTotal(sec: Int): String = if (sec >= 3600) "${sec / 3600}h ${sec % 3600 / 60}m" else "${sec / 60}m"
-fun tracksLabel(n: Int) = if (n == 1) "1 song" else "$n songs"
 fun fmtSize(b: Long): String = if (b >= 1_000_000_000) "%.1f GB".format(b / 1e9) else "%.1f MB".format(b / 1e6)
 
 // ── Prefs (server URL + offline cache of the library) ────────────────────────
@@ -121,14 +70,13 @@ class Prefs(ctx: Context) {
 }
 
 // ── API ───────────────────────────────────────────────────────────────────
-class ApiError(message: String, val status: Int? = null) : Exception(message)
-
 class Api(private val prefs: Prefs) {
     val http: OkHttpClient = Session.client(prefs.appCtx)
     private val json = "application/json".toMediaType()
-    private val base get() = "${prefs.serverUrl}/api/flixisx"
+    private val base get() = "${prefs.serverUrl}$FLIXISX_API_PATH"
+    private val library = LibraryApi { method, path, body -> call(method, path, body?.let { JSONObject(it.toString()) }) }
 
-    fun streamUrl(id: String) = "$base/stream/$id"
+    fun streamUrl(id: String) = "$base/${streamPath(id)}"
     // Signed media URLs already authorize the request. Keep the app's login out of it.
     internal val workerMediaHttp: OkHttpClient by lazy {
         http.newBuilder().apply {
@@ -141,7 +89,7 @@ class Api(private val prefs: Prefs) {
     internal suspend fun offlineTickets(ids: List<String>) =
         JSONObject(call("POST", "stream/tickets", JSONObject().put("ids", JSONArray(ids))))
 
-    fun coverUrl(id: String, v: Int = 0) = "$base/tracks/$id/cover" + if (v > 0) "?v=$v" else ""
+    fun coverUrl(id: String, v: Int = 0) = "$base/${coverPath(id, v)}"
     fun artworkUrl(track: Track): String? =
         track.externalArtworkUrl ?: if (track.hasCover && track.youtubeVideoId == null) coverUrl(track.id, track.thumbV) else null
 
@@ -170,63 +118,54 @@ class Api(private val prefs: Prefs) {
         return s
     }
 
-    suspend fun playlistYoutubeAdd(id: String, tracks: List<Track>) = call("POST", "playlists/$id/youtube", JSONObject().put("items", JSONArray(tracks.mapNotNull { t ->
-        t.youtubeVideoId?.let { JSONObject().put("videoId", it).put("title", t.title).put("artist", t.artist).put("thumbnail", t.externalArtworkUrl ?: "").put("duration", t.duration) }
-    })))
-    suspend fun playlistYoutubeRemove(id: String, videoId: String) = call("DELETE", "playlists/$id/youtube/$videoId")
+    suspend fun playlistYoutubeAdd(id: String, tracks: List<Track>) = library.playlistYoutubeAdd(id, tracks)
+    suspend fun playlistYoutubeRemove(id: String, videoId: String) = library.playlistYoutubeRemove(id, videoId)
     /** More library songs like this playlist (server side), for the auto-queue once it has all been played. */
     suspend fun playlistNext(id: String, limit: Int = 8) = call("GET", "playlists/$id/next?limit=$limit")
-    suspend fun login(email: String, password: String) = call("POST", "auth/login", JSONObject().put("email", email).put("password", password))
-    suspend fun register(name: String, email: String, password: String) =
-        call("POST", "auth/register", JSONObject().put("fullName", name).put("email", email).put("password", password))
-    suspend fun logout() = call("POST", "auth/logout")
+    suspend fun login(email: String, password: String) = library.login(email, password)
+    suspend fun register(name: String, email: String, password: String) = library.register(name, email, password)
+    suspend fun logout() = library.logout()
 
-    // The linked Google/YouTube account belongs to the signed-in Flixisx account (the server knows who is asking).
-    suspend fun ytStatus() = call("GET", "youtube/status")
+    suspend fun ytStatus() = library.youtubeStatus()
     suspend fun ytLink(serverAuthCode: String) = call("POST", "youtube/link", JSONObject().put("serverAuthCode", serverAuthCode))
-    suspend fun ytTaste(refresh: Boolean = false) = call("GET", if (refresh) "youtube/taste?refresh=1" else "youtube/taste")
-    suspend fun ytUnlink() = call("DELETE", "youtube/link")
+    suspend fun ytTaste(refresh: Boolean = false) = library.youtubeTaste(refresh)
+    suspend fun ytUnlink() = library.youtubeUnlink()
 
-    // The user's own Google Drive(s) for videos (separate from the server's storage; read-only).
-    suspend fun driveList() = call("GET", "drive/connections")
+    suspend fun driveList() = library.driveList()
     suspend fun driveLink(serverAuthCode: String) = call("POST", "drive/link", JSONObject().put("serverAuthCode", serverAuthCode))
-    suspend fun driveUnlink(id: String) = call("DELETE", "drive/connections/$id")
+    suspend fun driveUnlink(id: String) = library.driveUnlink(id)
     suspend fun driveFolders(id: String, parent: String) = call("GET", "drive/connections/$id/folders?parent=${java.net.URLEncoder.encode(parent, "UTF-8")}")
     suspend fun driveRoots(id: String, roots: org.json.JSONArray) = call("PUT", "drive/connections/$id/roots", JSONObject().put("roots", roots))
     suspend fun driveCategory(id: String, rootId: String, name: String) = call("POST", "drive/connections/$id/categories", JSONObject().put("rootId", rootId).put("name", name))
-    suspend fun driveSync(id: String) = call("POST", "drive/connections/$id/sync")
-    suspend fun driveSyncAll() = call("POST", "drive/sync")
+    suspend fun driveSync(id: String) = library.driveSync(id)
+    suspend fun driveSyncAll() = library.driveSyncAll()
 
-    suspend fun tracks() = call("GET", "tracks")
-    suspend fun folders() = call("GET", "folders")
-    suspend fun playlists() = call("GET", "playlists")
-    suspend fun playlist(id: String) = call("GET", "playlists/$id")
-    /** Older servers ignore the filter and return the full snapshot, which also includes playlist orders. */
-    suspend fun playlistOrders() = call("GET", "sync?playlistOrdersOnly=1")
+    suspend fun tracks() = library.tracks()
+    suspend fun folders() = library.folders()
+    suspend fun playlists() = library.playlists()
+    suspend fun playlist(id: String) = library.playlist(id)
+    suspend fun playlistOrders() = library.playlistOrders()
     /** Flixisx: import/refresh videos from the Drive video folder. Returns {added, updated, removed, ...}. */
     suspend fun syncVideos(folder: String) = call("POST", "video/sync", JSONObject().put("folder", folder))
 
     suspend fun createFolder(name: String, parentId: String? = null, description: String = "", titleFont: String = "default") =
-        call("POST", "folders", JSONObject().put("name", name).put("description", description).put("titleFont", titleFont).apply { if (parentId != null) put("parentId", parentId) })
+        library.createFolder(name, parentId, description, titleFont)
     suspend fun updateFolder(id: String, name: String, description: String, titleFont: String) =
-        call("PATCH", "folders/$id", JSONObject().put("name", name).put("description", description).put("titleFont", titleFont))
+        library.updateFolder(id, name, description, titleFont)
     suspend fun folderImage(id: String, bytes: ByteArray, mime: String) = withContext(Dispatchers.IO) {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("image", "cover", bytes.toRequestBody(mime.toMediaType())).build()
         http.newCall(Request.Builder().url("$base/folders/$id/image").post(body).build()).execute().use { check(it) }
     }
-    suspend fun removeFolderImage(id: String) = call("DELETE", "folders/$id/image")
-    suspend fun deleteFolder(id: String) = call("DELETE", "folders/$id")
-    suspend fun createPlaylist(name: String, desc: String) =
-        call("POST", "playlists", JSONObject().put("name", name).put("description", desc))
-    suspend fun renamePlaylist(id: String, name: String) = call("PATCH", "playlists/$id", JSONObject().put("name", name))
-    suspend fun deletePlaylist(id: String) = call("DELETE", "playlists/$id")
-    suspend fun addToPlaylist(id: String, trackIds: List<String>) =
-        call("POST", "playlists/$id/tracks", JSONObject().put("trackIds", JSONArray(trackIds)))
-    suspend fun removeFromPlaylist(id: String, trackId: String) = call("DELETE", "playlists/$id/tracks/$trackId")
-    suspend fun reorderPlaylist(id: String, trackIds: List<String>) =
-        call("PATCH", "playlists/$id/order", JSONObject().put("trackIds", JSONArray(trackIds)))
+    suspend fun removeFolderImage(id: String) = library.removeFolderImage(id)
+    suspend fun deleteFolder(id: String) = library.deleteFolder(id)
+    suspend fun createPlaylist(name: String, desc: String) = library.createPlaylist(name, desc)
+    suspend fun renamePlaylist(id: String, name: String) = library.renamePlaylist(id, name)
+    suspend fun deletePlaylist(id: String) = library.deletePlaylist(id)
+    suspend fun addToPlaylist(id: String, trackIds: List<String>) = library.addToPlaylist(id, trackIds)
+    suspend fun removeFromPlaylist(id: String, trackId: String) = library.removeFromPlaylist(id, trackId)
+    suspend fun reorderPlaylist(id: String, trackIds: List<String>) = library.reorderPlaylist(id, trackIds)
 
-    suspend fun favourites() = call("GET", "favourites")
+    suspend fun favourites() = library.favourites()
     suspend fun toggleFavourite(
         kind: String,
         itemId: String,
@@ -235,24 +174,12 @@ class Api(private val prefs: Prefs) {
         artwork: String = "",
         duration: Int = 0,
         url: String = "",
-    ) = call(
-        "POST",
-        "favourites/toggle",
-        JSONObject()
-            .put("kind", kind)
-            .put("itemId", itemId)
-            .put("title", title)
-            .put("subtitle", subtitle)
-            .put("artwork", artwork)
-            .put("duration", duration)
-            .put("url", url),
-    )
+    ) = library.toggleFavourite(kind, itemId, title, subtitle, artwork, duration, url)
 
-    suspend fun deleteTrack(id: String) = call("DELETE", "tracks/$id")
-    suspend fun copyTrack(id: String, folderId: String) = call("POST", "tracks/$id/copy", JSONObject().put("targetFolderId", folderId))
-    suspend fun moveTrack(id: String, folderId: String) = call("PATCH", "tracks/$id/move", JSONObject().put("targetFolderId", folderId))
-    suspend fun editTrack(id: String, title: String, artist: String, album: String) =
-        call("PATCH", "tracks/$id", JSONObject().put("title", title).put("artist", artist).put("album", album))
+    suspend fun deleteTrack(id: String) = library.deleteTrack(id)
+    suspend fun copyTrack(id: String, folderId: String) = library.copyTrack(id, folderId)
+    suspend fun moveTrack(id: String, folderId: String) = library.moveTrack(id, folderId)
+    suspend fun editTrack(id: String, title: String, artist: String, album: String) = library.editTrack(id, title, artist, album)
 
     internal fun upload(
         folderId: String, name: String, mime: String, size: Long, state: DriveUploadState,
