@@ -11,6 +11,7 @@ local.properties
 build/
 .gradle/
 .kotlin/
+.vercel/
 .idea/
 __pycache__/
 client_secret_*.json

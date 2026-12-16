@@ -76,8 +76,6 @@ class ToastState {
     fun dismiss() { job?.cancel(); message = null }
 }
 
-enum class AppMode { MUSIC, VIDEO }
-
 class Vm(app: Application) : AndroidViewModel(app) {
     private val muxics = app as MuxicsApp
     val prefs = muxics.prefs
@@ -161,9 +159,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
     /** Tracks deleted from the UI but not yet from the server (Undo window). */
     private val pendingDelete = HashSet<String>()
     /** Audio only (Muxics). */
-    val visibleTracks: List<Track> get() = tracks.filter { it.id !in pendingDelete && it.kind != "video" }
+    val visibleTracks: List<Track> get() = tracks.filter { it.id !in pendingDelete && it.mode == AppMode.MUSIC }
     /** Video only (Flixisx). */
-    val visibleVideos: List<Track> get() = tracks.filter { it.id !in pendingDelete && it.kind == "video" }
+    val visibleVideos: List<Track> get() = tracks.filter { it.id !in pendingDelete && it.mode == AppMode.VIDEO }
     var videoSyncing by mutableStateOf(false); private set
     /** Re-scan the Drive video folder on the server, then reload the library. */
     fun syncVideos(quiet: Boolean = false) {
@@ -368,7 +366,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     // ── playlists ──
     fun createPlaylist(name: String, desc: String, thenAdd: List<Track> = emptyList(), done: (Playlist?) -> Unit = {}) = viewModelScope.launch {
         runCatching {
-            val p = parsePlaylist(org.json.JSONObject(api.createPlaylist(name, desc)))
+            val p = parsePlaylist(readObject(api.createPlaylist(name, desc)))
             val (yt, lib) = thenAdd.partition { it.youtubeVideoId != null }
             if (lib.isNotEmpty()) api.addToPlaylist(p.id, lib.map { it.id })
             if (yt.isNotEmpty()) api.playlistYoutubeAdd(p.id, yt)
