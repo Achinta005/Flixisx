@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Flixisx Debug</string>
+    <string name="title_activity_main">Flixisx Debug</string>
+    <string name="package_name">com.soundcloud.android.debug</string>
+    <string name="custom_url_scheme">com.soundcloud.android.debug</string>
+</resources>

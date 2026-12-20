@@ -5,6 +5,9 @@
 *.zip
 # Secrets
 *.jks
+*.keystore
+google-services.json
+releases/
 keystore.properties
 local.properties
 # Build output / caches
@@ -15,3 +18,9 @@ build/
 .idea/
 __pycache__/
 client_secret_*.json
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example

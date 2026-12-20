@@ -1,17 +1,21 @@
--keepattributes SourceFile,LineNumberTable
--renamesourcefileattribute SourceFile
--keep class androidx.media3.decoder.ffmpeg.** { *; }
+# Add project specific ProGuard rules here.
+# You can control the set of applied configuration files using the
+# proguardFiles setting in build.gradle.
+#
+# For more details, see
+#   http://developer.android.com/guide/developing/tools/proguard.html
 
-# NewPipe's player JavaScript runtime uses reflection.
--keep class org.schabi.newpipe.extractor.timeago.patterns.** { *; }
--keep class org.mozilla.javascript.** { *; }
--keep class org.mozilla.classfile.ClassFileWriter
--dontwarn java.beans.**
--dontwarn jdk.dynalink.**
--dontwarn org.mozilla.javascript.tools.**
+# If your project uses WebView with JS, uncomment the following
+# and specify the fully qualified class name to the JavaScript interface
+# class:
+#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
+#   public *;
+#}
 
-# NewPipe parses YouTube stream data with protobuf-lite messages that are read by field name (e.g. xtags_);
-# shrinking/renaming those fields makes some videos fail with "Could not get audio streams".
--keep class org.schabi.newpipe.extractor.services.youtube.protos.** { *; }
--keep class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }
--keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite { <fields>; }
+# Uncomment this to preserve the line number information for
+# debugging stack traces.
+#-keepattributes SourceFile,LineNumberTable
+
+# If you keep the line number information, uncomment this to
+# hide the original source file name.
+#-renamesourcefileattribute SourceFile
