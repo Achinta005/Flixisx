@@ -127,7 +127,11 @@ fun FlixPlayerScreen(videoId: String, nav: FlixNav) {
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { controls = !controls; touch++ },
-                        onDoubleTap = { o -> if (o.x < size.width / 2) { seekBy(-10_000); flash = -1 } else { seekBy(10_000); flash = 1 }; controls = true },
+                        onDoubleTap = { o ->
+                            val step = vm.skipSeconds * 1000L
+                            if (o.x < size.width / 2) { seekBy(-step); flash = -1 } else { seekBy(step); flash = 1 }
+                            controls = true
+                        },
                     )
                 },
         ) {
@@ -138,7 +142,10 @@ fun FlixPlayerScreen(videoId: String, nav: FlixNav) {
             if (pb.buffering) CircularProgressIndicator(Modifier.align(Alignment.Center).size(40.dp), color = M.secondary)
             flash?.let { d ->
                 Box(Modifier.align(if (d < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 36.dp).size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = .5f)), contentAlignment = Alignment.Center) {
-                    Icon(if (d < 0) Icons.Filled.Replay10 else Icons.Filled.Forward10, null, tint = Color.White, modifier = Modifier.size(34.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(if (d < 0) Icons.Filled.Replay else Icons.Filled.FastForward, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                        Text("${vm.skipSeconds}s", style = Ty.labelSm, color = Color.White)
+                    }
                 }
             }
             val fade by androidx.compose.animation.core.animateFloatAsState(if (controls && !pip) 1f else 0f, tween(300), label = "ctl")
@@ -153,14 +160,26 @@ fun FlixPlayerScreen(videoId: String, nav: FlixNav) {
                     IconBtn(Icons.Outlined.PictureInPictureAlt, "Picture in picture", Color.White) { enterPip() }
                     IconBtn(Icons.Filled.MoreVert, "More", Color.White) { menu = true; touch++ }
                 }
-                // centre transport: prev · -10 · play/pause · +10 · next
+                // centre transport: prev · -skip · play/pause · +skip · next
                 Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconBtn(Icons.Filled.SkipPrevious, "Previous", Color.White, 30.dp) { pb.prev(); touch++ }
-                    IconBtn(Icons.Filled.Replay10, "Back 10 seconds", Color.White, 36.dp) { seekBy(-10_000) }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clip(CircleShape).clickable { seekBy(-vm.skipSeconds * 1000L) }.padding(6.dp),
+                    ) {
+                        Icon(Icons.Filled.Replay, "Back ${vm.skipSeconds} seconds", tint = Color.White, modifier = Modifier.size(26.dp))
+                        Text("${vm.skipSeconds}s", style = Ty.labelSm, color = M.secondary)
+                    }
                     Box(Modifier.size(64.dp).clip(CircleShape).background(M.gradientDiag).clickable { pb.toggle(); touch++ }, contentAlignment = Alignment.Center) {
                         Icon(if (pb.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play/Pause", tint = Color.White, modifier = Modifier.size(36.dp))
                     }
-                    IconBtn(Icons.Filled.Forward10, "Forward 10 seconds", Color.White, 36.dp) { seekBy(10_000) }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clip(CircleShape).clickable { seekBy(vm.skipSeconds * 1000L) }.padding(6.dp),
+                    ) {
+                        Icon(Icons.Filled.FastForward, "Forward ${vm.skipSeconds} seconds", tint = Color.White, modifier = Modifier.size(26.dp))
+                        Text("${vm.skipSeconds}s", style = Ty.labelSm, color = M.secondary)
+                    }
                     IconBtn(Icons.Filled.SkipNext, "Next", Color.White, 30.dp) { pb.next(); touch++ }
                 }
                 // bottom: scrubber, then time · speed · quality · fullscreen

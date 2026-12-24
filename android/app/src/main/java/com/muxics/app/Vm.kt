@@ -264,6 +264,12 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun setVideoFolder(n: String) { driveVideoFolder = n; prefs.driveVideoFolder = n }
 
     var played by mutableStateOf(prefs.played); private set
+    var skipSeconds by mutableStateOf(prefs.skipSeconds); private set
+    fun updateSkipSeconds(seconds: Int) {
+        val next = if (seconds == 5 || seconds == 15) seconds else 10
+        skipSeconds = next
+        prefs.skipSeconds = next
+    }
     /** Everything played, library songs and YouTube songs together, newest first. */
     var recentOrder by mutableStateOf(prefs.recentMix.ifEmpty { prefs.played }); private set
     /** The mixed "Recently played" list shown on both Home and Explore. */

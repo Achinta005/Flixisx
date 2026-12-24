@@ -65,14 +65,33 @@ fun NowPlayingScreen(onClose: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(Icons.Filled.Shuffle, "Shuffle", if (pb.shuffle) M.secondary else M.onVariant, 26.dp, pb::toggleShuffle)
-                IconBtn(Icons.Filled.SkipPrevious, "Previous", size = 36.dp, onClick = pb::prev)
-                Box(Modifier.size(72.dp).clip(CircleShape).background(M.gradient).clickable { pb.toggle() }, contentAlignment = Alignment.Center) {
-                    if (pb.buffering) CircularProgressIndicator(Modifier.size(30.dp), color = Color.White, strokeWidth = 3.dp)
-                    else Icon(if (pb.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play/Pause", tint = Color.White, modifier = Modifier.size(38.dp))
+                IconBtn(Icons.Filled.Shuffle, "Shuffle", if (pb.shuffle) M.secondary else M.onVariant, 24.dp, pb::toggleShuffle)
+                IconBtn(Icons.Filled.SkipPrevious, "Previous", size = 32.dp, onClick = pb::prev)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.clip(CircleShape).clickable {
+                        pb.seekTo((pb.positionMs - vm.skipSeconds * 1000L).coerceAtLeast(0L))
+                    }.padding(4.dp),
+                ) {
+                    Icon(Icons.Filled.Replay, "Back ${vm.skipSeconds} seconds", tint = M.onSurface, modifier = Modifier.size(22.dp))
+                    Text("${vm.skipSeconds}s", style = Ty.labelSm, color = M.secondary)
                 }
-                IconBtn(Icons.Filled.SkipNext, "Next", size = 36.dp, onClick = pb::next)
-                IconBtn(if (pb.repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, "Repeat", if (pb.repeat == Player.REPEAT_MODE_OFF) M.onVariant else M.secondary, 26.dp, pb::cycleRepeat)
+                Box(Modifier.size(68.dp).clip(CircleShape).background(M.gradient).clickable { pb.toggle() }, contentAlignment = Alignment.Center) {
+                    if (pb.buffering) CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 3.dp)
+                    else Icon(if (pb.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play/Pause", tint = Color.White, modifier = Modifier.size(36.dp))
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.clip(CircleShape).clickable {
+                        val max = pb.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE
+                        pb.seekTo((pb.positionMs + vm.skipSeconds * 1000L).coerceIn(0L, max))
+                    }.padding(4.dp),
+                ) {
+                    Icon(Icons.Filled.FastForward, "Forward ${vm.skipSeconds} seconds", tint = M.onSurface, modifier = Modifier.size(22.dp))
+                    Text("${vm.skipSeconds}s", style = Ty.labelSm, color = M.secondary)
+                }
+                IconBtn(Icons.Filled.SkipNext, "Next", size = 32.dp, onClick = pb::next)
+                IconBtn(if (pb.repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, "Repeat", if (pb.repeat == Player.REPEAT_MODE_OFF) M.onVariant else M.secondary, 24.dp, pb::cycleRepeat)
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {

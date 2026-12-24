@@ -91,6 +91,9 @@ interface FlixisxContextValue {
   nextTrack: () => void;
   prevTrack: () => void;
   seek: (seconds: number) => void;
+  skipSeconds: 5 | 10 | 15;
+  setSkipSeconds: (s: 5 | 10 | 15) => void;
+  skipBy: (delta: number) => void;
   setVolume: (v: number) => void;
   toggleShuffle: () => void;
   toggleRepeat: () => void;
@@ -107,6 +110,7 @@ const FlixisxContext = createContext<FlixisxContextValue | null>(null);
 const RECENT_KEY = 'flixisx.next.recent';
 const PLAYER_STATE_KEY = 'flixisx.next.player';
 const MODE_KEY = 'flixisx.next.mode';
+const SKIP_KEY = 'flixisx.next.skipSeconds';
 export const ENABLE_MOVIES_SECTION = false;
 
 interface PersistedPlayerState {
@@ -169,6 +173,23 @@ export function FlixisxProvider({ children }: { children: React.ReactNode }) {
   const [shuffle, setShuffle] = useState(false);
   const [repeat, setRepeat] = useState(false);
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false);
+  const [skipSeconds, setSkipSecondsState] = useState<5 | 10 | 15>(() => {
+    if (typeof window === 'undefined') return 10;
+    try {
+      const v = Number(window.localStorage.getItem(SKIP_KEY));
+      return v === 5 || v === 15 ? v : 10;
+    } catch {
+      return 10;
+    }
+  });
+  const setSkipSeconds = useCallback((s: 5 | 10 | 15) => {
+    setSkipSecondsState(s);
+    try {
+      window.localStorage.setItem(SKIP_KEY, String(s));
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const videoHostRef = useRef<HTMLDivElement | null>(null);
@@ -808,6 +829,15 @@ export function FlixisxProvider({ children }: { children: React.ReactNode }) {
     [current?.youtubeVideoId],
   );
 
+  const skipBy = useCallback(
+    (delta: number) => {
+      const max = duration > 0 ? duration : Number.MAX_SAFE_INTEGER;
+      const next = Math.max(0, Math.min(max, position + delta));
+      seek(next);
+    },
+    [duration, position, seek],
+  );
+
   const setVolume = useCallback((v: number) => {
     const clamped = Math.max(0, Math.min(1, v));
     setVolumeState(clamped);
@@ -1088,6 +1118,9 @@ export function FlixisxProvider({ children }: { children: React.ReactNode }) {
         nextTrack,
         prevTrack,
         seek,
+        skipSeconds,
+        setSkipSeconds,
+        skipBy,
         setVolume,
         toggleShuffle: () => setShuffle((s) => !s),
         toggleRepeat: () => setRepeat((r) => !r),

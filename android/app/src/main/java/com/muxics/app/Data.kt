@@ -67,6 +67,10 @@ class Prefs(ctx: Context) {
     var recent: List<String>
         get() = sp.getString("recent", "")!!.split('\u0001').filter { it.isNotBlank() }
         set(v) = sp.edit().putString("recent", v.take(8).joinToString("\u0001")).apply()
+    /** Back/forward skip interval (5, 10, or 15 seconds) for music and video playback. */
+    var skipSeconds: Int
+        get() = sp.getInt("skip_seconds", 10).let { if (it == 5 || it == 15) it else 10 }
+        set(v) = sp.edit().putInt("skip_seconds", if (v == 5 || v == 15) v else 10).apply()
 }
 
 // ── API ───────────────────────────────────────────────────────────────────

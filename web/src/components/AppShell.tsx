@@ -18,6 +18,8 @@ import {
   Pause,
   Play,
   Repeat,
+  RotateCcw,
+  RotateCw,
   Search,
   Settings,
   Shuffle,
@@ -170,6 +172,8 @@ export function AppShell() {
     nextTrack,
     prevTrack,
     seek,
+    skipSeconds,
+    skipBy,
     setVolume,
     toggleShuffle,
     toggleRepeat,
@@ -773,6 +777,20 @@ export function AppShell() {
                         </p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                        <button
+                          onClick={() => skipBy(-skipSeconds)}
+                          className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[12px] font-mono-num text-[#f4f1fa] transition cursor-pointer"
+                          title={`Back ${skipSeconds}s`}
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" /> {skipSeconds}s
+                        </button>
+                        <button
+                          onClick={() => skipBy(skipSeconds)}
+                          className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[12px] font-mono-num text-[#f4f1fa] transition cursor-pointer"
+                          title={`Forward ${skipSeconds}s`}
+                        >
+                          {skipSeconds}s <RotateCw className="w-3.5 h-3.5" />
+                        </button>
                         <label
                           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[12px] font-medium text-[#f4f1fa] transition cursor-pointer"
                           title="Load local .srt or .vtt subtitle file"
@@ -977,10 +995,23 @@ export function AppShell() {
                   whileHover={{ scale: 1.06 }}
                   whileTap={{ scale: 0.88 }}
                   onClick={prevTrack}
-                  className="w-12 h-12 inline-flex items-center justify-center rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.12] text-[#f4f1fa] backdrop-blur transition cursor-pointer"
+                  className="w-11 h-11 inline-flex items-center justify-center rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.12] text-[#f4f1fa] backdrop-blur transition cursor-pointer"
                   aria-label="Previous"
                 >
                   <SkipBack className="w-5 h-5 fill-current/25" />
+                </motion.button>
+                <motion.button
+                  whileHover={{ scale: 1.06 }}
+                  whileTap={{ scale: 0.88 }}
+                  onClick={() => skipBy(-skipSeconds)}
+                  className="relative w-10 h-10 inline-flex items-center justify-center rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.1] text-[#f4f1fa] backdrop-blur transition cursor-pointer"
+                  aria-label={`Back ${skipSeconds} seconds`}
+                  title={`Back ${skipSeconds}s`}
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span className="absolute -bottom-1 text-[9px] font-mono-num font-bold text-[#2dd4bf] bg-[#09080e]/90 px-1 rounded">
+                    {skipSeconds}
+                  </span>
                 </motion.button>
                 <motion.button
                   whileHover={{ scale: 1.06 }}
@@ -1004,8 +1035,21 @@ export function AppShell() {
                 <motion.button
                   whileHover={{ scale: 1.06 }}
                   whileTap={{ scale: 0.88 }}
+                  onClick={() => skipBy(skipSeconds)}
+                  className="relative w-10 h-10 inline-flex items-center justify-center rounded-full bg-white/[0.06] hover:bg-white/[0.14] border border-white/[0.1] text-[#f4f1fa] backdrop-blur transition cursor-pointer"
+                  aria-label={`Forward ${skipSeconds} seconds`}
+                  title={`Forward ${skipSeconds}s`}
+                >
+                  <RotateCw className="w-4 h-4" />
+                  <span className="absolute -bottom-1 text-[9px] font-mono-num font-bold text-[#2dd4bf] bg-[#09080e]/90 px-1 rounded">
+                    {skipSeconds}
+                  </span>
+                </motion.button>
+                <motion.button
+                  whileHover={{ scale: 1.06 }}
+                  whileTap={{ scale: 0.88 }}
                   onClick={nextTrack}
-                  className="w-12 h-12 inline-flex items-center justify-center rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.12] text-[#f4f1fa] backdrop-blur transition cursor-pointer"
+                  className="w-11 h-11 inline-flex items-center justify-center rounded-full bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.12] text-[#f4f1fa] backdrop-blur transition cursor-pointer"
                   aria-label="Next"
                 >
                   <SkipForward className="w-5 h-5 fill-current/25" />

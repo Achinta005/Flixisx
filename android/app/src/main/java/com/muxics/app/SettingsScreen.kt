@@ -336,6 +336,38 @@ fun SettingsScreen(onUpload: () -> Unit) {
                 item(key = "drive") { DriveAccountsGroup(vm) }
             }
             if (show(SettingsCategory.Library)) {
+                item(key = "playback") {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                            .background(SettingsColors.surface)
+                            .border(1.dp, SettingsColors.outline, RoundedCornerShape(16.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Skip interval", style = SettingsType.title, color = SettingsColors.text)
+                            Text("Back / forward jump for music and video playback", style = SettingsType.body, color = SettingsColors.muted)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(5, 10, 15).forEach { sec ->
+                                val selected = vm.skipSeconds == sec
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(10.dp))
+                                        .background(if (selected) SettingsColors.secondary else SettingsColors.elevated)
+                                        .border(1.dp, if (selected) SettingsColors.secondary else SettingsColors.outline, RoundedCornerShape(10.dp))
+                                        .clickable { vm.updateSkipSeconds(sec) }
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        "${sec}s",
+                                        style = SettingsType.button,
+                                        color = if (selected) Color(0xFF09080E) else SettingsColors.text,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 item(key = "library") { SettingsLibrary(vm, onUpload) }
             }
             if (show(SettingsCategory.Offline)) {

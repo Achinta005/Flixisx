@@ -2972,6 +2972,8 @@ export function SettingsView({ navigate }: { navigate: (r: PageRoute) => void })
     drives,
     syncDrive,
     unlinkDrive,
+    skipSeconds,
+    setSkipSeconds,
   } = useFlixisx();
   const [q, setQ] = useState('');
   const [tab, setTab] = useState<'all' | 'accounts' | 'drive' | 'library' | 'about'>('all');
@@ -3151,6 +3153,36 @@ export function SettingsView({ navigate }: { navigate: (r: PageRoute) => void })
                   );
                 })
               )}
+            </div>
+          </section>
+        )}
+
+        {/* Playback */}
+        {show('library', 'playback', 'skip', 'seek', 'seconds', 'interval', 'forward', 'back') && (
+          <section className="space-y-2.5">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8e879e] px-1">
+              Playback
+            </h2>
+            <div className="rounded-xl bg-[#13101d] border border-[#242130] p-4 flex items-center justify-between gap-4">
+              <div>
+                <p className="text-[13px] font-medium text-[#f4f1fa]">Skip interval</p>
+                <p className="text-[12px] text-[#8e879e]">Seconds jumped when tapping back / forward</p>
+              </div>
+              <div className="inline-flex rounded-lg bg-[#09080e] border border-[#242130] p-1 gap-1 shrink-0">
+                {([5, 10, 15] as const).map((sec) => (
+                  <button
+                    key={sec}
+                    onClick={() => setSkipSeconds(sec)}
+                    className={`px-3 py-1.5 rounded-md font-mono-num text-[12px] font-medium transition cursor-pointer ${
+                      skipSeconds === sec
+                        ? 'bg-[#2dd4bf] text-[#09080e]'
+                        : 'text-[#8e879e] hover:text-[#f4f1fa]'
+                    }`}
+                  >
+                    {sec}s
+                  </button>
+                ))}
+              </div>
             </div>
           </section>
         )}
