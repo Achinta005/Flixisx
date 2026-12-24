@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Flixisx — Sign in to your Personal Cloud</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "background": "#09080E",
+            "surface": "#0F0D18",
+            "surface-input": "#171422",
+            "border-hairline": "#242130",
+            "border-input": "#2E293E",
+            "text-primary": "#F4F1FA",
+            "text-muted": "#8E879E",
+            "accent-teal": "#2DD4BF",
+            "accent-lavender": "#D2BBFF",
+            "segment-inactive": "#2C273A"
+          },
+          fontFamily: {
+            sans: ["Inter", "sans-serif"],
+            display: ["Plus Jakarta Sans", "sans-serif"]
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-[#09080E] text-[#F4F1FA] antialiased selection:bg-[#2DD4BF]/20 selection:text-[#F4F1FA]">
+<main class="min-h-screen lg:h-screen w-full flex flex-col lg:flex-row overflow-x-hidden lg:overflow-hidden">
+<!-- LEFT SIDE (62% width): Cinematic Editorial Carousel & Filmstrip Showcase -->
+<section class="relative w-full lg:w-[62%] min-h-[540px] lg:h-full bg-[#09080E] flex flex-col justify-between overflow-hidden">
+<!-- Top Bar: Minimal Geometric Wordmark & Tabular Slide Counter -->
+<header class="relative z-20 flex items-center justify-between px-6 pt-6 pb-4 lg:px-10 lg:pt-8">
+<div class="flex items-center gap-3">
+<div class="h-6 w-6 rounded-[4px] border border-[#242130] bg-[#171422] flex items-center justify-center">
+<span class="block h-2.5 w-2.5 bg-[#F4F1FA] rotate-45"></span>
+</div>
+<span class="font-display text-[17px] font-bold tracking-[-0.02em] text-[#F4F1FA]">Flixisx</span>
+</div>
+<div class="flex items-center gap-4">
+<span class="font-sans text-[12px] font-medium tabular-nums tracking-[0.08em] text-[#F4F1FA]" id="slide-counter">01 / 04</span>
+<div class="w-20 h-[1px] bg-[#2C273A] relative overflow-hidden">
+<div class="absolute left-0 top-0 h-full bg-[#2DD4BF] transition-all duration-500" id="top-progress-rule" style="width: 25%;"></div>
+</div>
+</div>
+</header>
+<!-- Main Widescreen Cinema Still Showcase -->
+<div class="relative flex-1 w-full overflow-hidden">
+<div class="absolute inset-0" id="carousel-slides">
+<img alt="Moody A24 indie cinema theatrical still, lone figure standing inside a dimly lit brutalist concrete gallery at dusk" class="carousel-slide absolute inset-0 w-full h-full object-cover transition-opacity duration-700 opacity-100" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDBj8DEY7aUd7LuAAaC68dZxioG9ozyD0Ne_TaL4699lsQeo-51rQYXTGeYwyLz5ZLk9wQ9I5-2zZfxSU_d5AScYBp8j-fjvF9cgTHoU_zBPtw9GZIhc2pgiRjlox0kyc7gCC_Z_NdXLOf-Zlsl3pohIlEkyZu6jDLJ83G6iOVXojwe3UT4UY0C3QjTLluq9iCqU1-nVRMcitzi6icflc8sv2IGlLyuLaGV_fWw9p9sICf8HpJkZ3BzalLZ9GTowg"/>
+<img alt="Close-up editorial photograph of a matte black analog vinyl record spinning on a minimalist brushed-aluminum turntable" class="carousel-slide absolute inset-0 w-full h-full object-cover transition-opacity duration-700 opacity-0" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAgM7jFFInDGhBK3ySN0Kc7iLCp7v_KrL6qkZrwbDo8jRen2nbxFtXXQPPMiMrL61PNR2wmbWUJn1TAK1ylfphrWht2pV6wIZAisXzm2RydhVAK8jFYMCb8pMVatuApQQl0msmA1jTByb5bIXT6p4Ntr6wDUNzzt_MWAlV_kYDLpIIO3ueeARBaJX6uf9_K24tidVjbk_MJdKbMmicBAvs_7YZpfsH0SZ08zkLffspWBHJodMPUz-T78JH5At-_zQ"/>
+<img alt="Atmospheric 35mm cinema still of a rainy midnight empty Parisian cinema lobby with warm brass sconces" class="carousel-slide absolute inset-0 w-full h-full object-cover transition-opacity duration-700 opacity-0" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDnOyFUj7Tx9t4DGZWp5tFsN_4X_NvlkEd8oCK6NYnbKC1nnqHCb5O6Oh7HnucEajq9FZVzXkZFuCAMGQSQwCIV_44PDf5aoo1QvSKQgaCgsFH99whFOKfQ2_9CYgKxoove05wf3wkkrwq2qxfh7FeCbnfQL4SuY70D7KsI0s6VyWGKed90fkRscXQ8rlcqwg7fJ3waEJXwYXmPzYGA17hoxCJLqa6pnP--KxPpeU4q_eKKvDOK-Res8fIoGsd_Tg"/>
+<img alt="Minimalist moody architectural still of a desert modernist glass house at twilight" class="carousel-slide absolute inset-0 w-full h-full object-cover transition-opacity duration-700 opacity-0" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCoOIeHxE1bleOPDjmkToS9FvzCDBPpY4drnsOEM_dJxW6xOBm-NRwojv-D-bLRrdMofWbwBgbJce3YTsfCm2vQ7Hjn7NontHos1NtllMNHtPuwLAjh3x860nDxJWccCMW9HKWeNkwSVY406tSd9vlJfG1SEoCdBpjB5otcYeUTxUIhy0onRMxGHXGxGFgbI71sJg9RJ0lRS6VrUvwJcsSBQO2GkIQp_2xFgWcWb0sg7TRTnmB-ZJ940IHETqtFJA"/>
+</div>
+<!-- Subtle top & bottom matte obsidian scrims -->
+<div class="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-[#09080E]/80 to-transparent"></div>
+<div class="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#09080E] via-[#09080E]/60 to-transparent"></div>
+</div>
+<!-- Bottom Editorial Caption Strip & Filmstrip Thumbnail Row -->
+<div class="relative z-20 bg-[#09080E] px-6 pt-4 pb-6 lg:px-10 lg:pb-8 border-t border-[#242130]/60">
+<!-- Caption & Controls Row -->
+<div class="flex flex-col sm:flex-row sm:items-end justify-between gap-5 mb-5">
+<div>
+<h1 class="font-display text-[28px] lg:text-[36px] leading-[1.15] font-bold tracking-[-0.025em] text-[#F4F1FA] mb-1.5" id="carousel-title">
+              Late Night Archives
+            </h1>
+<p class="font-sans text-[14px] text-[#8E879E] tracking-[0.005em]" id="carousel-subtitle">
+              Personal 4K cinema from Drive · Lossless audio &amp; playlists
+            </p>
+</div>
+<div class="flex items-center gap-4 shrink-0">
+<!-- 4 Crisp Thin Horizontal Progress Bar Segments -->
+<div class="flex items-center gap-1.5" id="carousel-segments">
+<button aria-label="Slide 1" class="carousel-segment h-[2px] w-7 bg-[#2DD4BF] transition-colors duration-300" data-slide="0" type="button"></button>
+<button aria-label="Slide 2" class="carousel-segment h-[2px] w-7 bg-[#2C273A] hover:bg-[#8E879E] transition-colors duration-300" data-slide="1" type="button"></button>
+<button aria-label="Slide 3" class="carousel-segment h-[2px] w-7 bg-[#2C273A] hover:bg-[#8E879E] transition-colors duration-300" data-slide="2" type="button"></button>
+<button aria-label="Slide 4" class="carousel-segment h-[2px] w-7 bg-[#2C273A] hover:bg-[#8E879E] transition-colors duration-300" data-slide="3" type="button"></button>
+</div>
+<!-- Minimal Square Hairline-Bordered Prev/Next Arrow Buttons -->
+<div class="flex items-center gap-1.5">
+<button aria-label="Previous slide" class="h-8 w-8 rounded-[4px] border border-[#242130] bg-[#0F0D18] text-[#F4F1FA] hover:border-[#8E879E] transition-colors flex items-center justify-center text-[14px]" id="prev-slide" type="button">
+                ←
+              </button>
+<button aria-label="Next slide" class="h-8 w-8 rounded-[4px] border border-[#242130] bg-[#0F0D18] text-[#F4F1FA] hover:border-[#8E879E] transition-colors flex items-center justify-center text-[14px]" id="next-slide" type="button">
+                →
+              </button>
+</div>
+</div>
+</div>
+<!-- Subtle Horizontal Filmstrip Thumbnail Preview Row (16:10) -->
+<div class="grid grid-cols-4 gap-3 max-w-md" id="filmstrip-row">
+<button aria-label="Select slide 1" class="filmstrip-thumb group relative aspect-[16/10] rounded-[4px] overflow-hidden border border-[#2DD4BF] opacity-100 transition-all duration-300" data-slide="0" type="button">
+<img alt="Slide 1 thumbnail" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDBj8DEY7aUd7LuAAaC68dZxioG9ozyD0Ne_TaL4699lsQeo-51rQYXTGeYwyLz5ZLk9wQ9I5-2zZfxSU_d5AScYBp8j-fjvF9cgTHoU_zBPtw9GZIhc2pgiRjlox0kyc7gCC_Z_NdXLOf-Zlsl3pohIlEkyZu6jDLJ83G6iOVXojwe3UT4UY0C3QjTLluq9iCqU1-nVRMcitzi6icflc8sv2IGlLyuLaGV_fWw9p9sICf8HpJkZ3BzalLZ9GTowg"/>
+</button>
+<button aria-label="Select slide 2" class="filmstrip-thumb group relative aspect-[16/10] rounded-[4px] overflow-hidden border border-[#242130] opacity-45 hover:opacity-80 transition-all duration-300" data-slide="1" type="button">
+<img alt="Slide 2 thumbnail" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAgM7jFFInDGhBK3ySN0Kc7iLCp7v_KrL6qkZrwbDo8jRen2nbxFtXXQPPMiMrL61PNR2wmbWUJn1TAK1ylfphrWht2pV6wIZAisXzm2RydhVAK8jFYMCb8pMVatuApQQl0msmA1jTByb5bIXT6p4Ntr6wDUNzzt_MWAlV_kYDLpIIO3ueeARBaJX6uf9_K24tidVjbk_MJdKbMmicBAvs_7YZpfsH0SZ08zkLffspWBHJodMPUz-T78JH5At-_zQ"/>
+</button>
+<button aria-label="Select slide 3" class="filmstrip-thumb group relative aspect-[16/10] rounded-[4px] overflow-hidden border border-[#242130] opacity-45 hover:opacity-80 transition-all duration-300" data-slide="2" type="button">
+<img alt="Slide 3 thumbnail" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDnOyFUj7Tx9t4DGZWp5tFsN_4X_NvlkEd8oCK6NYnbKC1nnqHCb5O6Oh7HnucEajq9FZVzXkZFuCAMGQSQwCIV_44PDf5aoo1QvSKQgaCgsFH99whFOKfQ2_9CYgKxoove05wf3wkkrwq2qxfh7FeCbnfQL4SuY70D7KsI0s6VyWGKed90fkRscXQ8rlcqwg7fJ3waEJXwYXmPzYGA17hoxCJLqa6pnP--KxPpeU4q_eKKvDOK-Res8fIoGsd_Tg"/>
+</button>
+<button aria-label="Select slide 4" class="filmstrip-thumb group relative aspect-[16/10] rounded-[4px] overflow-hidden border border-[#242130] opacity-45 hover:opacity-80 transition-all duration-300" data-slide="3" type="button">
+<img alt="Slide 4 thumbnail" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCoOIeHxE1bleOPDjmkToS9FvzCDBPpY4drnsOEM_dJxW6xOBm-NRwojv-D-bLRrdMofWbwBgbJce3YTsfCm2vQ7Hjn7NontHos1NtllMNHtPuwLAjh3x860nDxJWccCMW9HKWeNkwSVY406tSd9vlJfG1SEoCdBpjB5otcYeUTxUIhy0onRMxGHXGxGFgbI71sJg9RJ0lRS6VrUvwJcsSBQO2GkIQp_2xFgWcWb0sg7TRTnmB-ZJ940IHETqtFJA"/>
+</button>
+</div>
+</div>
+</section>
+<!-- RIGHT SIDE (38% width): Calm, Architectural Auth Column -->
+<section class="relative w-full lg:w-[38%] flex-1 lg:h-full bg-[#0F0D18] lg:border-l lg:border-[#242130] flex flex-col justify-between px-8 py-10 lg:px-14 lg:py-12 overflow-y-auto">
+<!-- Top Spacer for balanced vertical rhythm -->
+<div class="hidden lg:block"></div>
+<!-- Left-Aligned Editorial Auth Container -->
+<div class="w-full max-w-[380px] mx-auto my-auto">
+<!-- Minimal Underlined Tab Switcher -->
+<div aria-label="Authentication mode" class="flex items-center gap-7 border-b border-[#242130] mb-9" role="tablist">
+<button aria-selected="true" class="pb-3 font-sans text-[14px] font-medium text-[#F4F1FA] border-b-2 border-[#2DD4BF] -mb-[1px] transition-colors" id="tab-signin" role="tab" type="button">
+            Sign in
+          </button>
+<button aria-selected="false" class="pb-3 font-sans text-[14px] font-medium text-[#8E879E] hover:text-[#F4F1FA] border-b-2 border-transparent -mb-[1px] transition-colors" id="tab-signup" role="tab" type="button">
+            Create account
+          </button>
+</div>
+<!-- Calm, Direct Heading & Helper Line -->
+<div class="mb-7">
+<h2 class="font-display text-[26px] leading-[1.25] font-semibold tracking-[-0.015em] text-[#F4F1FA] mb-2" id="auth-heading">
+            Sign in to Flixisx
+          </h2>
+<p class="font-sans text-[14px] leading-[1.5] text-[#8E879E]" id="auth-subtitle">
+            Enter your email and password to open your library.
+          </p>
+</div>
+<!-- Crisp, Restrained Form -->
+<form class="space-y-4" id="auth-form" onsubmit="event.preventDefault();">
+<!-- Email Address -->
+<div>
+<label class="block font-sans text-[12px] font-medium text-[#8E879E] mb-1.5" for="email">
+              Email address
+            </label>
+<input class="w-full rounded-lg bg-[#171422] border border-[#2E293E] px-3.5 py-2.5 font-sans text-[14px] text-[#F4F1FA] placeholder:text-[#5B556B] focus:border-[#2DD4BF] focus:outline-none focus:ring-0 transition-colors" id="email" name="email" placeholder="name@domain.com" required="" type="email"/>
+</div>
+<!-- Password -->
+<div>
+<label class="block font-sans text-[12px] font-medium text-[#8E879E] mb-1.5" for="password">
+              Password
+            </label>
+<div class="relative flex items-center">
+<input class="w-full rounded-lg bg-[#171422] border border-[#2E293E] pl-3.5 pr-14 py-2.5 font-sans text-[14px] text-[#F4F1FA] placeholder:text-[#5B556B] focus:border-[#2DD4BF] focus:outline-none focus:ring-0 transition-colors" id="password" name="password" placeholder="••••••••••••" required="" type="password"/>
+<button aria-label="Show password" class="absolute right-3.5 font-sans text-[12px] font-medium text-[#8E879E] hover:text-[#F4F1FA] transition-colors" id="toggle-password" type="button">
+                Show
+              </button>
+</div>
+</div>
+<!-- Clean Checkbox & Forgot Password Row -->
+<div class="flex items-center justify-between pt-1 pb-2" id="helper-row">
+<label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+<input checked="" class="h-4 w-4 rounded-[4px] border-[#2E293E] bg-[#171422] text-[#2DD4BF] focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-sans text-[13px] text-[#8E879E]">Keep me signed in</span>
+</label>
+<a class="font-sans text-[13px] font-medium text-[#D2BBFF] underline underline-offset-4 hover:opacity-80 transition-opacity" href="#">
+              Forgot password?
+            </a>
+</div>
+<!-- Primary CTA: High-Contrast Crisp Solid White Button -->
+<button class="w-full rounded-lg bg-[#F4F1FA] py-3 px-5 font-sans text-[14px] font-semibold text-[#0B0912] hover:opacity-90 active:opacity-85 transition-opacity" id="submit-btn" type="submit">
+            Sign in
+          </button>
+</form>
+<!-- Quiet Hairline Divider -->
+<div class="relative flex items-center my-6">
+<div class="flex-grow border-t border-[#242130]"></div>
+<span class="mx-3 font-sans text-[11px] font-medium tracking-[0.1em] uppercase text-[#5B556B]">OR</span>
+<div class="flex-grow border-t border-[#242130]"></div>
+</div>
+<!-- Minimal Secondary Text Action -->
+<p class="text-center font-sans text-[13px] text-[#8E879E]">
+<span id="switch-prompt">New here?</span>
+<button class="font-medium text-[#2DD4BF] hover:underline underline-offset-4 ml-1" id="switch-mode-link" type="button">
+            Create an account
+          </button>
+</p>
+</div>
+<!-- Bottom Anchored Footer Line -->
+<footer class="mt-8 text-center lg:text-left max-w-[380px] mx-auto w-full">
+<p class="font-sans text-[11px] tabular-nums tracking-[0.02em] text-[#5B556B]">
+          Private cloud sync · Web &amp; Android
+        </p>
+</footer>
+</section>
+</main>
+<script>
+    (function () {
+      const slides = document.querySelectorAll('.carousel-slide');
+      const segments = document.querySelectorAll('.carousel-segment');
+      const thumbs = document.querySelectorAll('.filmstrip-thumb');
+      const prevBtn = document.getElementById('prev-slide');
+      const nextBtn = document.getElementById('next-slide');
+      const counterEl = document.getElementById('slide-counter');
+      const topProgressEl = document.getElementById('top-progress-rule');
+      const titleEl = document.getElementById('carousel-title');
+      const subtitleEl = document.getElementById('carousel-subtitle');
+
+      const slideContent = [
+        {
+          title: 'Late Night Archives',
+          subtitle: 'Personal 4K cinema from Drive · Lossless audio & playlists'
+        },
+        {
+          title: 'Analog & Lossless',
+          subtitle: 'Master-grade FLAC streaming · Zero compression across devices'
+        },
+        {
+          title: 'Midnight Screenings',
+          subtitle: 'Curated private theater · Instant Google Drive folder sync'
+        },
+        {
+          title: 'Quiet Sanctuary',
+          subtitle: 'Unified YouTube Music & local library · Web and Android'
+        }
+      ];
+
+      let currentSlide = 0;
+
+      function goToSlide(index) {
+        currentSlide = (index + slides.length) % slides.length;
+
+        slides.forEach((slide, i) => {
+          slide.classList.toggle('opacity-100', i === currentSlide);
+          slide.classList.toggle('opacity-0', i !== currentSlide);
+        });
+
+        segments.forEach((seg, i) => {
+          if (i === currentSlide) {
+            seg.classList.remove('bg-[#2C273A]');
+            seg.classList.add('bg-[#2DD4BF]');
+          } else {
+            seg.classList.remove('bg-[#2DD4BF]');
+            seg.classList.add('bg-[#2C273A]');
+          }
+        });
+
+        thumbs.forEach((thumb, i) => {
+          if (i === currentSlide) {
+            thumb.classList.remove('border-[#242130]', 'opacity-45');
+            thumb.classList.add('border-[#2DD4BF]', 'opacity-100');
+          } else {
+            thumb.classList.remove('border-[#2DD4BF]', 'opacity-100');
+            thumb.classList.add('border-[#242130]', 'opacity-45');
+          }
+        });
+
+        counterEl.textContent = `0${currentSlide + 1} / 0${slides.length}`;
+        topProgressEl.style.width = `${((currentSlide + 1) / slides.length) * 100}%`;
+        titleEl.textContent = slideContent[currentSlide].title;
+        subtitleEl.textContent = slideContent[currentSlide].subtitle;
+      }
+
+      prevBtn.addEventListener('click', () => goToSlide(currentSlide - 1));
+      nextBtn.addEventListener('click', () => goToSlide(currentSlide + 1));
+      segments.forEach((seg) => {
+        seg.addEventListener('click', () => goToSlide(Number(seg.dataset.slide)));
+      });
+      thumbs.forEach((thumb) => {
+        thumb.addEventListener('click', () => goToSlide(Number(thumb.dataset.slide)));
+      });
+
+      // Password Show/Hide text toggle
+      const passwordInput = document.getElementById('password');
+      const togglePasswordBtn = document.getElementById('toggle-password');
+
+      togglePasswordBtn.addEventListener('click', () => {
+        const isPassword = passwordInput.type === 'password';
+        passwordInput.type = isPassword ? 'text' : 'password';
+        togglePasswordBtn.textContent = isPassword ? 'Hide' : 'Show';
+        togglePasswordBtn.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
+      });
+
+      // Auth mode toggle (Sign in <-> Create account)
+      const tabSignin = document.getElementById('tab-signin');
+      const tabSignup = document.getElementById('tab-signup');
+      const authHeading = document.getElementById('auth-heading');
+      const authSubtitle = document.getElementById('auth-subtitle');
+      const submitBtn = document.getElementById('submit-btn');
+      const switchPrompt = document.getElementById('switch-prompt');
+      const switchModeLink = document.getElementById('switch-mode-link');
+      const helperRow = document.getElementById('helper-row');
+
+      let isSignUp = false;
+
+      function setMode(signup) {
+        isSignUp = signup;
+        if (isSignUp) {
+          tabSignup.classList.add('text-[#F4F1FA]', 'border-[#2DD4BF]');
+          tabSignup.classList.remove('text-[#8E879E]', 'border-transparent');
+          tabSignup.setAttribute('aria-selected', 'true');
+
+          tabSignin.classList.remove('text-[#F4F1FA]', 'border-[#2DD4BF]');
+          tabSignin.classList.add('text-[#8E879E]', 'border-transparent');
+          tabSignin.setAttribute('aria-selected', 'false');
+
+          authHeading.textContent = 'Create your account';
+          authSubtitle.textContent = 'Start streaming your personal music, movies, and Drive.';
+          submitBtn.textContent = 'Create account';
+          switchPrompt.textContent = 'Already have an account?';
+          switchModeLink.textContent = 'Sign in';
+          helperRow.classList.add('hidden');
+        } else {
+          tabSignin.classList.add('text-[#F4F1FA]', 'border-[#2DD4BF]');
+          tabSignin.classList.remove('text-[#8E879E]', 'border-transparent');
+          tabSignin.setAttribute('aria-selected', 'true');
+
+          tabSignup.classList.remove('text-[#F4F1FA]', 'border-[#2DD4BF]');
+          tabSignup.classList.add('text-[#8E879E]', 'border-transparent');
+          tabSignup.setAttribute('aria-selected', 'false');
+
+          authHeading.textContent = 'Sign in to Flixisx';
+          authSubtitle.textContent = 'Enter your email and password to open your library.';
+          submitBtn.textContent = 'Sign in';
+          switchPrompt.textContent = 'New here?';
+          switchModeLink.textContent = 'Create an account';
+          helperRow.classList.remove('hidden');
+        }
+      }
+
+      tabSignin.addEventListener('click', () => setMode(false));
+      tabSignup.addEventListener('click', () => setMode(true));
+      switchModeLink.addEventListener('click', () => setMode(!isSignUp));
+    })();
+  </script>
+</body></html>

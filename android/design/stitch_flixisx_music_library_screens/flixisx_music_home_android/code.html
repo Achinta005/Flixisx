@@ -1,0 +1,328 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flixisx — Music Home (Android)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-violet': '#6D28D9',
+        'brand-magenta': '#A21CAF',
+        'brand-cyan': '#22D3EE',
+        'on-action': '#FFFFFF',
+        'primary': '#D2BBFF',
+        'on-primary': '#3F008E',
+        'primary-container': '#7C3AED',
+        'on-primary-container': '#EDE0FF',
+        'secondary': '#FBABFF',
+        'on-secondary': '#580065',
+        'secondary-container': '#AE05C6',
+        'on-secondary-container': '#FFD8FD',
+        'tertiary': '#2FD9F4',
+        'on-tertiary': '#00363E',
+        'tertiary-container': '#007181',
+        'on-tertiary-container': '#AEF0FF',
+        'error': '#FFB4AB',
+        'on-error': '#690005',
+        'error-container': '#93000A',
+        'on-error-container': '#FFDAD6',
+        'background': '#151122',
+        'on-background': '#E8DEF8',
+        'surface': '#151122',
+        'surface-dim': '#151122',
+        'surface-bright': '#3C364A',
+        'surface-container-lowest': '#100B1D',
+        'surface-container-low': '#1E192B',
+        'surface-container': '#221D2F',
+        'surface-container-high': '#2C273A',
+        'surface-container-highest': '#373245',
+        'on-surface': '#E8DEF8',
+        'surface-variant': '#4A4455',
+        'on-surface-variant': '#CCC3D8',
+        'outline': '#958DA1',
+        'outline-variant': '#4A4455',
+        'inverse-surface': '#E8DEF8',
+        'inverse-on-surface': '#332D41',
+        'inverse-primary': '#732EE4',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '28px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[884px] w-full max-w-md mx-auto bg-surface flex flex-col relative pb-44" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top App Header -->
+    <header class="sticky top-0 z-20 bg-surface px-gutter-lg pt-gutter-lg pb-gutter-md flex items-center justify-between gap-gutter-md border-b border-outline-variant">
+      <div class="flex items-center gap-gutter-sm">
+        <div class="w-8 h-8 rounded-full bg-gradient-to-r from-brand-violet to-brand-magenta flex items-center justify-center text-on-action">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">graphic_eq</span>
+        </div>
+        <span class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Flixisx</span>
+      </div>
+
+      <!-- Music / Movies Switch -->
+      <!-- COMPONENT: tabs-with-icon -->
+      <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon">
+        <div role="tablist" aria-label="Media library" class="inline-flex items-center p-gutter-xs rounded-full bg-surface-container-low border border-outline-variant">
+          <button role="tab" id="tab-music-mobile" aria-selected="true" aria-controls="panel-music-mobile" tabindex="0" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-gradient-to-r from-brand-violet to-brand-magenta text-on-action font-label text-label-md transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-sm" aria-hidden="true">music_note</span>
+            <span data-design-text-token="label-md">Music</span>
+          </button>
+          <button role="tab" id="tab-movies-mobile" aria-selected="false" aria-controls="panel-movies-mobile" tabindex="-1" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full text-on-surface-variant hover:text-on-surface font-label text-label-md transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-sm" aria-hidden="true">movie</span>
+            <span data-design-text-token="label-md">Movies</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main id="panel-music-mobile" role="tabpanel" aria-labelledby="tab-music-mobile" class="flex-1 px-gutter-lg pt-gutter-lg flex flex-col gap-section">
+
+      <!-- Quick Hero & Primary Actions -->
+      <section class="flex flex-col gap-gutter-md">
+        <div class="flex flex-col gap-gutter-xs">
+          <h1 class="font-display text-display-lg-mobile text-on-surface text-balance" data-design-text-token="display-lg-mobile">Music Home</h1>
+          <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">482 lossless tracks synced in your personal cloud</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-gutter-md">
+          <!-- COMPONENT: button-with-icon -->
+          <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-gradient-to-r from-brand-violet to-brand-magenta text-on-action font-label text-label-lg transition-opacity duration-state-change ease-state-change hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-tertiary">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+            <span data-design-text-token="label-lg">Play mix</span>
+          </button>
+
+          <!-- COMPONENT: button-with-icon-secondary -->
+          <button data-component-id="button-with-icon-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-full bg-surface-container-high text-on-surface border border-outline-variant font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-surface-container-highest focus-visible:outline focus-visible:outline-2 focus-visible:outline-tertiary">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">cloud_upload</span>
+            <span data-design-text-token="label-lg">Upload</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Recently Added Section -->
+      <section class="flex flex-col gap-gutter-md">
+        <div class="flex items-baseline justify-between">
+          <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Recently added</h2>
+          <a href="#recent" class="font-label text-label-md text-primary hover:underline" data-design-text-token="label-md">See all</a>
+        </div>
+
+        <div class="flex gap-gutter-md overflow-x-auto pb-gutter-xs">
+          <!-- COMPONENT: card-interactive -->
+          <a href="#midnight-telemetry" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="w-36 shrink-0 p-gutter-sm rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors duration-state-change ease-state-change flex flex-col gap-gutter-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-tertiary">
+            <img src="images/image_1.png" alt="Midnight Telemetry album cover" class="w-full aspect-square object-cover rounded-md">
+            <header class="flex flex-col gap-gutter-xs px-gutter-xs pb-gutter-xs">
+              <h3 class="font-title text-title-sm text-on-surface truncate" data-design-text-token="title-sm">Midnight Telemetry</h3>
+              <p class="font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">Kaelen Voss</p>
+            </header>
+          </a>
+
+          <!-- COMPONENT: card-interactive -->
+          <a href="#velvet-static" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="w-36 shrink-0 p-gutter-sm rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors duration-state-change ease-state-change flex flex-col gap-gutter-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-tertiary">
+            <img src="images/image_2.png" alt="Velvet Static album cover" class="w-full aspect-square object-cover rounded-md">
+            <header class="flex flex-col gap-gutter-xs px-gutter-xs pb-gutter-xs">
+              <h3 class="font-title text-title-sm text-on-surface truncate" data-design-text-token="title-sm">Velvet Static</h3>
+              <p class="font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">Mira &amp; The Echoes</p>
+            </header>
+          </a>
+
+          <!-- COMPONENT: card-interactive -->
+          <a href="#glass-harbor" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="w-36 shrink-0 p-gutter-sm rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors duration-state-change ease-state-change flex flex-col gap-gutter-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-tertiary">
+            <img src="images/image_3.png" alt="Glass Harbor album cover" class="w-full aspect-square object-cover rounded-md">
+            <header class="flex flex-col gap-gutter-xs px-gutter-xs pb-gutter-xs">
+              <h3 class="font-title text-title-sm text-on-surface truncate" data-design-text-token="title-sm">Glass Harbor</h3>
+              <p class="font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">Soren Lindqvist</p>
+            </header>
+          </a>
+
+          <!-- COMPONENT: card-interactive -->
+          <a href="#solaris-tape" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="w-36 shrink-0 p-gutter-sm rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors duration-state-change ease-state-change flex flex-col gap-gutter-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-tertiary">
+            <img src="images/image_4.png" alt="Solaris Tape Vol. 4 album cover" class="w-full aspect-square object-cover rounded-md">
+            <header class="flex flex-col gap-gutter-xs px-gutter-xs pb-gutter-xs">
+              <h3 class="font-title text-title-sm text-on-surface truncate" data-design-text-token="title-sm">Solaris Tape Vol. 4</h3>
+              <p class="font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">Nadia K.</p>
+            </header>
+          </a>
+        </div>
+      </section>
+
+      <!-- Your Playlists Section -->
+      <section class="flex flex-col gap-gutter-md">
+        <div class="flex items-baseline justify-between">
+          <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Your playlists</h2>
+          <a href="#playlists" class="font-label text-label-md text-primary hover:underline" data-design-text-token="label-md">Manage</a>
+        </div>
+
+        <div class="flex flex-col gap-gutter-sm">
+          <!-- COMPONENT: card-interactive-2 -->
+          <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="p-gutter-sm rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors duration-state-change ease-state-change flex items-center justify-between gap-gutter-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-tertiary">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <img src="images/image_5.png" alt="Late Night Coding cover" class="w-14 h-14 object-cover rounded">
+              <header class="flex flex-col gap-gutter-xs min-w-0">
+                <h3 class="font-title text-title-sm text-on-surface truncate" data-design-text-token="title-sm">Late Night Coding</h3>
+                <p class="font-body text-body-sm text-on-surface-variant truncate tabular-nums" data-design-text-token="body-sm">42 tracks · 2h 48m</p>
+              </header>
+            </div>
+            <span class="material-symbols-outlined text-on-surface-variant text-headline-md shrink-0" aria-hidden="true">play_circle</span>
+          </div>
+
+          <!-- COMPONENT: card-interactive-2 -->
+          <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="p-gutter-sm rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors duration-state-change ease-state-change flex items-center justify-between gap-gutter-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-tertiary">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <img src="images/image_6.png" alt="Violet Highway cover" class="w-14 h-14 object-cover rounded">
+              <header class="flex flex-col gap-gutter-xs min-w-0">
+                <h3 class="font-title text-title-sm text-on-surface truncate" data-design-text-token="title-sm">Violet Highway</h3>
+                <p class="font-body text-body-sm text-on-surface-variant truncate tabular-nums" data-design-text-token="body-sm">28 tracks · 1h 52m</p>
+              </header>
+            </div>
+            <span class="material-symbols-outlined text-on-surface-variant text-headline-md shrink-0" aria-hidden="true">play_circle</span>
+          </div>
+
+          <!-- COMPONENT: card-interactive-2 -->
+          <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="p-gutter-sm rounded-lg bg-surface-container-low hover:bg-surface-container transition-colors duration-state-change ease-state-change flex items-center justify-between gap-gutter-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-tertiary">
+            <div class="flex items-center gap-gutter-md min-w-0">
+              <img src="images/image_7.png" alt="Afterhours in Kyoto cover" class="w-14 h-14 object-cover rounded">
+              <header class="flex flex-col gap-gutter-xs min-w-0">
+                <h3 class="font-title text-title-sm text-on-surface truncate" data-design-text-token="title-sm">Analog Warmth</h3>
+                <p class="font-body text-body-sm text-on-surface-variant truncate tabular-nums" data-design-text-token="body-sm">35 tracks · 2h 15m</p>
+              </header>
+            </div>
+            <span class="material-symbols-outlined text-on-surface-variant text-headline-md shrink-0" aria-hidden="true">play_circle</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Fixed Bottom Mini-Player + Navigation Dock -->
+    <div class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-30 flex flex-col">
+
+      <!-- Mini-Player with Cyan Playback Progress -->
+      <div class="mx-gutter-sm mb-gutter-xs rounded-lg bg-surface-container-high border border-outline-variant overflow-hidden">
+        <div class="p-gutter-sm flex items-center justify-between gap-gutter-md">
+          <div class="flex items-center gap-gutter-md min-w-0">
+            <img src="images/image_1.png" alt="Neon Drift artwork" class="w-11 h-11 object-cover rounded shrink-0">
+            <div class="flex flex-col min-w-0">
+              <span class="font-title text-title-sm text-on-surface truncate" data-design-text-token="title-sm">Neon Drift (Extended)</span>
+              <span class="font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">Kaelen Voss · 2:14 / 3:48</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-gutter-xs shrink-0">
+            <!-- COMPONENT: button-icon -->
+            <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Pause Neon Drift" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container-highest text-tertiary transition-colors duration-state-change ease-state-change hover:bg-surface-bright focus-visible:outline focus-visible:outline-2 focus-visible:outline-tertiary">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">pause</span>
+            </button>
+            <!-- COMPONENT: button-icon -->
+            <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Next track" class="inline-flex items-center justify-center w-9 h-9 rounded-full text-on-surface-variant hover:text-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-tertiary">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">skip_next</span>
+            </button>
+          </div>
+        </div>
+        <!-- Cyan Progress Track -->
+        <div class="w-full h-1 bg-surface-container-lowest">
+          <div class="h-full w-3/5 bg-brand-cyan rounded-full"></div>
+        </div>
+      </div>
+
+      <!-- Bottom Navigation Dock -->
+      <nav aria-label="Primary navigation" class="bg-surface-container-lowest border-t border-outline-variant px-gutter-sm py-gutter-sm grid grid-cols-5 gap-gutter-xs">
+        <a href="#home" aria-current="page" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-primary">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">home</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
+        </a>
+        <a href="#search" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-on-surface-variant hover:text-on-surface">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">search</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Search</span>
+        </a>
+        <a href="#library" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-on-surface-variant hover:text-on-surface">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">library_music</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Library</span>
+        </a>
+        <a href="#playlists" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-on-surface-variant hover:text-on-surface">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">queue_music</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Playlists</span>
+        </a>
+        <a href="#settings" class="flex flex-col items-center justify-center gap-gutter-xs py-gutter-xs text-on-surface-variant hover:text-on-surface">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">settings</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Settings</span>
+        </a>
+      </nav>
+    </div>
+
+  </div>
+
+
+</body></html>

@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Flixisx — Sign in to your Personal Cloud</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "error-container": "#93000a",
+            "primary": "#d3bbff",
+            "background": "#151122",
+            "on-primary-fixed": "#250059",
+            "secondary-fixed-dim": "#2fd9f4",
+            "tertiary-container": "#990ca7",
+            "on-background": "#e7dff7",
+            "surface-variant": "#373245",
+            "surface-container-low": "#1d192a",
+            "inverse-on-surface": "#322e40",
+            "surface-container-high": "#2c2739",
+            "tertiary-fixed": "#ffd6fa",
+            "outline-variant": "#4a4455",
+            "on-secondary-fixed-variant": "#004e5a",
+            "secondary-container": "#00cbe5",
+            "on-primary-fixed-variant": "#5b00c5",
+            "on-tertiary-fixed-variant": "#7e008a",
+            "surface-container-lowest": "#0f0c1c",
+            "on-primary": "#3f008d",
+            "on-surface": "#e7dff7",
+            "outline": "#958da1",
+            "on-tertiary-container": "#ffb7fd",
+            "primary-fixed-dim": "#d3bbff",
+            "on-secondary-container": "#00515d",
+            "on-secondary-fixed": "#001f25",
+            "on-secondary": "#00363e",
+            "surface-dim": "#151122",
+            "on-surface-variant": "#ccc3d7",
+            "inverse-primary": "#7331df",
+            "tertiary-fixed-dim": "#ffa9fe",
+            "error": "#ffb4ab",
+            "surface-container": "#211d2f",
+            "primary-fixed": "#ebddff",
+            "on-primary-container": "#dac5ff",
+            "on-tertiary": "#590062",
+            "surface-bright": "#3b3649",
+            "surface": "#151122",
+            "secondary": "#5ce6ff",
+            "surface-tint": "#d3bbff",
+            "surface-container-highest": "#373245",
+            "on-error": "#690005",
+            "on-tertiary-fixed": "#36003c",
+            "secondary-fixed": "#a2eeff",
+            "primary-container": "#6d28d9",
+            "inverse-surface": "#e7dff7",
+            "tertiary": "#ffa9fe",
+            "on-error-container": "#ffdad6"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "spacing": {
+            "margin": "1.5rem",
+            "space-md": "1rem",
+            "space-sm": "0.5rem",
+            "gutter": "1rem",
+            "space-lg": "1.5rem",
+            "space-xl": "2rem",
+            "space-xs": "0.25rem"
+          },
+          "fontFamily": {
+            "body-md": ["Inter"],
+            "headline-md": ["Plus Jakarta Sans"],
+            "label-lg": ["Inter"],
+            "label-sm": ["Inter"],
+            "title-lg": ["Plus Jakarta Sans"],
+            "title-md": ["Inter"],
+            "body-lg": ["Inter"],
+            "headline-lg": ["Plus Jakarta Sans"],
+            "display-lg-mobile": ["Plus Jakarta Sans"],
+            "headline-sm": ["Plus Jakarta Sans"],
+            "display-lg": ["Plus Jakarta Sans"],
+            "headline-lg-mobile": ["Plus Jakarta Sans"]
+          },
+          "fontSize": {
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-md": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+            "label-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }],
+            "title-lg": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "title-md": ["16px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.015em", "fontWeight": "700" }],
+            "display-lg-mobile": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-sm": ["20px", { "lineHeight": "28px", "fontWeight": "600" }],
+            "display-lg": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-lg-mobile": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.015em", "fontWeight": "700" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+</head>
+<body class="bg-surface-container-lowest text-on-surface antialiased selection:bg-primary-container selection:text-on-surface">
+<main class="min-h-screen lg:h-screen w-full flex flex-col lg:flex-row overflow-x-hidden lg:overflow-hidden">
+<!-- LEFT SIDE (58% width): Full-bleed cinematic media showcase carousel -->
+<section class="relative w-full lg:w-[58%] min-h-[480px] lg:h-full flex flex-col justify-between p-6 lg:p-12 overflow-hidden bg-background">
+<!-- Carousel Background Slides -->
+<div class="absolute inset-0 z-0" id="carousel-slides">
+<img alt="Cinematic sci-fi showcase" class="carousel-slide absolute inset-0 w-full h-full object-cover transition-opacity duration-700 opacity-100" data-alt="A dramatic widescreen sci-fi cinema still featuring a lone silhouette standing before a towering neon-lit brutalist monolith bathed in deep obsidian-violet shadows, electric cyan rim lighting, and rich magenta atmospheric fog. The scene evokes an ultra-high-contrast, minimalist luxury streaming aesthetic with crisp 4K film grain and moody, immersive theatrical depth." src="https://lh3.googleusercontent.com/aida-public/AB6AXuADNxkn0hLunzthU5T_yLWs11JlYtvuQ7i-3NbwGhvF4WYwqsC0EDYyPaYe1xrDeN_r2Kn2KTE8HFx_zjtBk4Ku3ChLrqfQZ2gi_IDTLt5GkB-W5bnFb94eCkcf85DpvLBJ69fdtpXcjggI6B_SYpH2oS-olBCC9T78kIGvApXF52WQlUGYYEfkuBVSIknv1c22B8Mo1fDc-g531brAk69h6tOlZWgNtgRjLdG9fM4Cfasc0R6eCa7Q6iKyXUAtGg"/>
+<img alt="Lossless music showcase" class="carousel-slide absolute inset-0 w-full h-full object-cover transition-opacity duration-700 opacity-0" data-alt="An atmospheric close-up of glowing vinyl records and floating translucent album art sleeves illuminated by electric cyan and violet-magenta neon reflections in a dark, minimalist listening lounge. Deep obsidian-violet shadows frame the vibrant artwork, creating a sleek, high-contrast personal cloud music experience." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBZul9ORRKMTpBb-GDDkifhHM9PQCp_0SCkaPtB1IKQfyytx_UgRjnClsLOMk0_d6DWGvRhzZz2QN3wlEAbaIJbivQwGQkKQMdw9LVHyzDA0zxXaybcRq2TJ9DE5Slob8r_OrO9PlV5Cfb-vt6OPRyzdQv1-gjDB678_894cCQ4Md7Q117wrDq-sJN2I67s4V47R4TW3oI0_vvlQ3zcvUAQoin9R61TNy2Y35vk-Q8anFfAdKBWdF3knkNzm1hM4g"/>
+<img alt="Private cinema showcase" class="carousel-slide absolute inset-0 w-full h-full object-cover transition-opacity duration-700 opacity-0" data-alt="A moody, futuristic home theater projection beam slicing through dark obsidian-violet air onto a vast floating cinema screen displaying vibrant cyberpunk cityscapes in magenta and cyan. Minimalist architectural lines and soft ambient glows emphasize a serene, private streaming sanctuary." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAuLQBdCk70EBnQs1GWd7pcIO7olOXXfAFMdypAOCL9dI4wdV_gY92UeT-WdsQjM2GXr8wJUKppUzkW1I2fTMVDIlbG7_jkkkkG52FZxqlBRcVEPX_aGWtyCqEy8nqdck1qCHTaZdZ6Oy4AnaT-I4C3O1eHPiPFYOZlpuo2gYp4Ku9_e3IhHeOLVKuQBKHJ_L2kw9ChRWGkfm1IjRmljLDhOmKMZ_MaN1fy-0-ci2qdzJCXl_JhChVVZIZMFELE0w"/>
+<img alt="YouTube Music sync showcase" class="carousel-slide absolute inset-0 w-full h-full object-cover transition-opacity duration-700 opacity-0" data-alt="Abstract 3D audio waveforms and luminous glassmorphic media cards suspended in a deep obsidian-violet void, accented with glowing violet-to-magenta gradients and crisp cyan playback indicators. The composition feels sleek, modern, and engineered for high-contrast dark-mode immersion." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD3cVntJVHxoR_WKTFr_nLzbgn62KnqA20V3tzVCKRp9slGxZr1ThCjr1V_VMKD0hv3KDNG8WHIPkkt2EJbem-z78KxKNQEuJB1nhm9vRhCczaAQVhx1P4ToGp5KBIcQKqOnPvita3CpPG1Wln6YPfpIPCIgpy2HZ6wGYrXwHW0giM7cf2v5lUolIg36dAbaA2YRkHpHFaJ4dkr5Y6ZGpS3Mlm23tLbyDDxALPs-p6mhewR7U2wc6-8TgY9XKAeAw"/>
+</div>
+<!-- Seamless Gradient Scrims (Right edge & Bottom fade into #151122 / #0f0c1c) -->
+<div class="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-surface-container-lowest via-background/75 to-transparent"></div>
+<div class="pointer-events-none absolute inset-0 z-10 hidden lg:block bg-gradient-to-r from-transparent via-background/30 to-surface-container-lowest"></div>
+<!-- Top-left Brand Header -->
+<header class="relative z-20 flex items-center gap-3.5">
+<div class="relative flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-primary-container to-tertiary-container shadow-lg shadow-primary-container/40 ring-1 ring-secondary-fixed-dim/50">
+<span class="material-symbols-outlined text-on-surface text-[22px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</div>
+<div class="flex flex-col">
+<span class="font-title-lg text-title-lg font-bold tracking-tight text-on-surface leading-none">Flixisx</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant mt-1">Personal Cloud</span>
+</div>
+</header>
+<!-- Bottom-left Carousel Editorial Overlay -->
+<div class="relative z-20 max-w-2xl mt-auto pt-16">
+<!-- Floating Glass Pill Badges -->
+<div class="flex flex-wrap items-center gap-2.5 mb-5">
+<span class="inline-flex items-center gap-1.5 rounded-full bg-surface-container/70 backdrop-blur-md border border-outline-variant/70 px-3.5 py-1.5 font-label-sm text-label-sm text-on-surface">
+<span class="h-1.5 w-1.5 rounded-full bg-secondary-fixed-dim"></span>
+            Google Drive Movies
+          </span>
+<span class="inline-flex items-center gap-1.5 rounded-full bg-surface-container/70 backdrop-blur-md border border-outline-variant/70 px-3.5 py-1.5 font-label-sm text-label-sm text-on-surface">
+<span class="h-1.5 w-1.5 rounded-full bg-primary"></span>
+            Lossless Music
+          </span>
+<span class="inline-flex items-center gap-1.5 rounded-full bg-surface-container/70 backdrop-blur-md border border-outline-variant/70 px-3.5 py-1.5 font-label-sm text-label-sm text-on-surface">
+<span class="h-1.5 w-1.5 rounded-full bg-tertiary"></span>
+            YouTube Sync
+          </span>
+</div>
+<!-- Eyebrow -->
+<p class="font-label-sm text-label-sm tracking-widest text-secondary-fixed-dim uppercase mb-3" id="carousel-eyebrow">
+          STREAM YOUR WORLD
+        </p>
+<!-- Display Headline -->
+<h1 class="font-display-lg-mobile text-display-lg-mobile lg:font-display-lg lg:text-display-lg text-on-surface mb-4" id="carousel-title">
+          Your private cinema &amp; soundstage, anywhere.
+        </h1>
+<!-- Subtitle -->
+<p class="font-body-lg text-body-lg text-on-surface-variant max-w-xl mb-8" id="carousel-subtitle">
+          Upload music, stream movies straight from Google Drive, and sync YouTube Music playlists in one serene space.
+        </p>
+<!-- Carousel Pagination Controls -->
+<div class="flex items-center justify-between max-w-xl">
+<div class="flex items-center gap-2" id="carousel-dots">
+<button aria-label="Slide 1" class="carousel-dot h-1.5 w-8 rounded-full bg-secondary-fixed-dim transition-all duration-300" data-slide="0" type="button"></button>
+<button aria-label="Slide 2" class="carousel-dot h-1.5 w-2 rounded-full bg-outline-variant hover:bg-outline transition-all duration-300" data-slide="1" type="button"></button>
+<button aria-label="Slide 3" class="carousel-dot h-1.5 w-2 rounded-full bg-outline-variant hover:bg-outline transition-all duration-300" data-slide="2" type="button"></button>
+<button aria-label="Slide 4" class="carousel-dot h-1.5 w-2 rounded-full bg-outline-variant hover:bg-outline transition-all duration-300" data-slide="3" type="button"></button>
+</div>
+<div class="flex items-center gap-2">
+<button aria-label="Previous slide" class="flex h-9 w-9 items-center justify-center rounded-full bg-surface-container/80 backdrop-blur-md border border-outline-variant text-on-surface hover:border-secondary-fixed-dim hover:text-secondary-fixed-dim transition-colors" id="prev-slide" type="button">
+<span class="material-symbols-outlined text-[20px]">chevron_left</span>
+</button>
+<button aria-label="Next slide" class="flex h-9 w-9 items-center justify-center rounded-full bg-surface-container/80 backdrop-blur-md border border-outline-variant text-on-surface hover:border-secondary-fixed-dim hover:text-secondary-fixed-dim transition-colors" id="next-slide" type="button">
+<span class="material-symbols-outlined text-[20px]">chevron_right</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+<!-- RIGHT SIDE (42% width): Sleek dark authentication panel -->
+<section class="relative w-full lg:w-[42%] flex-1 lg:h-full bg-surface-container-lowest lg:border-l lg:border-outline-variant/60 flex flex-col justify-between px-6 py-10 lg:px-12 lg:py-12 overflow-y-auto">
+<!-- Soft Violet Ambient Radial Glow -->
+<div class="pointer-events-none absolute -top-24 -right-24 h-96 w-96 rounded-full bg-primary-container/20 blur-3xl"></div>
+<div class="pointer-events-none absolute -bottom-24 -left-24 h-80 w-80 rounded-full bg-tertiary-container/10 blur-3xl"></div>
+<!-- Centered Form Container -->
+<div class="relative z-10 w-full max-w-[400px] mx-auto my-auto">
+<!-- Pill Segmented Tab Toggle -->
+<div aria-label="Authentication mode" class="grid grid-cols-2 p-1 rounded-full bg-surface-container border border-outline-variant/70 mb-8" role="tablist">
+<button aria-selected="true" class="rounded-full py-2.5 px-4 font-label-lg text-label-lg text-on-surface bg-gradient-to-r from-primary-container to-tertiary-container shadow-md shadow-primary-container/25 transition-all duration-200" id="tab-signin" role="tab" type="button">
+            Sign in
+          </button>
+<button aria-selected="false" class="rounded-full py-2.5 px-4 font-label-lg text-label-lg text-on-surface-variant hover:text-on-surface transition-all duration-200" id="tab-signup" role="tab" type="button">
+            Create account
+          </button>
+</div>
+<!-- Heading & Subtitle -->
+<div class="mb-7">
+<h2 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface mb-2" id="auth-heading">
+            Welcome back
+          </h2>
+<p class="font-body-md text-body-md text-on-surface-variant" id="auth-subtitle">
+            Sign in to access your library, playlists, and Drive.
+          </p>
+</div>
+<!-- Auth Form -->
+<form class="space-y-4" id="auth-form" onsubmit="event.preventDefault();">
+<!-- Email Address -->
+<div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant mb-1.5" for="email">
+              Email address
+            </label>
+<div class="relative flex items-center rounded-xl bg-surface-container-low border border-outline-variant focus-within:border-secondary-fixed-dim focus-within:ring-1 focus-within:ring-secondary-fixed-dim/40 transition-all">
+<span class="material-symbols-outlined text-on-surface-variant text-[20px] pl-3.5 pr-2.5 select-none">mail</span>
+<input class="w-full bg-transparent border-0 py-3 pr-4 font-body-md text-body-md text-on-surface placeholder:text-outline focus:ring-0" id="email" name="email" placeholder="you@example.com" required="" type="email"/>
+</div>
+</div>
+<!-- Password -->
+<div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant mb-1.5" for="password">
+              Password
+            </label>
+<div class="relative flex items-center rounded-xl bg-surface-container-low border border-outline-variant focus-within:border-secondary-fixed-dim focus-within:ring-1 focus-within:ring-secondary-fixed-dim/40 transition-all">
+<span class="material-symbols-outlined text-on-surface-variant text-[20px] pl-3.5 pr-2.5 select-none">lock</span>
+<input class="w-full bg-transparent border-0 py-3 pr-2 font-body-md text-body-md text-on-surface placeholder:text-outline focus:ring-0" id="password" name="password" placeholder="••••••••••••" required="" type="password"/>
+<button aria-label="Show password" class="pr-3.5 pl-2 text-on-surface-variant hover:text-secondary-fixed-dim transition-colors flex items-center" id="toggle-password" type="button">
+<span class="material-symbols-outlined text-[20px]" id="password-eye-icon">visibility</span>
+</button>
+</div>
+</div>
+<!-- Helper Row -->
+<div class="flex items-center justify-between pt-1 pb-2" id="helper-row">
+<label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+<input checked="" class="h-4 w-4 rounded border-outline-variant bg-surface-container-low text-secondary-fixed-dim focus:ring-secondary-fixed-dim/40 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-md text-body-md text-on-surface-variant">Keep me signed in</span>
+</label>
+<a class="font-label-lg text-label-lg text-secondary-fixed-dim hover:text-secondary transition-colors" href="#">
+              Forgot password?
+            </a>
+</div>
+<!-- Primary Full-Width Pill Button -->
+<button class="w-full rounded-full py-3.5 px-6 font-label-lg text-label-lg text-on-surface bg-gradient-to-r from-primary-container to-tertiary-container hover:brightness-110 active:scale-[0.99] shadow-lg shadow-primary-container/30 transition-all duration-200" id="submit-btn" type="submit">
+            Sign in
+          </button>
+</form>
+<!-- Subtle Divider -->
+<div class="relative flex items-center my-6">
+<div class="flex-grow border-t border-outline-variant/60"></div>
+<span class="mx-4 font-label-sm text-label-sm text-outline">OR</span>
+<div class="flex-grow border-t border-outline-variant/60"></div>
+</div>
+<!-- Secondary Toggle Link -->
+<p class="text-center font-body-md text-body-md text-on-surface-variant">
+<span id="switch-prompt">New to Flixisx?</span>
+<button class="font-label-lg text-label-lg text-secondary-fixed-dim hover:text-secondary ml-1 transition-colors" id="switch-mode-link" type="button">
+            Create an account
+          </button>
+</p>
+</div>
+<!-- Footer Micro-copy -->
+<footer class="relative z-10 mt-8 text-center">
+<p class="font-label-sm text-label-sm text-outline">
+          Private, encrypted library sync across Web &amp; Android.
+        </p>
+</footer>
+</section>
+</main>
+<script>
+    (function () {
+      // Carousel logic
+      const slides = document.querySelectorAll('.carousel-slide');
+      const dots = document.querySelectorAll('.carousel-dot');
+      const prevBtn = document.getElementById('prev-slide');
+      const nextBtn = document.getElementById('next-slide');
+      const eyebrowEl = document.getElementById('carousel-eyebrow');
+      const titleEl = document.getElementById('carousel-title');
+      const subtitleEl = document.getElementById('carousel-subtitle');
+
+      const slideContent = [
+        {
+          eyebrow: 'STREAM YOUR WORLD',
+          title: 'Your private cinema & soundstage, anywhere.',
+          subtitle: 'Upload music, stream movies straight from Google Drive, and sync YouTube Music playlists in one serene space.'
+        },
+        {
+          eyebrow: 'LOSSLESS AUDIO',
+          title: 'Every track, mastered for pure immersion.',
+          subtitle: 'Stream FLAC and high-bitrate personal collections with zero compression and instant cross-device handoff.'
+        },
+        {
+          eyebrow: 'GOOGLE DRIVE CINEMA',
+          title: 'Your film archive, theater-ready.',
+          subtitle: 'Connect your Drive folders and watch 4K HDR movies with adaptive playback and rich metadata.'
+        },
+        {
+          eyebrow: 'YOUTUBE MUSIC SYNC',
+          title: 'All your playlists, unified.',
+          subtitle: 'Mirror your YouTube Music favorites alongside your local cloud library without switching apps.'
+        }
+      ];
+
+      let currentSlide = 0;
+
+      function goToSlide(index) {
+        currentSlide = (index + slides.length) % slides.length;
+        slides.forEach((slide, i) => {
+          slide.classList.toggle('opacity-100', i === currentSlide);
+          slide.classList.toggle('opacity-0', i !== currentSlide);
+        });
+        dots.forEach((dot, i) => {
+          if (i === currentSlide) {
+            dot.classList.remove('w-2', 'bg-outline-variant');
+            dot.classList.add('w-8', 'bg-secondary-fixed-dim');
+          } else {
+            dot.classList.remove('w-8', 'bg-secondary-fixed-dim');
+            dot.classList.add('w-2', 'bg-outline-variant');
+          }
+        });
+        eyebrowEl.textContent = slideContent[currentSlide].eyebrow;
+        titleEl.textContent = slideContent[currentSlide].title;
+        subtitleEl.textContent = slideContent[currentSlide].subtitle;
+      }
+
+      prevBtn.addEventListener('click', () => goToSlide(currentSlide - 1));
+      nextBtn.addEventListener('click', () => goToSlide(currentSlide + 1));
+      dots.forEach((dot) => {
+        dot.addEventListener('click', () => goToSlide(Number(dot.dataset.slide)));
+      });
+
+      // Password visibility toggle
+      const passwordInput = document.getElementById('password');
+      const togglePasswordBtn = document.getElementById('toggle-password');
+      const eyeIcon = document.getElementById('password-eye-icon');
+
+      togglePasswordBtn.addEventListener('click', () => {
+        const isPassword = passwordInput.type === 'password';
+        passwordInput.type = isPassword ? 'text' : 'password';
+        eyeIcon.textContent = isPassword ? 'visibility_off' : 'visibility';
+        togglePasswordBtn.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
+      });
+
+      // Auth mode toggle (Sign in <-> Create account)
+      const tabSignin = document.getElementById('tab-signin');
+      const tabSignup = document.getElementById('tab-signup');
+      const authHeading = document.getElementById('auth-heading');
+      const authSubtitle = document.getElementById('auth-subtitle');
+      const submitBtn = document.getElementById('submit-btn');
+      const switchPrompt = document.getElementById('switch-prompt');
+      const switchModeLink = document.getElementById('switch-mode-link');
+      const helperRow = document.getElementById('helper-row');
+
+      let isSignUp = false;
+
+      function setMode(signup) {
+        isSignUp = signup;
+        if (isSignUp) {
+          tabSignup.classList.add('bg-gradient-to-r', 'from-primary-container', 'to-tertiary-container', 'text-on-surface', 'shadow-md', 'shadow-primary-container/25');
+          tabSignup.classList.remove('text-on-surface-variant');
+          tabSignup.setAttribute('aria-selected', 'true');
+
+          tabSignin.classList.remove('bg-gradient-to-r', 'from-primary-container', 'to-tertiary-container', 'text-on-surface', 'shadow-md', 'shadow-primary-container/25');
+          tabSignin.classList.add('text-on-surface-variant');
+          tabSignin.setAttribute('aria-selected', 'false');
+
+          authHeading.textContent = 'Create your account';
+          authSubtitle.textContent = 'Start streaming your personal music, movies, and Drive.';
+          submitBtn.textContent = 'Create account';
+          switchPrompt.textContent = 'Already have an account?';
+          switchModeLink.textContent = 'Sign in';
+          helperRow.classList.add('hidden');
+        } else {
+          tabSignin.classList.add('bg-gradient-to-r', 'from-primary-container', 'to-tertiary-container', 'text-on-surface', 'shadow-md', 'shadow-primary-container/25');
+          tabSignin.classList.remove('text-on-surface-variant');
+          tabSignin.setAttribute('aria-selected', 'true');
+
+          tabSignup.classList.remove('bg-gradient-to-r', 'from-primary-container', 'to-tertiary-container', 'text-on-surface', 'shadow-md', 'shadow-primary-container/25');
+          tabSignup.classList.add('text-on-surface-variant');
+          tabSignup.setAttribute('aria-selected', 'false');
+
+          authHeading.textContent = 'Welcome back';
+          authSubtitle.textContent = 'Sign in to access your library, playlists, and Drive.';
+          submitBtn.textContent = 'Sign in';
+          switchPrompt.textContent = 'New to Flixisx?';
+          switchModeLink.textContent = 'Create an account';
+          helperRow.classList.remove('hidden');
+        }
+      }
+
+      tabSignin.addEventListener('click', () => setMode(false));
+      tabSignup.addEventListener('click', () => setMode(true));
+      switchModeLink.addEventListener('click', () => setMode(!isSignUp));
+    })();
+  </script>
+</body></html>

@@ -1,0 +1,238 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flixisx — Now Watching (Web)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-violet': '#6D28D9',
+        'brand-magenta': '#A21CAF',
+        'brand-cyan': '#22D3EE',
+        'on-action': '#FFFFFF',
+        'primary': '#D2BBFF',
+        'on-primary': '#3F008E',
+        'primary-container': '#7C3AED',
+        'on-primary-container': '#EDE0FF',
+        'secondary': '#FBABFF',
+        'on-secondary': '#580065',
+        'secondary-container': '#AE05C6',
+        'on-secondary-container': '#FFD8FD',
+        'tertiary': '#2FD9F4',
+        'on-tertiary': '#00363E',
+        'tertiary-container': '#007181',
+        'on-tertiary-container': '#AEF0FF',
+        'error': '#FFB4AB',
+        'on-error': '#690005',
+        'error-container': '#93000A',
+        'on-error-container': '#FFDAD6',
+        'background': '#151122',
+        'on-background': '#E8DEF8',
+        'surface': '#151122',
+        'surface-dim': '#151122',
+        'surface-bright': '#3C364A',
+        'surface-container-lowest': '#100B1D',
+        'surface-container-low': '#1E192B',
+        'surface-container': '#221D2F',
+        'surface-container-high': '#2C273A',
+        'surface-container-highest': '#373245',
+        'on-surface': '#E8DEF8',
+        'surface-variant': '#4A4455',
+        'on-surface-variant': '#CCC3D8',
+        'outline': '#958DA1',
+        'outline-variant': '#4A4455',
+        'inverse-surface': '#E8DEF8',
+        'inverse-on-surface': '#332D41',
+        'inverse-primary': '#732EE4',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '28px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-[1024px] w-full bg-surface flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Minimal Contextual Top Bar -->
+    <header class="px-page-margin py-gutter-md bg-surface-container-lowest border-b border-outline-variant flex items-center justify-between gap-gutter-xl">
+      <div class="flex items-center gap-gutter-md">
+        <!-- COMPONENT: button-icon -->
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Back to Movies Home" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+        </button>
+        <div class="flex items-center gap-gutter-sm">
+          <div class="w-8 h-8 rounded-full bg-gradient-to-r from-brand-violet to-brand-magenta flex items-center justify-center text-on-action">
+            <span class="material-symbols-outlined text-title-sm" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">graphic_eq</span>
+          </div>
+          <span class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Flixisx</span>
+        </div>
+        <span class="text-outline" aria-hidden="true">/</span>
+        <span class="font-title text-title-md text-on-surface-variant" data-design-text-token="title-md">Now watching: Orbital Drift</span>
+      </div>
+
+      <span class="font-label text-label-sm text-tertiary px-gutter-md py-gutter-xs rounded-full bg-surface-container border border-outline-variant" data-design-text-token="label-sm">4K HDR · Direct Stream</span>
+    </header>
+
+    <!-- Wide Player + Movie Details Below (Only Movie Playback Controls) -->
+    <main class="flex-1 px-page-margin py-gutter-xl max-w-6xl w-full mx-auto flex flex-col gap-gutter-xl">
+
+      <!-- Wide 16:9 Movie Player -->
+      <section aria-label="Video player" class="rounded-xl overflow-hidden bg-surface-container-lowest border border-outline-variant flex flex-col">
+        <div class="relative w-full aspect-video max-h-[540px] bg-surface-container-lowest overflow-hidden">
+          <img src="images/image_1.png" alt="Orbital Drift playback frame" class="w-full h-full object-cover">
+          <div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-transparent to-surface-container-lowest/30 flex flex-col justify-end p-gutter-xl gap-gutter-md">
+
+            <!-- Seek Bar & Timestamps -->
+            <div class="flex flex-col gap-gutter-xs">
+              <div class="relative w-full h-1.5 rounded-full bg-surface-container-highest flex items-center">
+                <div class="h-full w-3/5 bg-brand-cyan rounded-full"></div>
+                <div class="w-3.5 h-3.5 -ml-1.5 rounded-full bg-tertiary border-2 border-surface-container-lowest"></div>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="font-body text-body-sm text-tertiary tabular-nums" data-design-text-token="body-sm">1:02:18</span>
+                <span class="font-body text-body-sm text-on-surface-variant tabular-nums" data-design-text-token="body-sm">1:50:00</span>
+              </div>
+            </div>
+
+            <!-- Movie Playback Controls Bar -->
+            <div class="flex items-center justify-between gap-gutter-lg">
+              <div class="flex items-center gap-gutter-md">
+                <!-- COMPONENT: button-icon -->
+                <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Pause Orbital Drift" class="inline-flex items-center justify-center w-11 h-11 rounded-full bg-gradient-to-r from-brand-violet to-brand-magenta text-on-action transition-opacity duration-state-change ease-state-change hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-tertiary">
+                  <span class="material-symbols-outlined text-headline-md" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">pause</span>
+                </button>
+                <button type="button" aria-label="Rewind 10 seconds" class="inline-flex items-center justify-center w-9 h-9 rounded-full text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+                  <span class="material-symbols-outlined text-headline-md" aria-hidden="true">replay_10</span>
+                </button>
+                <button type="button" aria-label="Forward 10 seconds" class="inline-flex items-center justify-center w-9 h-9 rounded-full text-on-surface hover:bg-surface-container transition-colors duration-state-change ease-state-change">
+                  <span class="material-symbols-outlined text-headline-md" aria-hidden="true">forward_10</span>
+                </button>
+                <div class="flex items-center gap-gutter-xs pl-gutter-sm">
+                  <span class="material-symbols-outlined text-on-surface text-title-md" aria-hidden="true">volume_up</span>
+                  <div class="w-24 h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+                    <div class="h-full w-4/5 bg-primary rounded-full"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-gutter-md">
+                <span class="font-label text-label-md text-on-surface-variant" data-design-text-token="label-md">Audio: English 5.1 · Subtitles: English (CC)</span>
+                <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Fullscreen" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high transition-colors duration-state-change ease-state-change">
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">fullscreen</span>
+                </button>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      <!-- Movie Details Below -->
+      <section class="grid grid-cols-3 gap-gutter-xl items-start">
+        <div class="col-span-2 flex flex-col gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <h1 class="font-display text-display-lg text-on-surface" data-design-text-token="display-lg">Orbital Drift</h1>
+            <p class="font-body text-body-md text-on-surface-variant tabular-nums" data-design-text-token="body-md">2025 · 1h 50m · Sci-Fi Thriller · PG-13</p>
+          </div>
+          <p class="font-body text-body-md text-on-surface-variant text-pretty max-w-prose" data-design-text-token="body-md">
+            When a solar storm severs communications aboard Station Meridian, flight engineer Elena Cruz must pilot a damaged tug through a debris field to recover the crew&#39;s black box before orbit decays.
+          </p>
+        </div>
+
+        <div class="p-gutter-lg rounded-lg bg-surface-container-low border border-outline-variant flex flex-col gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-outline" data-design-text-token="label-sm">Duration</span>
+            <span class="font-title text-title-sm text-on-surface tabular-nums" data-design-text-token="title-sm">1h 50m</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-outline" data-design-text-token="label-sm">Category</span>
+            <span class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">Sci-Fi Thriller</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-outline" data-design-text-token="label-sm">File format</span>
+            <span class="font-title text-title-sm text-on-surface" data-design-text-token="title-sm">MKV · 4K HDR · 18.4 GB</span>
+          </div>
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-outline" data-design-text-token="label-sm">Saved position</span>
+            <span class="font-body text-body-sm text-tertiary tabular-nums" data-design-text-token="body-sm">1:02:18 of 1:50:00 (48m left)</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+  </div>
+
+
+</body></html>

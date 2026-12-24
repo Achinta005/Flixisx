@@ -1,0 +1,244 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flixisx — Reusable UI States (Web)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'brand-violet': '#6D28D9',
+        'brand-magenta': '#A21CAF',
+        'brand-cyan': '#22D3EE',
+        'on-action': '#FFFFFF',
+        'primary': '#D2BBFF',
+        'on-primary': '#3F008E',
+        'primary-container': '#7C3AED',
+        'on-primary-container': '#EDE0FF',
+        'secondary': '#FBABFF',
+        'on-secondary': '#580065',
+        'secondary-container': '#AE05C6',
+        'on-secondary-container': '#FFD8FD',
+        'tertiary': '#2FD9F4',
+        'on-tertiary': '#00363E',
+        'tertiary-container': '#007181',
+        'on-tertiary-container': '#AEF0FF',
+        'error': '#FFB4AB',
+        'on-error': '#690005',
+        'error-container': '#93000A',
+        'on-error-container': '#FFDAD6',
+        'background': '#151122',
+        'on-background': '#E8DEF8',
+        'surface': '#151122',
+        'surface-dim': '#151122',
+        'surface-bright': '#3C364A',
+        'surface-container-lowest': '#100B1D',
+        'surface-container-low': '#1E192B',
+        'surface-container': '#221D2F',
+        'surface-container-high': '#2C273A',
+        'surface-container-highest': '#373245',
+        'on-surface': '#E8DEF8',
+        'surface-variant': '#4A4455',
+        'on-surface-variant': '#CCC3D8',
+        'outline': '#958DA1',
+        'outline-variant': '#4A4455',
+        'inverse-surface': '#E8DEF8',
+        'inverse-on-surface': '#332D41',
+        'inverse-primary': '#732EE4',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '28px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="h-[900px] w-full bg-surface flex flex-col overflow-hidden">
+
+    <!-- Top Header -->
+    <header class="px-page-margin py-gutter-md border-b border-outline-variant flex items-center justify-between gap-gutter-xl shrink-0">
+      <div class="flex items-center gap-gutter-md">
+        <div class="w-9 h-9 rounded-full bg-gradient-to-r from-brand-violet to-brand-magenta flex items-center justify-center text-on-action shrink-0">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true" style="font-variation-settings: &#39;FILL&#39; 1;">graphic_eq</span>
+        </div>
+        <div class="flex flex-col">
+          <h1 class="font-display text-display-lg text-on-surface" data-design-text-token="display-lg">Reusable UI States</h1>
+          <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Shared loading, empty, search, and playback error patterns</p>
+        </div>
+      </div>
+      <span class="px-gutter-md py-gutter-xs rounded-full bg-surface-container-low border border-outline-variant font-label text-label-md text-tertiary" data-design-text-token="label-md">4 system states</span>
+    </header>
+
+    <!-- 2x2 States Grid Fitting Inside 1440x900 -->
+    <main class="flex-1 min-h-0 px-page-margin py-gutter-lg grid grid-cols-2 grid-rows-2 gap-gutter-lg items-stretch">
+
+      <!-- 1. Library Loading State (Skeleton without fixed percentage) -->
+      <section aria-label="Library loading state" class="rounded-xl bg-surface-container-low border border-outline-variant p-gutter-lg flex flex-col justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-headline-md text-tertiary" aria-hidden="true">sync</span>
+          <div class="flex flex-col">
+            <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Loading library</h2>
+            <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Fetching your tracks...</p>
+          </div>
+        </div>
+
+        <!-- Skeleton Track Rows -->
+        <div class="flex flex-col gap-gutter-sm" aria-hidden="true">
+          <div class="p-gutter-sm rounded-lg bg-surface-container flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md flex-1">
+              <div class="w-10 h-10 rounded bg-surface-container-highest shrink-0"></div>
+              <div class="flex flex-col gap-gutter-xs flex-1 max-w-xs">
+                <div class="h-3 w-3/4 rounded-full bg-surface-container-highest"></div>
+                <div class="h-2.5 w-1/2 rounded-full bg-surface-container-high"></div>
+              </div>
+            </div>
+            <div class="h-2.5 w-10 rounded-full bg-surface-container-high shrink-0"></div>
+          </div>
+
+          <div class="p-gutter-sm rounded-lg bg-surface-container flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md flex-1">
+              <div class="w-10 h-10 rounded bg-surface-container-highest shrink-0"></div>
+              <div class="flex flex-col gap-gutter-xs flex-1 max-w-xs">
+                <div class="h-3 w-2/3 rounded-full bg-surface-container-highest"></div>
+                <div class="h-2.5 w-2/5 rounded-full bg-surface-container-high"></div>
+              </div>
+            </div>
+            <div class="h-2.5 w-10 rounded-full bg-surface-container-high shrink-0"></div>
+          </div>
+
+          <div class="p-gutter-sm rounded-lg bg-surface-container flex items-center justify-between gap-gutter-md">
+            <div class="flex items-center gap-gutter-md flex-1">
+              <div class="w-10 h-10 rounded bg-surface-container-highest shrink-0"></div>
+              <div class="flex flex-col gap-gutter-xs flex-1 max-w-xs">
+                <div class="h-3 w-4/5 rounded-full bg-surface-container-highest"></div>
+                <div class="h-2.5 w-1/2 rounded-full bg-surface-container-high"></div>
+              </div>
+            </div>
+            <div class="h-2.5 w-10 rounded-full bg-surface-container-high shrink-0"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Empty Library State -->
+      <section aria-label="Empty library state" class="rounded-xl bg-surface-container-low border border-outline-variant p-gutter-lg flex flex-col items-center justify-center text-center gap-gutter-md">
+        <div class="w-12 h-12 rounded-full bg-surface-container-high border border-outline-variant flex items-center justify-center text-primary">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">library_music</span>
+        </div>
+        <div class="flex flex-col gap-gutter-xs max-w-sm">
+          <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Your music library is empty</h2>
+          <p class="font-body text-body-md text-on-surface-variant text-pretty" data-design-text-token="body-md">Upload music to build your library.</p>
+        </div>
+        <!-- COMPONENT: button-with-icon -->
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-gutter-sm rounded-full bg-gradient-to-r from-brand-violet to-brand-magenta text-on-action font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-tertiary">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">cloud_upload</span>
+          <span data-design-text-token="label-lg">Upload music</span>
+        </button>
+      </section>
+
+      <!-- 3. No Search Results State -->
+      <section aria-label="No search results state" class="rounded-xl bg-surface-container-low border border-outline-variant p-gutter-lg flex flex-col items-center justify-center text-center gap-gutter-md">
+        <div class="w-12 h-12 rounded-full bg-surface-container-high border border-outline-variant flex items-center justify-center text-tertiary">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">search_off</span>
+        </div>
+        <div class="flex flex-col gap-gutter-xs max-w-sm">
+          <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">No results for “kaleidoscope”</h2>
+          <p class="font-body text-body-md text-on-surface-variant text-pretty" data-design-text-token="body-md">No tracks, albums, or movies matched your search.</p>
+        </div>
+        <!-- COMPONENT: button-with-icon-secondary -->
+        <button data-component-id="button-with-icon-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-gutter-sm rounded-full bg-surface-container-high text-on-surface border border-outline-variant font-label text-label-lg hover:bg-surface-container-highest transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-tertiary">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+          <span data-design-text-token="label-lg">Clear search</span>
+        </button>
+      </section>
+
+      <!-- 4. Generic Playback Error State -->
+      <section aria-label="Playback error state" class="rounded-xl bg-surface-container-low border border-error/40 p-gutter-lg flex flex-col items-center justify-center text-center gap-gutter-md">
+        <div class="w-12 h-12 rounded-full bg-error-container/30 border border-error/40 flex items-center justify-center text-error">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">error_outline</span>
+        </div>
+        <div class="flex flex-col gap-gutter-xs max-w-sm">
+          <h2 class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Couldn’t play this track</h2>
+          <p class="font-body text-body-md text-on-surface-variant text-pretty" data-design-text-token="body-md">Check your connection and try again.</p>
+        </div>
+        <!-- COMPONENT: button-with-icon -->
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-gutter-sm rounded-full bg-gradient-to-r from-brand-violet to-brand-magenta text-on-action font-label text-label-lg hover:opacity-90 transition-opacity duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-tertiary">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">refresh</span>
+          <span data-design-text-token="label-lg">Retry</span>
+        </button>
+      </section>
+
+    </main>
+
+  </div>
+
+
+</body></html>

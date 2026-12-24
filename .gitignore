@@ -12,6 +12,8 @@ keystore.properties
 local.properties
 # Build output / caches
 build/
+.next/
+out/
 .gradle/
 .kotlin/
 .vercel/

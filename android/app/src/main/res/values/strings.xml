@@ -1,7 +1,4 @@
-<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="app_name">Flixisx</string>
-    <string name="title_activity_main">Flixisx</string>
-    <string name="package_name">com.soundcloud.android</string>
-    <string name="custom_url_scheme">com.soundcloud.android</string>
+    <string name="playback_channel">Playback</string>
 </resources>
