@@ -3157,44 +3157,14 @@ export function SettingsView({ navigate }: { navigate: (r: PageRoute) => void })
           </section>
         )}
 
-        {/* Playback */}
-        {show('library', 'playback', 'skip', 'seek', 'seconds', 'interval', 'forward', 'back') && (
-          <section className="space-y-2.5">
-            <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8e879e] px-1">
-              Playback
-            </h2>
-            <div className="rounded-xl bg-[#13101d] border border-[#242130] p-4 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-[13px] font-medium text-[#f4f1fa]">Skip interval</p>
-                <p className="text-[12px] text-[#8e879e]">Seconds jumped when tapping back / forward</p>
-              </div>
-              <div className="inline-flex rounded-lg bg-[#09080e] border border-[#242130] p-1 gap-1 shrink-0">
-                {([5, 10, 15] as const).map((sec) => (
-                  <button
-                    key={sec}
-                    onClick={() => setSkipSeconds(sec)}
-                    className={`px-3 py-1.5 rounded-md font-mono-num text-[12px] font-medium transition cursor-pointer ${
-                      skipSeconds === sec
-                        ? 'bg-[#2dd4bf] text-[#09080e]'
-                        : 'text-[#8e879e] hover:text-[#f4f1fa]'
-                    }`}
-                  >
-                    {sec}s
-                  </button>
-                ))}
-              </div>
-            </div>
-          </section>
-        )}
-
         {/* Library & Media */}
         {show('library', 'library', 'songs', 'playlists', 'videos', 'refresh', 'upload') && (
-          <section className="space-y-2.5">
+          <section className="space-y-2.5 flex flex-col">
             <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8e879e] px-1">
               Library &amp; Media
             </h2>
-            <div className="rounded-xl bg-[#13101d] border border-[#242130] divide-y divide-[#242130]">
-              <div className={`grid ${ENABLE_MOVIES_SECTION ? 'grid-cols-4' : 'grid-cols-3'} py-4 text-center`}>
+            <div className="rounded-xl bg-[#13101d] border border-[#242130] divide-y divide-[#242130] flex-1 flex flex-col justify-between">
+              <div className={`grid ${ENABLE_MOVIES_SECTION ? 'grid-cols-4' : 'grid-cols-3'} py-5 text-center`}>
                 <div>
                   <p className="font-mono-num text-base font-semibold text-[#f4f1fa]">{audioTracks.length}</p>
                   <p className="text-[11px] text-[#8e879e]">Songs</p>
@@ -3246,27 +3216,61 @@ export function SettingsView({ navigate }: { navigate: (r: PageRoute) => void })
           </section>
         )}
 
-        {/* About */}
-        {show('about', 'about', 'server', 'version', 'flixisx') && (
-          <section className="space-y-2.5">
-            <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8e879e] px-1">
-              About
-            </h2>
-            <div className="rounded-xl bg-[#13101d] border border-[#242130] p-5 space-y-3">
-              <div className="flex items-center gap-3.5">
-                <img src="/favicon.svg" alt="" className="w-10 h-10 rounded-xl shrink-0" />
-                <div>
-                  <p className="text-[14px] font-semibold text-[#f4f1fa]">
-                    {offline ? 'Server unreachable' : 'Ficxus Server Connected'}
-                  </p>
-                  <p className="font-mono-num text-[12px] text-[#8e879e]">Flixisx Web 3.0.0 (Next.js)</p>
+        {/* Stacked Right Column: Playback + About */}
+        {(show('library', 'playback', 'skip', 'seek', 'seconds', 'interval', 'forward', 'back') ||
+          show('about', 'about', 'server', 'version', 'flixisx')) && (
+          <div className="space-y-6">
+            {show('library', 'playback', 'skip', 'seek', 'seconds', 'interval', 'forward', 'back') && (
+              <section className="space-y-2.5">
+                <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8e879e] px-1">
+                  Playback
+                </h2>
+                <div className="rounded-xl bg-[#13101d] border border-[#242130] p-4 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-[13px] font-medium text-[#f4f1fa]">Skip interval</p>
+                    <p className="text-[12px] text-[#8e879e]">Seconds jumped when tapping back / forward</p>
+                  </div>
+                  <div className="inline-flex rounded-lg bg-[#09080e] border border-[#242130] p-1 gap-1 shrink-0">
+                    {([5, 10, 15] as const).map((sec) => (
+                      <button
+                        key={sec}
+                        onClick={() => setSkipSeconds(sec)}
+                        className={`px-3 py-1.5 rounded-md font-mono-num text-[12px] font-medium transition cursor-pointer ${
+                          skipSeconds === sec
+                            ? 'bg-[#2dd4bf] text-[#09080e]'
+                            : 'text-[#8e879e] hover:text-[#f4f1fa]'
+                        }`}
+                      >
+                        {sec}s
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-              <p className="text-[12px] text-[#5b556b] pt-2 border-t border-[#242130]">
-                Personal cloud music &amp; movie library with unified taste sync across Web and Android.
-              </p>
-            </div>
-          </section>
+              </section>
+            )}
+
+            {show('about', 'about', 'server', 'version', 'flixisx') && (
+              <section className="space-y-2.5">
+                <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8e879e] px-1">
+                  About
+                </h2>
+                <div className="rounded-xl bg-[#13101d] border border-[#242130] p-5 space-y-3">
+                  <div className="flex items-center gap-3.5">
+                    <img src="/favicon.svg" alt="" className="w-10 h-10 rounded-xl shrink-0" />
+                    <div>
+                      <p className="text-[14px] font-semibold text-[#f4f1fa]">
+                        {offline ? 'Server unreachable' : 'Ficxus Server Connected'}
+                      </p>
+                      <p className="font-mono-num text-[12px] text-[#8e879e]">Flixisx Web 3.0.0 (Next.js)</p>
+                    </div>
+                  </div>
+                  <p className="text-[12px] text-[#5b556b] pt-2 border-t border-[#242130]">
+                    Personal cloud music library with unified taste sync across Web and Android.
+                  </p>
+                </div>
+              </section>
+            )}
+          </div>
         )}
       </div>
     </div>
