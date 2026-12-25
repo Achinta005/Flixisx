@@ -28,6 +28,7 @@ pub struct PlayerSnapshot {
 /// multi-audio switching, embedded/external subtitles, and direct Google Drive Range streaming.
 pub struct MpvPlayer {
     child: Option<Child>,
+    inhibit: Option<Child>,
     movie: Option<crate::embedded::Movie>,
     relay: Option<Relay>,
     ipc_path: String,
@@ -71,6 +72,7 @@ impl MpvPlayer {
 
         Self {
             child: None,
+            inhibit: None,
             movie: None,
             relay: None,
             ipc_path,
@@ -96,7 +98,35 @@ impl MpvPlayer {
         self.snapshot.lock().map(|g| g.clone()).unwrap_or_default()
     }
 
+    #[cfg(target_os = "linux")]
+    fn sync_inhibit(&mut self, keep_awake: bool) {
+        if keep_awake {
+            if self.inhibit.is_none() {
+                self.inhibit = Command::new("systemd-inhibit")
+                    .args([
+                        "--what=idle:sleep",
+                        "--who=Flixisx",
+                        "--why=Playing media",
+                        "sleep",
+                        "infinity",
+                    ])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .ok();
+            }
+        } else if let Some(mut proc) = self.inhibit.take() {
+            let _ = proc.kill();
+            let _ = proc.wait();
+        }
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn sync_inhibit(&mut self, _keep_awake: bool) {}
+
     pub fn stop(&mut self) {
+        self.sync_inhibit(false);
         self.movie = None;
         self.relay = None;
         if let Some(mut child) = self.child.take() {
@@ -180,6 +210,7 @@ impl MpvPlayer {
             s.sub_tracks.clear();
         }
         self.relay = Some(relay);
+        self.sync_inhibit(true);
         Ok(())
     }
 
@@ -198,9 +229,13 @@ impl MpvPlayer {
 
     pub fn toggle_pause(&mut self) {
         let _ = self.send_ipc(json!({ "command": ["cycle", "pause"] }));
-        if let Ok(mut s) = self.snapshot.lock() {
+        let paused = if let Ok(mut s) = self.snapshot.lock() {
             s.paused = !s.paused;
-        }
+            s.paused
+        } else {
+            return;
+        };
+        self.sync_inhibit(!paused);
     }
 
     pub fn continue_video(&mut self, restart: bool) -> Result<()> {
@@ -302,6 +337,7 @@ impl MpvPlayer {
             }
         } else if let Some(child) = self.child.as_mut() {
             if let Ok(Some(status)) = child.try_wait() {
+                self.sync_inhibit(false);
                 self.child = None;
                 self.relay = None;
                 if let Ok(mut s) = self.snapshot.lock() {

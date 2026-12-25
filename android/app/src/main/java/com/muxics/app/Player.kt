@@ -101,6 +101,7 @@ object PlayerHolder {
             .setLoadControl(load)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .setHandleAudioBecomingNoisy(true).build().also {
                 // Always the best quality available: no viewport/bitrate-based downscaling of the video track.
                 it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()

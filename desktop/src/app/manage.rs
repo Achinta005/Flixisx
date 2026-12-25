@@ -401,7 +401,7 @@ impl FlixisxApp {
                     }
                     ui.label(RichText::new(details.join("   ·   ")).color(INK_MUTED));
                     if video || videos > 0 {
-                        ui.label("This removes the category and its contents from Flixisx. Videos and folders on your connected Drive stay there and may return on sync.");
+                        ui.label(RichText::new("This removes the category, its subfolders, and all videos inside from Flixisx and your connected Google Drive.").color(DANGER));
                     }
                     if !video || songs > 0 {
                         ui.label(RichText::new("This permanently removes all songs in this folder and its subfolders from your music storage, except files still in use elsewhere.").color(DANGER));
@@ -487,7 +487,7 @@ impl FlixisxApp {
                 Change::DeleteTrack(track) => {
                     ui.add(egui::Label::new(&track.title).truncate()).on_hover_text(&track.title);
                     if track.is_video() {
-                        ui.label("This removes the video from Flixisx. The original stays in your connected Drive and may return on sync.");
+                        ui.label(RichText::new("This removes the video from Flixisx and permanently deletes it from your connected Google Drive.").color(DANGER));
                     } else {
                         ui.label("This removes the song from your library and playlists. The stored file is permanently deleted unless another track uses it.");
                     }

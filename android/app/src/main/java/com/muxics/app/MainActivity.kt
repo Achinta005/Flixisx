@@ -92,6 +92,21 @@ private fun Root() {
     var firstRoute by remember { mutableStateOf(true) }
     LaunchedEffect(route) { if (firstRoute) firstRoute = false else vm.refreshIfStale() }
 
+    // Keep the screen awake while music or video is actively playing; clear on pause/stop.
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val isPlaying = vm.playback.isPlaying
+    DisposableEffect(isPlaying) {
+        val window = (ctx as? android.app.Activity)?.window
+        if (isPlaying) {
+            window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
     BackHandler(enabled = vm.showPlayer) { vm.showPlayer = false }
     BackHandler(enabled = vm.appMode == AppMode.MUSIC && !vm.showPlayer && nav.canGoBack()) { nav.back() }
 
