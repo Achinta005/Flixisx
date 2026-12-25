@@ -12,6 +12,7 @@ keystore.properties
 local.properties
 # Build output / caches
 build/
+target/
 .next/
 out/
 .gradle/

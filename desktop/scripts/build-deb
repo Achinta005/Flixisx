@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Build the native Debian package without changing the installed application.
+set -euo pipefail
+cd -- "$(dirname -- "$0")/.."
+root=$PWD
+export CARGO_TARGET_DIR="$root/target"
+cargo build --release --locked --bin flixisx-desktop >&2
+arch=$(dpkg --print-architecture)
+version=$(awk -F '"' '/^version = / {print $2;exit}' Cargo.toml)
+# Give local rebuilds increasing revisions so APT recognizes updates.
+revision=$(date -u +%Y%m%d%H%M%S)
+output="$root/target/debian/flixisx-desktop_${arch}.deb"
+mkdir -p "$root/target/debian"
+stage=$(mktemp -d "$root/target/debian/build.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+cd "$stage"
+mkdir -p package/DEBIAN debian
+install -Dm755 "$root/target/release/flixisx-desktop" package/usr/bin/flixisx-desktop
+strip --strip-unneeded package/usr/bin/flixisx-desktop
+install -Dm644 "$root/packaging/flixisx.desktop" package/usr/share/applications/flixisx.desktop
+install -Dm644 "$root/assets/flixisx.png" package/usr/share/icons/hicolor/256x256/apps/flixisx.png
+install -Dm644 "$root/README.md" package/usr/share/doc/flixisx-desktop/README.md
+install -Dm644 "$root/assets/LICENSE-lucide.txt" package/usr/share/doc/flixisx-desktop/LICENSE-lucide.txt
+if command -v desktop-file-validate >/dev/null; then
+    desktop-file-validate package/usr/share/applications/flixisx.desktop >&2
+fi
+printf 'Source: flixisx-desktop\n\nPackage: flixisx-desktop\nArchitecture: any\n' > debian/control
+libs=$(dpkg-shlibdeps -O package/usr/bin/flixisx-desktop | sed -n 's/^shlibs:Depends=//p')
+test -n "$libs"
+cat > package/DEBIAN/control <<CONTROL
+Package: flixisx-desktop
+Version: $version-$revision
+Architecture: $arch
+Section: sound
+Priority: optional
+Maintainer: Achinta <achinta@localhost>
+Installed-Size: $(du -sk package/usr | cut -f1)
+Depends: $libs, mpv, libmpv2, libgl1, libegl1, libxkbcommon0, libwayland-client0, libx11-6
+Description: Flixisx native music and video player
+ Desktop client with embedded video playback and Drive library support.
+CONTROL
+dpkg-deb --root-owner-group -Zxz -z3 --build package result.deb >&2
+mv -- result.deb "$output"
+printf '%s\n' "$output"

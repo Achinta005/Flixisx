@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Run once as the desktop user. Keep the package-owned launcher unshadowed.
+set -euo pipefail
+cd -- "$(dirname -- "$0")/.."
+desktop=$PWD
+applications="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+mkdir -p "$applications"
+dev="$applications/flixisx-dev.desktop"
+old="$applications/flixisx.desktop"
+if [[ ! -e $dev ]] || grep -Fxq 'X-Flixisx-Development=true' "$dev"; then
+    cat > "$dev" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Flixisx Dev
+Comment=Launch the local development build of Flixisx
+Exec="$desktop/target/debug/flixisx-desktop"
+Icon=$desktop/assets/flixisx.png
+Terminal=false
+Categories=AudioVideo;Player;Music;
+StartupWMClass=flixisx-dev
+X-Flixisx-Development=true
+DESKTOP
+    if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$dev"; fi
+fi
+if [[ -f $old ]] && grep -Fxq "Exec=$desktop/target/debug/flixisx-desktop" "$old"; then
+    mv -- "$old" "$old.pre-dev-$(date +%s).bak"
+fi
+if command -v update-desktop-database >/dev/null; then update-desktop-database "$applications"; fi
+rc="$HOME/.bashrc"
+if ! grep -Fqx '# Flixisx desktop package commands' "$rc" 2>/dev/null; then
+    if [[ -f $rc ]]; then cp -p -- "$rc" "$rc.flixisx-$(date +%s).bak"; fi
+    printf '\n# Flixisx desktop package commands\nif [[ -r %q ]]; then source %q; fi\n' "$desktop/scripts/flix.bash" "$desktop/scripts/flix.bash" >> "$rc"
+fi
+bash -n "$rc"

@@ -16,6 +16,7 @@ import kotlinx.coroutines.*
 import java.io.IOException
 
 private const val YOUTUBE_AUDIO_SCHEME = "youtube-music"
+private const val DIRECT_DRIVE_SCHEME = "flixisx-drive"
 
 /** One ExoPlayer for the whole process; the service wraps it in a MediaSession for notification/lock-screen controls. */
 object PlayerHolder {
@@ -38,16 +39,53 @@ object PlayerHolder {
 
     fun get(ctx: Context): ExoPlayer = player ?: synchronized(this) {
         val app = ctx.applicationContext
-        val http = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(Session.client(app))
-        val upstream = androidx.media3.datasource.DefaultDataSource.Factory(app, http)
+        val api = Api(Prefs(app))
+        val appHttp = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(Session.client(app))
+        val driveHttp = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(api.directDriveHttp)
+        val routedHttp = androidx.media3.datasource.DataSource.Factory {
+            val appDs = appHttp.createDataSource()
+            val driveDs = driveHttp.createDataSource()
+            object : androidx.media3.datasource.DataSource {
+                private var active: androidx.media3.datasource.DataSource = appDs
+                override fun addTransferListener(transferListener: androidx.media3.datasource.TransferListener) {
+                    appDs.addTransferListener(transferListener)
+                    driveDs.addTransferListener(transferListener)
+                }
+                override fun open(dataSpec: androidx.media3.datasource.DataSpec): Long {
+                    active = if (Api.isDriveMediaHost(dataSpec.uri.host)) driveDs else appDs
+                    return active.open(dataSpec)
+                }
+                override fun read(buffer: ByteArray, offset: Int, length: Int) = active.read(buffer, offset, length)
+                override fun getUri() = active.uri
+                override fun getResponseHeaders() = active.responseHeaders
+                override fun close() = active.close()
+            }
+        }
+        val upstream = androidx.media3.datasource.DefaultDataSource.Factory(app, routedHttp)
         val cached = androidx.media3.datasource.cache.CacheDataSource.Factory().setCache(cache(app)).setUpstreamDataSourceFactory(upstream)
             .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val playbackDataSource = ResolvingDataSource.Factory(cached) { spec ->
-            if (spec.uri.scheme != YOUTUBE_AUDIO_SCHEME) spec
-            else {
-                val videoId = spec.uri.lastPathSegment ?: throw IOException("Missing YouTube track ID")
-                val url = (app as MuxicsApp).youtubeMusic.audioUrl(videoId)
-                spec.withUri(Uri.parse(url))
+            when (spec.uri.scheme) {
+                YOUTUBE_AUDIO_SCHEME -> {
+                    val videoId = spec.uri.lastPathSegment ?: throw IOException("Missing YouTube track ID")
+                    val url = (app as MuxicsApp).youtubeMusic.audioUrl(videoId)
+                    spec.withUri(Uri.parse(url))
+                }
+                DIRECT_DRIVE_SCHEME -> {
+                    val trackId = spec.uri.lastPathSegment ?: throw IOException("Missing track ID")
+                    val direct = api.resolveDirectDriveBlocking(trackId)
+                    if (direct != null && direct.accessToken != null) {
+                        val headers = HashMap(spec.httpRequestHeaders)
+                        headers["Authorization"] = "Bearer ${direct.accessToken}"
+                        spec.buildUpon()
+                            .setUri(Uri.parse(direct.url))
+                            .setHttpRequestHeaders(headers)
+                            .build()
+                    } else {
+                        spec.withUri(Uri.parse(api.streamUrl(trackId)))
+                    }
+                }
+                else -> spec
             }
         }
         // Deeper buffer than the default (50s ≈ a few MB on a phone) so Drive/network hiccups don't stall video; start fast, resume fast.
@@ -138,12 +176,17 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
         player.addListener(object : Player.Listener {
             // A song that can't be loaded (e.g. not downloaded while offline) is skipped instead of stalling the queue.
             override fun onPlayerError(error: PlaybackException) {
-                val videoId = player.currentMediaItem?.mediaId?.let { byId[it]?.youtubeVideoId }
+                val mediaId = player.currentMediaItem?.mediaId
+                val track = mediaId?.let { byId[it] }
+                val videoId = track?.youtubeVideoId
                 if (videoId != null) {
                     (ctx.applicationContext as MuxicsApp).youtubeMusic.discardAudioUrl(videoId)
                     android.util.Log.w("MuxicsPlayer", "YouTube playback error for $videoId: ${error.errorCodeName}", error)
                     onYouTubePlaybackError()
                 } else {
+                    if (mediaId != null && track?.kind == "video") {
+                        api.discardDriveSession(mediaId)
+                    }
                     android.util.Log.e("MuxicsPlayer", "Playback error: ${error.errorCodeName}", error)
                 }
                 if (player.hasNextMediaItem()) { player.seekToNextMediaItem(); player.prepare(); player.play() }
@@ -183,7 +226,12 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
         }
         // Prefer the offline copy when the song has been downloaded.
         val local = offline.playbackFile(t.id)
-        return MediaItem.Builder().setMediaId(t.id).setUri(if (local != null) Uri.fromFile(local) else Uri.parse(api.streamUrl(t.id)))
+        val uri = when {
+            local != null -> Uri.fromFile(local)
+            t.kind == "video" -> Uri.Builder().scheme(DIRECT_DRIVE_SCHEME).authority("track").appendPath(t.id).build()
+            else -> Uri.parse(api.streamUrl(t.id))
+        }
+        return MediaItem.Builder().setMediaId(t.id).setUri(uri)
             .setMimeType(t.mimeType.takeIf { local != null || t.kind == "video" })
             .setMediaMetadata(MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setAlbumTitle(t.album)
                 .apply {

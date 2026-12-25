@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+case "${1:-}" in
+    install|update)
+        package=$("$(dirname -- "$0")/build-deb")
+        # Give APT a readable local file even when the project is in a private home.
+        stage=$(mktemp -d /tmp/flixisx-install.XXXXXXXX)
+        trap 'rm -rf -- "$stage"' EXIT
+        install -m644 "$package" "$stage/flixisx-desktop.deb"
+        chmod 755 "$stage"
+        sudo apt install "$stage/flixisx-desktop.deb"
+        ;;
+    uninstall|unstall)
+        sudo apt remove flixisx-desktop
+        ;;
+    *) echo 'Use install, update or uninstall.' >&2; exit 2 ;;
+esac

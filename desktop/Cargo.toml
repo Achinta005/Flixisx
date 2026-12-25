@@ -1,0 +1,39 @@
+[package]
+name = "flixisx-desktop"
+version = "3.0.0"
+edition = "2021"
+description = "Flixisx native desktop client for music and Google Drive movies powered by Rust + egui + mpv"
+authors = ["Achinta"]
+license = "MIT"
+
+[dependencies]
+eframe = "0.31"
+egui = { version = "0.31", features = ["bytemuck"] }
+bytemuck = "1"
+libloading = "0.8"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream", "multipart"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "net", "process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+directories = "5"
+anyhow = "1"
+fastrand = "2"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
+tokio-util = { version = "0.7", features = ["io"] }
+getrandom = "0.3"
+
+[package.metadata.deb]
+maintainer = "Achinta"
+copyright = "2026 Flixisx"
+section = "multimedia"
+priority = "optional"
+depends = "$auto, mpv, libmpv2, libgl1, libegl1, libxkbcommon0, libwayland-client0, libx11-6"
+extended-description = "Fast native desktop client for Flixisx cloud music and Google Drive movies with full MKV, multi-audio, and subtitle support."
+assets = [
+  ["target/release/flixisx-desktop", "usr/bin/flixisx-desktop", "755"],
+  ["packaging/flixisx.desktop", "usr/share/applications/flixisx.desktop", "644"],
+  ["assets/flixisx.png", "usr/share/icons/hicolor/256x256/apps/flixisx.png", "644"],
+  ["README.md", "usr/share/doc/flixisx-desktop/README.md", "644"],
+]

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Flixisx
+GenericName=Media Player
+Comment=Play your Flixisx music and videos
+Exec=/usr/bin/flixisx-desktop
+TryExec=/usr/bin/flixisx-desktop
+Icon=flixisx
+Terminal=false
+Categories=AudioVideo;Player;Music;
+Keywords=Music;Movies;Video;Audio;
+StartupNotify=true
+StartupWMClass=flixisx

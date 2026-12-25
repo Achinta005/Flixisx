@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import okhttp3.*
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
@@ -81,6 +82,88 @@ class Api(private val prefs: Prefs) {
     private val library = LibraryApi { method, path, body -> call(method, path, body?.let { JSONObject(it.toString()) }) }
 
     fun streamUrl(id: String) = "$base/${streamPath(id)}"
+
+    data class DriveStreamSession(
+        val mode: String,
+        val url: String,
+        val accessToken: String?,
+        val expiresAtSec: Long?,
+    ) {
+        fun isValidDirectDrive(): Boolean {
+            if (mode != "direct-drive") return false
+            val token = accessToken?.trim().orEmpty()
+            if (token.isEmpty()) return false
+            val parsed = url.toHttpUrlOrNull() ?: return false
+            return parsed.isHttps &&
+                parsed.port == 443 &&
+                parsed.username.isEmpty() &&
+                parsed.password.isEmpty() &&
+                isDriveMediaHost(parsed.host)
+        }
+
+        fun isExpiringSoon(): Boolean {
+            val exp = expiresAtSec ?: return false
+            val nowSec = System.currentTimeMillis() / 1000L
+            return exp > 0L && exp <= nowSec + 30L
+        }
+    }
+
+    /** Clean HTTP client for Google Drive direct streaming — never sends Flixisx login tokens to Google. */
+    internal val directDriveHttp: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
+
+    fun discardDriveSession(id: String) {
+        driveSessions.remove(id)
+    }
+
+    /** Called by Media3 on its loader thread. Returns a valid direct-drive session or null to fall back to proxy. */
+    fun resolveDirectDriveBlocking(id: String): DriveStreamSession? {
+        driveSessions[id]?.takeIf { it.isValidDirectDrive() && !it.isExpiringSoon() }?.let { return it }
+        return try {
+            val req = Request.Builder()
+                .url("$base/stream/$id/session")
+                .post("{}".toRequestBody(json))
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                val raw = resp.body?.string() ?: return null
+                val o = JSONObject(raw)
+                val rawExp = o.opt("expiresAt")?.toString()?.toLongOrNull()
+                val expSec = rawExp?.let { if (it > 10_000_000_000L) it / 1000L else it }
+                val session = DriveStreamSession(
+                    mode = o.optString("mode"),
+                    url = o.optString("url"),
+                    accessToken = o.optString("accessToken").ifBlank { null },
+                    expiresAtSec = expSec,
+                )
+                if (session.isValidDirectDrive()) {
+                    driveSessions[id] = session
+                    session
+                } else {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    companion object {
+        private val driveSessions = java.util.concurrent.ConcurrentHashMap<String, DriveStreamSession>()
+
+        internal fun isDriveMediaHost(host: String?): Boolean = host in setOf(
+            "www.googleapis.com",
+            "content.googleapis.com",
+            "drive.googleapis.com",
+            "drive.google.com",
+            "drive.usercontent.google.com",
+        )
+    }
+
     // Signed media URLs already authorize the request. Keep the app's login out of it.
     internal val workerMediaHttp: OkHttpClient by lazy {
         http.newBuilder().apply {
