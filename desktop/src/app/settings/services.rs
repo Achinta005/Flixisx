@@ -261,13 +261,26 @@ impl Settings {
                 "App updates",
                 &status,
                 if release.is_some() {
-                    "Download"
+                    "Update now"
                 } else {
                     "Check for updates"
                 },
             ) {
                 if let Some(url) = release {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                    if cfg!(target_os = "linux") || cfg!(target_os = "windows") {
+                        let ctx = ui.ctx().clone();
+                        app.rt.spawn(async move {
+                            match download_and_install_release(&url).await {
+                                Ok(msg) => eprintln!("{msg}"),
+                                Err(err) => {
+                                    eprintln!("Update failed: {err}");
+                                    ctx.open_url(egui::OpenUrl::new_tab(url));
+                                }
+                            }
+                        });
+                    } else {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                    }
                 } else {
                     self.checking = true;
                     self.release = Load::Idle;
@@ -511,4 +524,67 @@ pub(super) async fn disk_space() -> Result<(u64, u64)> {
     let total: u64 = fields.nth(1).context("Missing total space")?.parse()?;
     let free: u64 = fields.nth(1).context("Missing free space")?.parse()?;
     Ok((total * 1024, free * 1024))
+}
+
+async fn download_and_install_release(url: &str) -> Result<&'static str> {
+    if !url.starts_with("https://github.com/Achinta005/Flixisx/releases/download/") {
+        anyhow::bail!("Untrusted release URL");
+    }
+    let filename = url
+        .rsplit('/')
+        .next()
+        .filter(|s| !s.is_empty())
+        .context("Missing release filename")?;
+    let dest = std::env::temp_dir().join(format!("flixisx-update-{filename}"));
+    let bytes = reqwest::Client::new()
+        .get(url)
+        .header("User-Agent", crate::APP_ID)
+        .timeout(Duration::from_secs(300))
+        .send()
+        .await?
+        .error_for_status()?
+        .bytes()
+        .await?;
+    tokio::fs::write(&dest, &bytes).await?;
+
+    #[cfg(target_os = "linux")]
+    {
+        if filename.ends_with(".deb") {
+            let status = tokio::process::Command::new("pkexec")
+                .args(["apt", "install", "-y"])
+                .arg(&dest)
+                .status()
+                .await
+                .context("Could not launch pkexec installer")?;
+            if status.success() {
+                return Ok("Update installed. Restart Flixisx to apply.");
+            }
+            anyhow::bail!("Installer exited with {status}");
+        }
+        anyhow::bail!("Unsupported Linux update package: {filename}");
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let current = std::env::current_exe().context("Could not locate current executable")?;
+        if filename.ends_with(".exe") {
+            let script = format!(
+                "ping 127.0.0.1 -n 3 > nul && copy /Y \"{}\" \"{}\" && start \"\" \"{}\"",
+                dest.display(),
+                current.display(),
+                current.display()
+            );
+            tokio::process::Command::new("cmd")
+                .args(["/C", &script])
+                .spawn()
+                .context("Could not start update helper")?;
+            std::process::exit(0);
+        }
+        anyhow::bail!("Unsupported Windows update package: {filename}");
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        anyhow::bail!("Automatic install is not supported on this OS");
+    }
 }
