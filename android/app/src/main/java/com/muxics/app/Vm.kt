@@ -88,7 +88,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
             if (related.isNotEmpty()) related
             else {
                 val query = listOf(cur.artist, cur.title).filter { it.isNotBlank() }.joinToString(" ")
-                if (query.isNotBlank()) youtubeMusic.search(query).filterIsInstance<YouTubeMusicResult.Song>().map { it.toTrack() }.filter { it.id != cur.id }
+                if (query.isNotBlank()) youtubeMusic.search(query, YouTubeMusicFilter.SONGS).results.filterIsInstance<YouTubeMusicResult.Song>().map { it.track }.filter { it.id != cur.id }
                 else emptyList()
             }
         }

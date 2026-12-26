@@ -128,18 +128,18 @@ fun LibraryScreen(nav: Nav) {
     if (tab >= tabs.size) tab = 0
     val ytTasteSongs = remember(feed, all) {
         val seen = all.mapNotNull { it.youtubeVideoId }.toHashSet()
-        feed.orEmpty().flatMap { it.items }
+        feed.orEmpty().flatMap { it.results }
             .filterIsInstance<YouTubeMusicResult.Song>()
-            .filter { it.videoId !in seen }
-            .distinctBy { it.videoId }
-            .map { it.toTrack() }
+            .map { it.track }
+            .filter { it.youtubeVideoId != null && it.youtubeVideoId !in seen }
+            .distinctBy { it.youtubeVideoId }
     }
     val ytTasteCollections = remember(feed, tab) {
-        feed.orEmpty().flatMap { it.items }
+        feed.orEmpty().flatMap { it.results }
             .filterIsInstance<YouTubeMusicResult.Collection>()
             .filter {
-                if (tab == 2) it.kind.equals("artist", ignoreCase = true) || it.kind.equals("channel", ignoreCase = true)
-                else it.kind.equals("album", ignoreCase = true) || it.kind.equals("playlist", ignoreCase = true)
+                if (tab == 2) it.type == YouTubeMusicFilter.ARTISTS || it.type == YouTubeMusicFilter.CHANNELS
+                else it.type == YouTubeMusicFilter.ALBUMS || it.type == YouTubeMusicFilter.PLAYLISTS
             }
             .distinctBy { it.key }
     }
@@ -222,11 +222,7 @@ fun LibraryScreen(nav: Nav) {
                                 Text(if (tab == 2) "Artists from YouTube" else "Albums from YouTube", style = Ty.title, color = M.onVariant, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
                             }
                             items(ytTasteCollections, key = { "yt-col-${it.key}" }) { c ->
-                                Row(Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(16.dp)).background(M.container).clickable { nav.go(Route.YouTubeCollection(c)) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    RemoteThumb(c.thumbnail, 52.dp, if (tab == 2) 26.dp else 10.dp); Spacer(Modifier.width(14.dp))
-                                    Column(Modifier.weight(1f)) { Text(c.title, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(c.subtitle.ifBlank { if (tab == 2) "YouTube Artist" else "YouTube Album" }, style = Ty.labelMd, color = M.outline, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                                    Icon(Icons.Filled.ChevronRight, null, tint = M.outline)
-                                }
+                                CollectionCard(c) { nav.go(Route.YouTubeCollection(c)) }
                             }
                         }
                     }

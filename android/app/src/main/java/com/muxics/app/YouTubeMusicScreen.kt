@@ -104,7 +104,7 @@ internal fun YouTubeMusicCollectionScreen(collection: YouTubeMusicResult.Collect
 private fun List<YouTubeMusicResult>.songTracks() = filterIsInstance<YouTubeMusicResult.Song>().map { it.track }
 
 /** Songs YouTube suggests after [cur]; used to keep a "radio" queue going. */
-private suspend fun radioFor(source: YouTubeMusicAdapter, cur: Track): List<Track> =
+internal suspend fun radioFor(source: YouTubeMusicAdapter, cur: Track): List<Track> =
     cur.youtubeVideoId?.let { source.related(it).songTracks() }.orEmpty()
 
 /** Play [first] (then [lead], e.g. the rest of a channel's uploads) and keep adding related songs, endlessly. */
