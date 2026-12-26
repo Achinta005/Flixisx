@@ -124,7 +124,25 @@ fun LibraryScreen(nav: Nav) {
         shown.let { when (sort) { 1 -> it.sortedBy { t -> t.title.lowercase() }; 2 -> it.sortedByDescending { t -> t.duration }; else -> it.sortedByDescending { t -> t.createdAt } } }
     }
     val feed = rememberYtFeed(nav)
-    val tabs = listOf("Songs", "Folders", "Artists", "Albums", "YouTube")
+    val tabs = listOf("Songs", "Folders", "Artists", "Albums")
+    if (tab >= tabs.size) tab = 0
+    val ytTasteSongs = remember(feed, all) {
+        val seen = all.mapNotNull { it.youtubeVideoId }.toHashSet()
+        feed.orEmpty().flatMap { it.items }
+            .filterIsInstance<YouTubeMusicResult.Song>()
+            .filter { it.videoId !in seen }
+            .distinctBy { it.videoId }
+            .map { it.toTrack() }
+    }
+    val ytTasteCollections = remember(feed, tab) {
+        feed.orEmpty().flatMap { it.items }
+            .filterIsInstance<YouTubeMusicResult.Collection>()
+            .filter {
+                if (tab == 2) it.kind.equals("artist", ignoreCase = true) || it.kind.equals("channel", ignoreCase = true)
+                else it.kind.equals("album", ignoreCase = true) || it.kind.equals("playlist", ignoreCase = true)
+            }
+            .distinctBy { it.key }
+    }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(top = headerContentTop())) {
@@ -165,6 +183,16 @@ fun LibraryScreen(nav: Nav) {
                             onClick = { if (selecting) { if (t.id in selected) selected.remove(t.id) else selected.add(t.id) } else pb.playFrom(list, t, "Library") },
                             onLong = if (t.youtubeVideoId != null) null else ({ if (t.id !in selected) selected.add(t.id) }), onMore = { if (t.youtubeVideoId != null) ytMenu = t else ui.open(Req.TrackMenu(t)) })
                     }
+                    if (!selecting && ytTasteSongs.isNotEmpty() && src != 1) {
+                        item(key = "yt-taste-hdr") {
+                            Text("Recommended from YouTube", style = Ty.title, color = M.onVariant, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
+                        }
+                        items(ytTasteSongs, key = { "yt-taste-${it.id}" }) { t ->
+                            TrackRow(t, playing = pb.current?.id == t.id && pb.isPlaying, selectMode = false, selected = false, card = true,
+                                onClick = { pb.playFrom(list + ytTasteSongs, t, "Library") },
+                                onLong = null, onMore = { ytMenu = t })
+                        }
+                    }
                 }
                 1 -> LazyColumn(Modifier.fillMaxSize(), state = nav.foldersList, contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(22.dp)) {
                     item { SettingsGroup("Create") { SettingsRow(Icons.Filled.CreateNewFolder, "New folder", "Organise your uploads", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { ui.open(Req.CreateFolder) } } }
@@ -178,7 +206,6 @@ fun LibraryScreen(nav: Nav) {
                         }
                     }
                 }
-                4 -> LibraryYouTubeTab(nav, saved, feed)
                 else -> {
                     val key: (Track) -> String = if (tab == 2) { t -> t.artist } else { t -> t.album }
                     val groups = remember(all, tab) { all.groupBy(key).toList().sortedBy { it.first.lowercase() } }
@@ -188,6 +215,18 @@ fun LibraryScreen(nav: Nav) {
                                 Cover(ts.first(), 52.dp, if (tab == 2) 26.dp else 10.dp); Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) { Text(name, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(tracksLabel(ts.size), style = Ty.labelMd, color = M.outline) }
                                 Icon(Icons.Filled.ChevronRight, null, tint = M.outline)
+                            }
+                        }
+                        if (ytTasteCollections.isNotEmpty()) {
+                            item(key = "yt-col-hdr") {
+                                Text(if (tab == 2) "Artists from YouTube" else "Albums from YouTube", style = Ty.title, color = M.onVariant, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
+                            }
+                            items(ytTasteCollections, key = { "yt-col-${it.key}" }) { c ->
+                                Row(Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(16.dp)).background(M.container).clickable { nav.go(Route.YouTubeCollection(c)) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    RemoteThumb(c.thumbnail, 52.dp, if (tab == 2) 26.dp else 10.dp); Spacer(Modifier.width(14.dp))
+                                    Column(Modifier.weight(1f)) { Text(c.title, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(c.subtitle.ifBlank { if (tab == 2) "YouTube Artist" else "YouTube Album" }, style = Ty.labelMd, color = M.outline, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                    Icon(Icons.Filled.ChevronRight, null, tint = M.outline)
+                                }
                             }
                         }
                     }

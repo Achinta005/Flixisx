@@ -244,11 +244,14 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
             }.build()).build()
     }
 
+    /** Default sliding-window refill used whenever [play] is called without an explicit refill callback. */
+    var smartRefill: (suspend (Track) -> List<Track>)? = null
+
     fun play(tracks: List<Track>, start: Int = 0, label: String = "", shuffled: Boolean = false, refill: (suspend (Track) -> List<Track>)? = null) {
         if (tracks.isEmpty()) return
         playJob?.cancel()
         refilling?.cancel()
-        this.refill = refill
+        this.refill = refill ?: smartRefill
         val startIdx = if (shuffled) (0 until tracks.size).random() else start
         playJob = scope.launch {
             // Make sure the track about to play has its cover bytes before the session first publishes (≤1.5 s, then play anyway).

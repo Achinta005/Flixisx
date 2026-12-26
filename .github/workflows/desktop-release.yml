@@ -43,7 +43,7 @@ jobs:
           path: desktop/target/debian/*.deb
 
   build-windows:
-    name: Build Windows (.exe)
+    name: Build Windows installer (.exe)
     runs-on: windows-latest
     defaults:
       run:
@@ -54,20 +54,25 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Build release binary
-        run: cargo build --release
+      - name: Install NSIS
+        shell: pwsh
+        run: choco install nsis -y --no-progress
 
-      - name: Stage Windows executable
+      - name: Build release binary
+        run: cargo build --release --locked
+
+      - name: Build Windows installer
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item target/release/flixisx-desktop.exe dist/Flixisx-windows-x64.exe
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          & "C:\Program Files (x86)\NSIS\makensis.exe" "/DAPP_VERSION=$ver" packaging\flixisx.nsi
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: flixisx-windows-exe
-          path: desktop/dist/Flixisx-windows-x64.exe
+          path: desktop/dist/Flixisx-windows-x64-setup.exe
 
   release:
     name: Publish GitHub Release

@@ -82,7 +82,17 @@ class Vm(app: Application) : AndroidViewModel(app) {
     val api = muxics.api
     val dl = muxics.offline
     internal val youtubeMusic = muxics.youtubeMusic
-    val playback = Playback(app, api, dl)
+    val playback = Playback(app, api, dl).apply {
+        smartRefill = { cur ->
+            val related = radioFor(youtubeMusic, cur)
+            if (related.isNotEmpty()) related
+            else {
+                val query = listOf(cur.artist, cur.title).filter { it.isNotBlank() }.joinToString(" ")
+                if (query.isNotBlank()) youtubeMusic.search(query).filterIsInstance<YouTubeMusicResult.Song>().map { it.toTrack() }.filter { it.id != cur.id }
+                else emptyList()
+            }
+        }
+    }
     val toast = ToastState()
 
     var tracks by mutableStateOf<List<Track>>(emptyList()); private set

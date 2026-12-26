@@ -557,7 +557,10 @@ async fn download_and_install_release(url: &str) -> Result<&'static str> {
                 .await
                 .context("Could not launch pkexec installer")?;
             if status.success() {
-                return Ok("Update installed. Restart Flixisx to apply.");
+                if let Ok(current) = std::env::current_exe() {
+                    let _ = std::process::Command::new(current).spawn();
+                }
+                std::process::exit(0);
             }
             anyhow::bail!("Installer exited with {status}");
         }
@@ -567,7 +570,18 @@ async fn download_and_install_release(url: &str) -> Result<&'static str> {
     #[cfg(target_os = "windows")]
     {
         let current = std::env::current_exe().context("Could not locate current executable")?;
-        if filename.ends_with(".exe") {
+        if filename.to_lowercase().contains("setup") && filename.ends_with(".exe") {
+            let script = format!(
+                "ping 127.0.0.1 -n 2 > nul && \"{}\" /S && start \"\" \"{}\"",
+                dest.display(),
+                current.display()
+            );
+            tokio::process::Command::new("cmd")
+                .args(["/C", &script])
+                .spawn()
+                .context("Could not start installer helper")?;
+            std::process::exit(0);
+        } else if filename.ends_with(".exe") {
             let script = format!(
                 "ping 127.0.0.1 -n 3 > nul && copy /Y \"{}\" \"{}\" && start \"\" \"{}\"",
                 dest.display(),

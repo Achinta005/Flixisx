@@ -1,6 +1,6 @@
 [package]
 name = "flixisx-desktop"
-version = "3.0.1"
+version = "3.0.2"
 edition = "2021"
 description = "Flixisx native desktop client for music and Google Drive movies powered by Rust + egui + mpv"
 authors = ["Achinta"]
