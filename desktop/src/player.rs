@@ -102,19 +102,38 @@ impl MpvPlayer {
     fn sync_inhibit(&mut self, keep_awake: bool) {
         if keep_awake {
             if self.inhibit.is_none() {
-                self.inhibit = Command::new("systemd-inhibit")
+                // `gnome-session-inhibit` talks to GNOME SessionManager (prevents screen dimming,
+                // blanking, and locking on Ubuntu/GNOME). Fall back to `systemd-inhibit` elsewhere.
+                let gnome = Command::new("gnome-session-inhibit")
                     .args([
-                        "--what=idle:sleep",
-                        "--who=Flixisx",
-                        "--why=Playing media",
+                        "--inhibit",
+                        "idle:suspend",
+                        "--app-id",
+                        "flixisx",
+                        "--reason",
+                        "Playing media",
                         "sleep",
                         "infinity",
                     ])
                     .stdin(Stdio::null())
                     .stdout(Stdio::null())
                     .stderr(Stdio::null())
-                    .spawn()
-                    .ok();
+                    .spawn();
+                self.inhibit = gnome.ok().or_else(|| {
+                    Command::new("systemd-inhibit")
+                        .args([
+                            "--what=idle:sleep",
+                            "--who=Flixisx",
+                            "--why=Playing media",
+                            "sleep",
+                            "infinity",
+                        ])
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .spawn()
+                        .ok()
+                });
             }
         } else if let Some(mut proc) = self.inhibit.take() {
             let _ = proc.kill();
