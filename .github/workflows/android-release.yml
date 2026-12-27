@@ -1,0 +1,91 @@
+name: Android Release
+
+on:
+  push:
+    tags:
+      - 'android-v?[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Build signed Android APK
+    if: github.event.deleted != true
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: android
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0"
+
+      - name: Build with the existing release signing configuration
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PROPERTIES_BASE64: ${{ secrets.ANDROID_KEYSTORE_PROPERTIES_BASE64 }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?Missing ANDROID_KEYSTORE_BASE64}"
+          : "${PROPERTIES_BASE64:?Missing ANDROID_KEYSTORE_PROPERTIES_BASE64}"
+          umask 077
+          trap 'rm -f flixisx-release.jks keystore.properties' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > flixisx-release.jks
+          printf '%s' "$PROPERTIES_BASE64" | base64 --decode > keystore.properties
+          unset KEYSTORE_BASE64 PROPERTIES_BASE64
+          ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Verify package, version and production signing certificate
+        run: |
+          set -euo pipefail
+          version=${GITHUB_REF_NAME#android-}
+          version=${version#v}
+          output=app/build/outputs/apk/release
+          apk="$output/app-release.apk"
+          if ! jq -e --arg version "$version" '
+            .applicationId == "com.soundcloud.android" and
+            .elements[0].versionName == $version
+          ' "$output/output-metadata.json"; then
+            echo "::error::Check applicationId and versionName against $GITHUB_REF_NAME"
+            exit 1
+          fi
+          # The Gradle release variant falls back to debug signing without keystore.properties.
+          fingerprint=7071703381af2c87fb3c9bbbbf0c4c49b0aa18bda8613e7cce7be9df4f722c04
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" |
+            grep -Fx "Signer #1 certificate SHA-256 digest: $fingerprint"
+          cp "$apk" "Flixisx-$version.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flixisx-android-apk
+          path: android/Flixisx-*.apk
+          if-no-files-found: error
+
+  release:
+    name: Publish Android GitHub Release
+    needs: build-android
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: flixisx-android-apk
+          path: artifacts
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: artifacts/Flixisx-*.apk

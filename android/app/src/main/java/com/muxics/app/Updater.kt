@@ -7,9 +7,9 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.jsonObject
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -17,12 +17,12 @@ import java.util.concurrent.TimeUnit
 data class UpdateInfo(val version: String, val notes: String, val url: String, val size: Long)
 
 /**
- * Self-update from GitHub Releases. Publishing a release whose tag is higher than the installed versionName
- * (e.g. `v2.2.0`) with an .apk attached makes every installed copy offer the update.
+ * Desktop and Android publish to the same repository. Only stable Android releases with an APK qualify.
  * Uses its own plain client: the app's Session client carries the user's auth token, which must never go to GitHub.
  */
 object Updater {
     private val client = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).followRedirects(true).build()
+    private val androidTag = Regex("""(?:android-v?|v)([0-9]+\.[0-9]+\.[0-9]+)""")
 
     /** "v2.10.1" > "2.9.0": numeric, segment by segment. */
     fun isNewer(remote: String, local: String): Boolean {
@@ -32,25 +32,32 @@ object Updater {
         return false
     }
 
-    /** The newest release if it is newer than this install, else null. Throws on network/API errors. */
+    internal fun selectUpdate(body: String, installed: String): UpdateInfo? {
+        var best: UpdateInfo? = null
+        for (entry in readArray(body)) {
+            val release = entry.jsonObject
+            if (release.flag("draft") || release.flag("prerelease")) continue
+            val version = androidTag.matchEntire(release.text("tag_name"))?.groupValues?.get(1) ?: continue
+            if (!isNewer(version, best?.version ?: installed)) continue
+            val apk = release.array("assets")?.firstOrNull {
+                it.jsonObject.text("name").endsWith(".apk", ignoreCase = true)
+            }?.jsonObject ?: continue
+            val url = apk.text("browser_download_url")
+            if (url.isBlank()) continue
+            best = UpdateInfo(version, release.text("body").trim(), url, apk.long("size"))
+        }
+        return best
+    }
+
     suspend fun check(): UpdateInfo? = withContext(Dispatchers.IO) {
-        val req = Request.Builder().url("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases/latest")
+        val req = Request.Builder().url("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases?per_page=100")
             .header("Accept", "application/vnd.github+json").build()
         val body = client.newCall(req).execute().use { r ->
             if (r.code == 404) return@withContext null   // no release published yet (or repo is private)
             if (!r.isSuccessful) throw IOException("GitHub ${r.code}")
             r.body!!.string()
         }
-        val o = JSONObject(body)
-        val tag = o.optString("tag_name")
-        if (tag.isBlank() || !isNewer(tag, BuildConfig.VERSION_NAME)) return@withContext null
-        val assets = o.optJSONArray("assets") ?: return@withContext null
-        for (i in 0 until assets.length()) {
-            val a = assets.getJSONObject(i)
-            if (a.optString("name").endsWith(".apk", true))
-                return@withContext UpdateInfo(tag.removePrefix("v"), o.optString("body").trim(), a.getString("browser_download_url"), a.optLong("size"))
-        }
-        null
+        selectUpdate(body, BuildConfig.VERSION_NAME)
     }
 
     private fun dir(ctx: Context) = File(ctx.cacheDir, "updates").apply { mkdirs() }

@@ -14,11 +14,11 @@ android {
         applicationId = (project.findProperty("appId") as String?) ?: "com.soundcloud.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 58
-        versionName = "2.24.0"
+        versionCode = 59
+        versionName = "2.25.0"
     }
     buildFeatures { buildConfig = true }
-    // GitHub repo ("owner/name") whose latest Release drives in-app updates; override with -PupdateRepo=owner/name.
+    // GitHub repo ("owner/name") hosting Android releases. Override with -PupdateRepo=owner/name.
     defaultConfig.buildConfigField("String", "UPDATE_REPO", "\"${(project.findProperty("updateRepo") as String?) ?: "Achinta005/Flixisx"}\"")
     // Release signing: keystore.properties + the .jks live next to the project (both git-ignored).
     val ksFile = rootProject.file("keystore.properties")
@@ -54,6 +54,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(project(":shared"))
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
