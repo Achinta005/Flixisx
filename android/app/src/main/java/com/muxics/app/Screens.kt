@@ -160,7 +160,6 @@ fun LibraryScreen(nav: Nav) {
                         listOf("Recently added", "A–Z", "Duration").forEachIndexed { i, s -> DropdownMenuItem(text = { Text(s, color = if (i == sort) M.secondary else M.onSurface) }, onClick = { sort = i; sortMenu = false }) } } }
             }
             LibraryTabs(tabs, tab) { tab = it; selected.clear() }
-            if (tab == 1) SharedEntry()
             if (tab == 0 && !selecting) SourceFilter(
                 listOf("All sources" to all.size, "Uploaded" to uploaded.size, "Saved from YouTube" to saved.size), src,
             ) { src = it }
@@ -195,17 +194,27 @@ fun LibraryScreen(nav: Nav) {
                         }
                     }
                 }
-                1 -> LazyColumn(Modifier.fillMaxSize(), state = nav.foldersList, contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-                    item { SettingsGroup("Create") { SettingsRow(Icons.Filled.CreateNewFolder, "New folder", "Organise your uploads", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { ui.open(Req.CreateFolder) } } }
-                    if (vm.topFolders.isNotEmpty()) item {
-                        SettingsGroup("Your folders · ${vm.topFolders.size}") {
-                            vm.topFolders.forEach { f ->
-                                val subCount = vm.childFolders(f.id).size
-                                SettingsRow(Icons.Filled.Folder, f.name, tracksLabel(f.trackCount) + if (subCount > 0) " · $subCount folder${if (subCount == 1) "" else "s"}" else "", tint = folderColor(f.color),
-                                    trailing = { IconBtn(Icons.Outlined.Edit, "Edit folder", M.outline, 20.dp) { ui.open(Req.EditFolder(f)) }; IconBtn(Icons.Outlined.DeleteOutline, "Delete folder", M.outline, 20.dp) { ui.open(Req.DeleteFolder(f)) }; Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { nav.go(Route.Folder(f.id)) }
+                1 -> {
+                    var openShared by remember { mutableStateOf<String?>(null) }
+                    val sharedTop = vm.shared.folders.filter { it.parentId == null }
+                    val totalFolders = vm.topFolders.size + sharedTop.size
+                    LazyColumn(Modifier.fillMaxSize(), state = nav.foldersList, contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                        item { SettingsGroup("Create") { SettingsRow(Icons.Filled.CreateNewFolder, "New folder", "Organise your uploads", tint = M.secondary, trailing = { Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { ui.open(Req.CreateFolder) } } }
+                        if (totalFolders > 0) item {
+                            SettingsGroup("Your folders · $totalFolders") {
+                                vm.topFolders.forEach { f ->
+                                    val subCount = vm.childFolders(f.id).size
+                                    SettingsRow(Icons.Filled.Folder, f.name, tracksLabel(f.trackCount) + if (subCount > 0) " · $subCount folder${if (subCount == 1) "" else "s"}" else "", tint = folderColor(f.color),
+                                        trailing = { IconBtn(Icons.Outlined.Edit, "Edit folder", M.outline, 20.dp) { ui.open(Req.EditFolder(f)) }; IconBtn(Icons.Outlined.DeleteOutline, "Delete folder", M.outline, 20.dp) { ui.open(Req.DeleteFolder(f)) }; Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { nav.go(Route.Folder(f.id)) }
+                                }
+                                sharedTop.forEach { f ->
+                                    SettingsRow(Icons.Filled.Folder, f.name, "${f.owner.name} · ${if (f.role == "editor") "Editor" else "Viewer"}", tint = M.secondary,
+                                        trailing = { Icon(Icons.Outlined.People, "Shared", tint = M.secondary, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Icon(Icons.Filled.ChevronRight, null, tint = M.outline) }) { openShared = f.id }
+                                }
                             }
                         }
                     }
+                    openShared?.let { id -> SharedBrowser(null, initialFolderId = id) { openShared = null } }
                 }
                 else -> {
                     val key: (Track) -> String = if (tab == 2) { t -> t.artist } else { t -> t.album }

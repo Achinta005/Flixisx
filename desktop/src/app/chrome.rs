@@ -32,16 +32,9 @@ impl FlixisxApp {
                         Icon::Library,
                     ),
                     (NavTab::Manage, "Upload & Manage", Icon::Upload),
-                    (NavTab::Shared, "Shared with me", Icon::Artist),
                     (NavTab::Playlists, "Playlists", Icon::Playlist),
                     (NavTab::Favourites, "Favourites", Icon::Heart),
                 ] {
-                    if tab == NavTab::Shared
-                        && !self.sharing.available
-                        && self.sharing.load_error.is_none()
-                    {
-                        continue;
-                    }
                     if tab == NavTab::Playlists {
                         // Keep the upload entry anchored while the music-only row folds away.
                         let height = 46. * (1. - movie_mix);

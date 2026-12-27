@@ -33,7 +33,7 @@ fn done<T>(task: &mut Task<T>) -> Option<anyhow::Result<T>> {
 pub(super) struct Sharing {
     pub(super) available: bool,
     pub(super) folder: Option<String>,
-    library: SharedLibrary,
+    pub(super) library: SharedLibrary,
     loading: Task<Option<SharedLibrary>>,
     next_check: Option<Instant>,
     error: Option<String>,

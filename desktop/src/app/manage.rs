@@ -216,7 +216,65 @@ impl FlixisxApp {
                     self.editor = Some(Editor::new(Change::DeleteFolder(folder.clone())));
                 }
             }
-            if children.is_empty() && list.is_empty() {
+            let shared_folders: Vec<_> = if self.selected_folder.is_none() {
+                self.sharing
+                    .library
+                    .folders
+                    .iter()
+                    .filter(|f| {
+                        f.parent_id.is_none()
+                            && (q.is_empty() || f.name.to_lowercase().contains(&q))
+                    })
+                    .cloned()
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            for folder in &shared_folders {
+                let r = row(ui, 62.);
+                if !ui.is_rect_visible(r) {
+                    continue;
+                }
+                let res = hit(ui, r, &folder.name);
+                let p = ui.painter();
+                if res.hovered() {
+                    p.rect_filled(r, 8, BG_SURFACE);
+                }
+                let tile =
+                    Rect::from_center_size(r.left_center() + vec2(26., 0.), Vec2::splat(42.));
+                p.rect_filled(tile, 9, ACCENT.gamma_multiply(0.12));
+                self.assets
+                    .icon(p, Icon::Folder, tile.center(), 22., ACCENT_SOFT);
+                clipped(
+                    p,
+                    tile.right_center() + vec2(14., -10.),
+                    r.width() - 120.,
+                    &folder.name,
+                    semibold(14.),
+                    INK_PRIMARY,
+                );
+                let role = if folder.role == "editor" {
+                    "Editor"
+                } else {
+                    "Viewer"
+                };
+                clipped(
+                    p,
+                    tile.right_center() + vec2(14., 11.),
+                    r.width() - 120.,
+                    &format!("{} · {}", folder.owner.name, role),
+                    FontId::proportional(12.),
+                    INK_MUTED,
+                );
+                self.assets
+                    .icon(p, Icon::Artist, r.right_center() - vec2(17., 0.), 16., ACCENT_SOFT);
+                if res.clicked() {
+                    self.sharing.folder = Some(folder.id.clone());
+                    self.tab = NavTab::Shared;
+                    self.search.clear();
+                }
+            }
+            if children.is_empty() && shared_folders.is_empty() && list.is_empty() {
                 let hint = if !q.is_empty() {
                     "No matches."
                 } else if self.selected_folder.is_none() {

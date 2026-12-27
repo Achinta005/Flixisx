@@ -92,6 +92,10 @@ private fun PosterCard(t: Track, modifier: Modifier, onClick: () -> Unit) {
     Box(modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick)) {
         FlixThumb(t, Modifier.matchParentSize(), 16.dp)
         Box(Modifier.matchParentSize().background(Scrim))
+        if (t.shared) Box(
+            Modifier.align(Alignment.TopEnd).padding(8.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(4.dp),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Outlined.People, "Shared", tint = Color.White, modifier = Modifier.size(14.dp)) }
         Column(Modifier.align(Alignment.BottomStart).padding(10.dp).padding(bottom = if (p > 0f) 3.dp else 0.dp)) {
             Text(t.title, style = Ty.title.copy(fontSize = 13.sp), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(runtime(t.duration), style = Ty.labelSm, color = M.outline)
@@ -212,7 +216,8 @@ private fun FlixMiniPlayer(nav: FlixNav) {
 @Composable
 fun FlixisxHomeScreen(nav: FlixNav) {
     val vm = LocalVm.current
-    val videos = vm.visibleVideos
+    val sharedVideos = vm.shared.tracks.filter { it.kind == "video" }
+    val videos = remember(vm.visibleVideos, sharedVideos) { (vm.visibleVideos + sharedVideos).distinctBy { it.id } }
     // First visit with an empty video library: pull it from Drive automatically.
     LaunchedEffect(vm.loaded) { if (vm.loaded && vm.visibleVideos.isEmpty()) vm.syncVideos(quiet = true) }
     val newest = remember(videos) { videos.sortedByDescending { it.createdAt } }
@@ -222,7 +227,6 @@ fun FlixisxHomeScreen(nav: FlixNav) {
     fun open(t: Track, list: List<Track>) { vm.playback.playFrom(list, t, TrackFolderName(vm, t)); nav.go(FlixRoute.Player(t.id)) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = headerContentTop(), bottom = flixBottomPad), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        if (vm.sharingAvailable || vm.sharingError != null) item { Box(Modifier.padding(horizontal = 16.dp)) { SharedEntry(nav) } }
         if (videos.isEmpty()) item { EmptyState(Icons.Outlined.Movie, "No videos yet", "Connect your Google Drive in Settings and choose your video folders.") }
         hero?.let { h ->
             item {

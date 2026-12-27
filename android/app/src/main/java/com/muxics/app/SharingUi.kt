@@ -187,10 +187,10 @@ fun SharedEntry(movies: FlixNav? = null) {
 }
 
 @Composable
-private fun SharedBrowser(movies: FlixNav?, close: () -> Unit) {
+fun SharedBrowser(movies: FlixNav?, initialFolderId: String? = null, close: () -> Unit) {
     val vm = LocalVm.current
     val library = vm.shared
-    var folderId by remember { mutableStateOf<String?>(null) }
+    var folderId by remember(initialFolderId) { mutableStateOf(initialFolderId) }
     val folder = library.folders.find { it.id == folderId }
     val children = library.folders.filter { movies == null && it.parentId == folder?.id }
     val media = library.tracks.filter { if (movies != null) it.kind == "video" else folder != null && it.folderId == folder.id }
