@@ -18,6 +18,7 @@ const NORMAL: usize = 2;
 
 #[derive(Clone, Copy)]
 enum Action {
+    Share,
     Back,
     Fullscreen,
     Play,
@@ -157,6 +158,11 @@ impl FlixisxApp {
         self.movie.last_input = None;
         let previous = self.movie.menu.take();
         match action {
+            Action::Share => {
+                if let Some(t) = self.current_track.clone().filter(|t| !t.shared()) {
+                    self.open_share("video", &t.id, title(&t));
+                }
+            }
             Action::Back => self.close_movie(ctx),
             Action::Fullscreen => self.movie.fullscreen(ctx),
             Action::Open(page) => {
@@ -361,7 +367,11 @@ impl FlixisxApp {
                 }),
             )
         });
-        if input || self.movie.menu.is_some() || ctx.input(|i| i.pointer.any_down()) {
+        if self.sharing_open()
+            || input
+            || self.movie.menu.is_some()
+            || ctx.input(|i| i.pointer.any_down())
+        {
             self.movie.last_input = Some(now);
         }
         if self.movie.resume.is_some() {
@@ -372,17 +382,19 @@ impl FlixisxApp {
             if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::F)) {
                 self.movie.fullscreen(ctx);
             }
-        } else if ctx.input(|i| {
-            i.events
-                .iter()
-                .any(|event| matches!(event, egui::Event::Key { pressed: true, .. }))
-        }) {
+        } else if !self.sharing_open()
+            && ctx.input(|i| {
+                i.events
+                    .iter()
+                    .any(|event| matches!(event, egui::Event::Key { pressed: true, .. }))
+            })
+        {
             self.movie_keys(ctx, &self.player.snapshot());
         }
         if self.current_track.is_none() {
             return;
         }
-        if self.movie.resume.is_none() {
+        if !self.sharing_open() && self.movie.resume.is_none() {
             self.movie_pointer(ctx, now);
         }
         let snap = self.player.snapshot();

@@ -191,12 +191,16 @@ fun FolderDetailScreen(id: String, nav: Nav) {
     val f = vm.folders.firstOrNull { it.id == id }
     if (f == null && vm.loaded) { LaunchedEffect(Unit) { nav.back() }; return }
     if (f == null) return
+    var sharing by remember { mutableStateOf(false) }
+    if (sharing) SharePicker(ShareTarget("folder", f.id, f.name)) { sharing = false }
     val tracks = vm.visibleTracks.filter { it.folderId == id }
     val selected = remember { mutableStateListOf<String>() }
     val selecting = selected.isNotEmpty()
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        TopBar(if (selecting) "${selected.size} selected" else "Folder", { if (selecting) selected.clear() else nav.back() }) { if (selecting) TextButton(onClick = { selected.clear(); selected.addAll(tracks.map { it.id }) }) { Text("Select all", color = M.secondary, style = Ty.labelLg) } else {  IconBtn(Icons.Outlined.Edit, "Edit folder", M.outline) { ui.open(Req.EditFolder(f)) }; IconBtn(Icons.Outlined.DeleteOutline, "Delete folder", M.outline) { ui.open(Req.DeleteFolder(f) { nav.back() }) } } }
+        TopBar(if (selecting) "${selected.size} selected" else "Folder", { if (selecting) selected.clear() else nav.back() }) { if (selecting) TextButton(onClick = { selected.clear(); selected.addAll(tracks.map { it.id }) }) { Text("Select all", color = M.secondary, style = Ty.labelLg) } else {
+            if (vm.sharingAvailable) IconBtn(Icons.Outlined.Share, "Share folder", M.secondary) { sharing = true }
+            IconBtn(Icons.Outlined.Edit, "Edit folder", M.outline) { ui.open(Req.EditFolder(f)) }; IconBtn(Icons.Outlined.DeleteOutline, "Delete folder", M.outline) { ui.open(Req.DeleteFolder(f) { nav.back() }) } } }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 190.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
                 val subs = vm.childFolders(f.id)

@@ -72,7 +72,7 @@ fun FlixThumb(t: Track, modifier: Modifier = Modifier, radius: Dp = 16.dp) {
     val pal = thumbPalette[t.id.hashCode().mod(thumbPalette.size)]
     Box(modifier.clip(RoundedCornerShape(radius)).background(Brush.linearGradient(pal)), contentAlignment = Alignment.Center) {
         Icon(Icons.Filled.Movie, null, tint = Color.White.copy(alpha = .35f), modifier = Modifier.size(32.dp))
-        if (t.hasCover) AsyncImage(model = vm.api.coverUrl(t.id, t.thumbV), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (t.hasCover) AsyncImage(model = vm.api.artworkUrl(t), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }
 
@@ -222,6 +222,7 @@ fun FlixisxHomeScreen(nav: FlixNav) {
     fun open(t: Track, list: List<Track>) { vm.playback.playFrom(list, t, TrackFolderName(vm, t)); nav.go(FlixRoute.Player(t.id)) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = headerContentTop(), bottom = flixBottomPad), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        if (vm.sharingAvailable || vm.sharingError != null) item { Box(Modifier.padding(horizontal = 16.dp)) { SharedEntry(nav) } }
         if (videos.isEmpty()) item { EmptyState(Icons.Outlined.Movie, "No videos yet", "Connect your Google Drive in Settings and choose your video folders.") }
         hero?.let { h ->
             item {

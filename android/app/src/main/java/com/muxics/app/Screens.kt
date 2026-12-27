@@ -160,6 +160,7 @@ fun LibraryScreen(nav: Nav) {
                         listOf("Recently added", "A–Z", "Duration").forEachIndexed { i, s -> DropdownMenuItem(text = { Text(s, color = if (i == sort) M.secondary else M.onSurface) }, onClick = { sort = i; sortMenu = false }) } } }
             }
             LibraryTabs(tabs, tab) { tab = it; selected.clear() }
+            if (tab == 1) SharedEntry()
             if (tab == 0 && !selecting) SourceFilter(
                 listOf("All sources" to all.size, "Uploaded" to uploaded.size, "Saved from YouTube" to saved.size), src,
             ) { src = it }

@@ -79,8 +79,9 @@ class Api(private val prefs: Prefs) {
     val http: OkHttpClient = Session.client(prefs.appCtx)
     private val json = "application/json".toMediaType()
     private val base get() = "${prefs.serverUrl}$FLIXISX_API_PATH"
-    private val library = LibraryApi { method, path, body -> call(method, path, body?.let { JSONObject(it.toString()) }) }
+    val library = LibraryApi { method, path, body -> call(method, path, body?.let { JSONObject(it.toString()) }) }
 
+    fun sharedStreamUrl(id: String) = "$base/shared/${streamPath(id)}"
     fun streamUrl(id: String) = "$base/${streamPath(id)}"
 
     data class DriveStreamSession(
@@ -177,7 +178,13 @@ class Api(private val prefs: Prefs) {
         JSONObject(call("POST", "stream/tickets", JSONObject().put("ids", JSONArray(ids))))
 
     fun coverUrl(id: String, v: Int = 0) = "$base/${coverPath(id, v)}"
-    fun artworkUrl(track: Track): String? =
+    fun artworkUrl(track: Track): Any? =
+        if (track.shared) {
+            if (!track.hasCover) null else coil.request.ImageRequest.Builder(prefs.appCtx)
+                .data("$base/shared/${coverPath(track.id)}")
+                .diskCachePolicy(coil.request.CachePolicy.DISABLED)
+                .memoryCachePolicy(coil.request.CachePolicy.DISABLED).build()
+        } else
         track.externalArtworkUrl ?: if (track.hasCover && track.youtubeVideoId == null) coverUrl(track.id, track.thumbV) else null
 
     private suspend fun call(method: String, path: String, body: JSONObject? = null, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {

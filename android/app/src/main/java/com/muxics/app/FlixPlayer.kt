@@ -3,7 +3,6 @@
 package com.muxics.app
 
 import android.app.Activity
-import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.view.WindowManager
@@ -43,6 +42,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 private fun Activity?.immersive(on: Boolean) {
     val w = this?.window ?: return
@@ -66,8 +66,11 @@ fun FlixPlayerScreen(videoId: String, nav: FlixNav) {
     val ctx = LocalContext.current
     val activity = ctx as? Activity
     val video = vm.visibleVideos.firstOrNull { it.id == videoId }
+        ?: vm.shared.tracks.firstOrNull { it.kind == "video" && it.id == videoId }
     if (video == null) { LaunchedEffect(Unit) { nav.back() }; return }
 
+    var sharing by remember { mutableStateOf(false) }
+    if (sharing && !video.shared) SharePicker(ShareTarget("video", video.id, video.title)) { sharing = false }
     var fullscreen by remember { mutableStateOf(false) }
     var controls by remember { mutableStateOf(true) }
     var touch by remember { mutableIntStateOf(0) }
@@ -95,8 +98,11 @@ fun FlixPlayerScreen(videoId: String, nav: FlixNav) {
         if (Build.VERSION.SDK_INT >= 31) activity?.setPictureInPictureParams(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16, 9)).setAutoEnterEnabled(pb.isPlaying).build())
     }
     LaunchedEffect(videoId) {
-        if (pb.current?.id != videoId) pb.playFrom(vm.visibleVideos.filter { it.folderId == video.folderId }.ifEmpty { listOf(video) }, video, "")
-        vm.vprogress[videoId]?.takeIf { it in 0.01f..0.95f }?.let { f -> if (video.duration > 0) pb.seekTo((f * video.duration * 1000).toLong()) }
+        if (pb.current?.id != videoId) pb.playFrom(if (video.shared) listOf(video) else vm.visibleVideos.filter { it.folderId == video.folderId }.ifEmpty { listOf(video) }, video, "")
+        vm.vprogress[videoId]?.takeIf { it in 0.01f..0.95f && video.duration > 0 }?.let { f ->
+            if (video.shared) snapshotFlow { pb.current?.id }.first { it == videoId }
+            pb.seekTo((f * video.duration * 1000).toLong())
+        }
     }
     DisposableEffect(Unit) {
         PipState.active = true
@@ -204,7 +210,7 @@ fun FlixPlayerScreen(videoId: String, nav: FlixNav) {
                 }
             }
         }
-        if (!fullscreen && !pip) VideoDetails(video, resolution, nav)
+        if (!fullscreen && !pip) VideoDetails(video, resolution, nav) { sharing = true }
     }
     if (outputSheet && !pip) AudioOutputSheet { outputSheet = false }
     if (tracksSheet && !pip) Sheet({ tracksSheet = false }) {
@@ -235,9 +241,11 @@ fun FlixPlayerScreen(videoId: String, nav: FlixNav) {
         SheetAction(Icons.Outlined.Subtitles, "Audio & subtitles", "${audioOf(tracks).firstOrNull { it.isSelected }?.let { trackLabel(it) } ?: "Default audio"} · ${textOf(tracks).firstOrNull { it.isSelected }?.let { trackLabel(it) } ?: "Subtitles off"}") { menu = false; tracksSheet = true }
         SheetAction(Icons.Outlined.Speaker, "Play on…", AudioOutput.active()?.name ?: "Audio output") { menu = false; outputSheet = true }
         SheetAction(Icons.Outlined.PictureInPictureAlt, "Picture in picture") { menu = false; enterPip() }
-        SheetAction(if (saved) Icons.Filled.Check else Icons.Filled.Add, if (saved) "Remove from watchlist" else "Add to watchlist") { vm.toggleWatchlist(videoId); menu = false }
-        SheetAction(Icons.Outlined.Download, "Download for offline") { vm.dl.download(listOf(videoId), "video") { vm.say("Download started") }; menu = false }
-        SheetAction(Icons.Outlined.Share, "Share") { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, video.title), null)); menu = false }
+        if (!video.shared) {
+            SheetAction(if (saved) Icons.Filled.Check else Icons.Filled.Add, if (saved) "Remove from watchlist" else "Add to watchlist") { vm.toggleWatchlist(videoId); menu = false }
+            SheetAction(Icons.Outlined.Download, "Download for offline") { vm.dl.download(listOf(videoId), "video") { vm.say("Download started") }; menu = false }
+            if (vm.sharingAvailable) SheetAction(Icons.Outlined.Share, "Share") { sharing = true; menu = false }
+        }
         SheetAction(Icons.Outlined.Info, "Resolution", resolution ?: "Unknown") { menu = false }
     }
 }
@@ -281,12 +289,12 @@ private fun TrackRow(title: String, detail: String?, selected: Boolean, onClick:
 fun fmtClock(sec: Long): String { val s = sec.coerceAtLeast(0); return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
 
 @Composable
-private fun VideoDetails(v: Track, resolution: String?, nav: FlixNav) {
-    val vm = LocalVm.current; val ctx = LocalContext.current
+private fun VideoDetails(v: Track, resolution: String?, nav: FlixNav, share: () -> Unit) {
+    val vm = LocalVm.current
     var more by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
-    val folder = vm.videoFolders.firstOrNull { it.id == v.folderId }?.name ?: "Library"
-    val related = vm.visibleVideos.filter { it.folderId == v.folderId && it.id != v.id }
+    val folder = v.shareOwner?.name ?: vm.videoFolders.firstOrNull { it.id == v.folderId }?.name ?: "Library"
+    val related = if (v.shared) emptyList() else vm.visibleVideos.filter { it.folderId == v.folderId && it.id != v.id }
     val saved = v.id in vm.watchlist
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(v.title, style = Ty.headlineMd, color = M.onSurface)
@@ -295,15 +303,17 @@ private fun VideoDetails(v: Track, resolution: String?, nav: FlixNav) {
             Text("· ${if (v.duration >= 3600) "${v.duration / 3600}h ${v.duration % 3600 / 60}m" else "${v.duration / 60}m"} ·", style = Ty.labelMd, color = M.onVariant)
             Badge(folder, M.primary)
         }
+        if (v.shared) {
+            Text("Shared with you · ${v.shareRole} · Online only", style = Ty.bodyMd, color = M.onVariant)
+            return@Column
+        }
         val synopsis = "${v.album.takeIf { it != "Unknown Album" } ?: "From your ${folder} collection"}. ${v.artist.takeIf { it != "Unknown Artist" }?.let { "Featuring $it." } ?: ""} Streamed from your personal library."
         Text(synopsis, style = Ty.bodyMd, color = M.onVariant, maxLines = if (more) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
         Text(if (more) "less" else "more", style = Ty.labelLg, color = M.secondary, modifier = Modifier.clickable { more = !more })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             IconBtn(if (saved) Icons.Filled.Check else Icons.Filled.Add, "Watchlist", if (saved) M.secondary else M.onSurface) { vm.toggleWatchlist(v.id) }
             IconBtn(if (vm.dl.isDone(v.id)) Icons.Filled.DownloadDone else Icons.Outlined.Download, "Download", M.onSurface) { vm.dl.download(listOf(v.id), "video") { vm.say("Download started") } }
-            IconBtn(Icons.Outlined.Share, "Share", M.onSurface) {
-                ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, v.title), null))
-            }
+            if (vm.sharingAvailable) IconBtn(Icons.Outlined.Share, "Share", M.onSurface, onClick = share)
         }
         TabRow(tab, containerColor = Color.Transparent, contentColor = M.primary, indicator = { TabRowDefaults.SecondaryIndicator(with(TabRowDefaults) { Modifier.tabIndicatorOffset(it[tab]) }, color = M.primary) }) {
             listOf("More Like This", "Details").forEachIndexed { i, t -> Tab(tab == i, { tab = i }, Modifier.heightIn(min = 44.dp)) { Text(t, style = Ty.labelLg, color = if (tab == i) M.primary else M.outline) } }

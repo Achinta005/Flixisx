@@ -39,6 +39,8 @@ impl FlixisxApp {
             job.abort();
         }
         self.editor = None;
+        self.sharing = Default::default();
+        self.movie = Default::default();
         self.refresh_queued = false;
         self.silent_sync = false;
         self.next_sync = None;

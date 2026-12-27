@@ -84,10 +84,17 @@ impl FlixisxApp {
             clipped(
                 ui.painter(),
                 head.left_center() + vec2(40., 0.),
-                head.width() - 90.,
+                head.width() - 145.,
                 &folder.name,
                 display_font(20.),
                 INK_PRIMARY,
+            );
+            self.share_button(
+                ui,
+                head.right_center() - vec2(71., 0.),
+                "folder",
+                &folder.id,
+                &folder.name,
             );
             if back.clicked() {
                 self.selected_folder = folder
@@ -152,7 +159,7 @@ impl FlixisxApp {
                 }
                 let res = hit(
                     ui,
-                    Rect::from_min_max(r.min, r.max - vec2(48., 0.)),
+                    Rect::from_min_max(r.min, r.max - vec2(104., 0.)),
                     &folder.name,
                 );
                 let p = ui.painter();
@@ -167,7 +174,7 @@ impl FlixisxApp {
                 clipped(
                     p,
                     tile.right_center() + vec2(14., -10.),
-                    r.width() - 130.,
+                    r.width() - 183.,
                     &folder.name,
                     semibold(14.),
                     INK_PRIMARY,
@@ -184,6 +191,13 @@ impl FlixisxApp {
                     &count(n, "song"),
                     FontId::proportional(12.),
                     INK_MUTED,
+                );
+                self.share_button(
+                    ui,
+                    r.right_center() - vec2(71., 0.),
+                    "folder",
+                    &folder.id,
+                    &folder.name,
                 );
                 if res.clicked() {
                     self.selected_folder = Some(folder.id.clone());

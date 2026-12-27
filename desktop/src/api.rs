@@ -1,4 +1,5 @@
 mod library;
+mod sharing;
 pub use library::{Drive, DriveFolder, VideoRoot, AUDIO_EXTENSIONS, VIDEO_EXTENSIONS};
 
 use crate::models::{
@@ -310,9 +311,13 @@ impl FlixisxApi {
     }
 
     pub async fn cover(&self, id: &str) -> Result<Response> {
+        let path = match id.strip_prefix("shared:") {
+            Some(id) => format!("shared/tracks/{id}/cover"),
+            None => format!("tracks/{id}/cover"),
+        };
         self.authenticated(
             self.client
-                .get(self.endpoint(&format!("tracks/{id}/cover")))
+                .get(self.endpoint(&path))
                 .timeout(Duration::from_secs(12)),
         )
         .await
@@ -325,6 +330,14 @@ impl FlixisxApi {
     ) -> Result<StreamSession> {
         if track.youtube_id().is_some() {
             bail!("Open this entry in YouTube Music.");
+        }
+        if track.shared() {
+            return Ok(StreamSession {
+                mode: "proxy".into(),
+                url: self.endpoint(&format!("shared/stream/{}", track.id)),
+                access_token: None,
+                expires_at: None,
+            });
         }
         let needs_drive = track.is_video() && track.source.as_deref() != Some("cloud");
         let request = self
@@ -427,6 +440,57 @@ mod tests {
                 refresh: refresh.map(str::to_owned),
             }),
         )
+    }
+
+    #[tokio::test]
+    async fn sharing_uses_authenticated_routes_and_never_requests_a_drive_session() {
+        use crate::models::ShareTarget;
+        let (url, requests) = mock(vec![
+            (
+                200,
+                r#"{"users":[{"id":"a","name":"Alex","handle":"fx-a"}],"nextCursor":"a"}"#,
+            ),
+            (200, r#"{"grants":[]}"#),
+            (200, r#"{"grants":[]}"#),
+            (200, r#"{"folders":[],"tracks":[],"nextCursor":"owner"}"#),
+            (
+                200,
+                r#"{"folders":[],"tracks":[{"_id":"clip","title":"Cloud","kind":"video","source":"shared","role":"viewer","owner":{"id":"a","name":"Alex","handle":"fx-a"}}],"nextCursor":null}"#,
+            ),
+            (200, "{}"),
+        ]);
+        let api = test_client(&url, None);
+        let target = ShareTarget {
+            kind: "video",
+            id: "clip".into(),
+            name: "Cloud".into(),
+        };
+        let page = api.directory("A & B", "").await.unwrap();
+        assert_eq!(page.users[0].handle, "fx-a");
+        api.share(
+            &target,
+            [("a".into(), "editor".into()), ("b".into(), "viewer".into())].into(),
+        )
+        .await
+        .unwrap();
+        api.revoke(&target, "b").await.unwrap();
+        let library = api.shared_library().await.unwrap().unwrap();
+        let session = api
+            .resolve_stream(&library.tracks[0].track, false)
+            .await
+            .unwrap();
+        assert_eq!(session.url, format!("{url}/api/flixisx/shared/stream/clip"));
+        assert_eq!(session.mode, "proxy");
+        assert!(session.access_token.is_none());
+        api.cover("shared:clip").await.unwrap();
+        let sent = requests.join().unwrap();
+        assert!(sent.iter().all(|r| r.contains("authorization: Bearer old")));
+        assert!(sent[0].contains("/users?search=A+%26+B&cursor="));
+        assert!(sent[1].starts_with("PUT /api/flixisx/shares/video/clip/recipients "));
+        assert!(sent[1].contains("editor") && sent[1].contains("viewer"));
+        assert!(sent[2].starts_with("DELETE /api/flixisx/shares/video/clip/recipients/b "));
+        assert!(sent[4].contains("shared-with-me?cursor=owner"));
+        assert!(sent[5].contains("/shared/tracks/clip/cover"));
     }
 
     #[tokio::test]

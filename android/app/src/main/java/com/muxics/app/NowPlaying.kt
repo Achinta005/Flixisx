@@ -40,7 +40,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                     Text("PLAYING FROM", style = Ty.labelSm, color = M.onVariant)
                     Text(pb.sourceLabel.ifBlank { "Flix" }, style = Ty.labelLg, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (t.youtubeVideoId == null) IconBtn(Icons.Filled.MoreVert, "More") { ui.open(Req.TrackMenu(t)) }
+                if (t.shared) Badge("Shared") else if (t.youtubeVideoId == null) IconBtn(Icons.Filled.MoreVert, "More") { ui.open(Req.TrackMenu(t)) }
                 else IconBtn(Icons.Filled.MoreVert, "More") { showYtMenu = true }
             }
             Spacer(Modifier.weight(.6f))
@@ -52,7 +52,7 @@ fun NowPlayingScreen(onClose: () -> Unit) {
                     val subtitle = if (t.album.isBlank()) t.artist else "${t.artist} · ${t.album}"
                     Text(subtitle, style = Ty.bodyMd, color = M.onVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (t.youtubeVideoId == null) IconBtn(Icons.Outlined.PlaylistAdd, "Add to playlist", M.secondary) { ui.open(Req.AddToPlaylist(listOf(t))) }
+                if (!t.shared && t.youtubeVideoId == null) IconBtn(Icons.Outlined.PlaylistAdd, "Add to playlist", M.secondary) { ui.open(Req.AddToPlaylist(listOf(t))) }
             }
             Spacer(Modifier.height(10.dp))
             Slider(

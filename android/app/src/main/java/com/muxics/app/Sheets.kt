@@ -56,6 +56,10 @@ fun SheetHost(req: Req?, close: () -> Unit) {
     when (req) {
         null -> {}
         is Req.TrackMenu -> {
+            if (req.t.shared) {
+                Sheet(close) { Text("Shared with you · Online only", color = M.onSurface) }
+                return
+            }
             val ui = LocalUi.current; val t = req.t; val fromPlayer = vm.showPlayer
             Sheet(close) {
                 Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {

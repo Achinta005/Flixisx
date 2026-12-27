@@ -32,9 +32,16 @@ impl FlixisxApp {
                         Icon::Library,
                     ),
                     (NavTab::Manage, "Upload & Manage", Icon::Upload),
+                    (NavTab::Shared, "Shared with me", Icon::Artist),
                     (NavTab::Playlists, "Playlists", Icon::Playlist),
                     (NavTab::Favourites, "Favourites", Icon::Heart),
                 ] {
+                    if tab == NavTab::Shared
+                        && !self.sharing.available
+                        && self.sharing.load_error.is_none()
+                    {
+                        continue;
+                    }
                     if tab == NavTab::Playlists {
                         // Keep the upload entry anchored while the music-only row folds away.
                         let height = 46. * (1. - movie_mix);
@@ -399,6 +406,7 @@ impl FlixisxApp {
                 ));
                 let mut transition = std::mem::take(&mut self.transition);
                 transition.show(ui, page, |ui| match self.tab {
+                    NavTab::Shared => self.shared_view(ui),
                     NavTab::Settings => self.render_settings(ui),
                     NavTab::Manage => self.upload_manager(ui),
                     NavTab::Home
@@ -422,6 +430,7 @@ impl FlixisxApp {
             NavTab::Library if self.mode == AppMode::Movies => "Explore",
             NavTab::Library => "Library",
             NavTab::Favourites => "Favourites",
+            NavTab::Shared => "Shared with me",
             NavTab::Playlists => "Playlists",
             NavTab::Settings => "Settings",
             NavTab::Manage if self.mode == AppMode::Music && header.width() < 540. => "Music",

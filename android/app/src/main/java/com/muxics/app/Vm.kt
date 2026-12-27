@@ -94,6 +94,51 @@ class Vm(app: Application) : AndroidViewModel(app) {
         }
     }
     val toast = ToastState()
+    var shared by mutableStateOf(SharedLibrary()); private set
+    var sharingAvailable by mutableStateOf(false); private set
+    var sharingError by mutableStateOf<String?>(null); private set
+    var sharingBusy by mutableStateOf(false); private set
+    private var sharingJob: Job? = null
+
+    fun refreshSharing(onReady: ((SharedLibrary) -> Unit)? = null) {
+        if (!authed) return
+        sharingJob?.cancel()
+        val account = Session.userId
+        sharingJob = viewModelScope.launch {
+            sharingBusy = true
+            try {
+                val fresh = api.library.sharedLibrary()
+                ensureActive()
+                if (!authed || Session.userId != account) return@launch
+                shared = fresh
+                sharingAvailable = true
+                sharingError = null
+                playback.reconcileShared(fresh.tracks)
+                onReady?.invoke(fresh)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (e is ApiError && e.status == 404) {
+                    sharingAvailable = false
+                    sharingError = null
+                } else sharingError = e.friendly()
+                shared = SharedLibrary()
+                playback.reconcileShared(emptyList())
+            } finally { if (isActive) sharingBusy = false }
+        }
+    }
+
+    private fun clearSharing() {
+        sharingJob?.cancel()
+        refreshJob?.cancel()
+        uploadJob?.cancel()
+        uploads.clear()
+        sharingAvailable = false
+        sharingError = null
+        sharingBusy = false
+        shared = SharedLibrary()
+        playback.stop()
+        playback.reconcileShared(emptyList())
+    }
 
     var tracks by mutableStateOf<List<Track>>(emptyList()); private set
     var allFolders by mutableStateOf<List<Folder>>(emptyList()); private set
@@ -152,12 +197,17 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     /** Everything cached for the previous account: library cache, offline downloads, YouTube history, saved songs. */
     private fun wipeLocal() {
+        clearSharing()
         prefs.wipeUserData(); dl.clearAll()
+        recentOrder = emptyList()
+        vprogress = emptyMap(); prefs.vprogress = emptyMap()
+        watchlist = emptySet(); prefs.watchlist = emptySet()
         tracks = emptyList(); allFolders = emptyList(); driveConns = emptyList(); playlists = emptyList(); recent = emptyList(); played = emptyList(); loaded = false
         ytAccount = null; clearYtHistory()
     }
 
     fun logout() {
+        clearSharing()
         dl.cancelAll()
         viewModelScope.launch { runCatching { api.logout() } }
         PlayerHolder.get(getApplication<Application>()).run { stop(); clearMediaItems() }
@@ -299,10 +349,18 @@ class Vm(app: Application) : AndroidViewModel(app) {
         Session.onExpired = {
             androidx.core.content.ContextCompat.getMainExecutor(app).execute {
                 dl.cancelAll()
+                clearSharing()
                 authed = false
             }
         }
         playback.onPlayed = ::markPlayed
+        playback.onSharedFailure = { refreshSharing(); say("Shared playback unavailable", "error") }
+        viewModelScope.launch {
+            while (isActive) {
+                delay(20_000)
+                if (!sharingBusy && playback.queue.any { it.shared }) refreshSharing()
+            }
+        }
         playback.onYouTubePlaybackError = { say("Couldn’t play this YouTube track", "error") }
         runCatching {
             prefs.cache("tracks")?.let { tracks = parseTracks(it) }
@@ -325,6 +383,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun refresh(silent: Boolean = false): Job {
         refreshJob?.cancel()
         if (!authed) return viewModelScope.launch { }
+        refreshSharing()
         return viewModelScope.launch {
             if (!silent) loading = true
             try {
@@ -479,34 +538,29 @@ class Vm(app: Application) : AndroidViewModel(app) {
         }
         pump()
     }
-    private var pumping = false
+    private var uploadJob: Job? = null
 
     private fun pump() {
-        if (pumping) return
-        pumping = true
-        viewModelScope.launch {
-            try {
-                val cr = getApplication<Application>().contentResolver
-                while (true) {
-                    val item = uploads.firstOrNull { it.status == UpStatus.Queued } ?: break
-                    item.resetStats()
-                    item.status = UpStatus.Preparing
-                    try {
-                        api.upload(item.folderId, item.name, item.mime, item.size, item.driveUpload, item.video) {
-                            cr.openInputStream(item.uri) ?: throw java.io.IOException("Could not open the file")
-                        }.collect(item::update)
-                        item.status = UpStatus.Done
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        item.error = e.friendly()
-                        item.status = UpStatus.Failed
-                    }
+        if (uploadJob?.isActive == true) return
+        uploadJob = viewModelScope.launch {
+            val cr = getApplication<Application>().contentResolver
+            while (true) {
+                val item = uploads.firstOrNull { it.status == UpStatus.Queued } ?: break
+                item.resetStats()
+                item.status = UpStatus.Preparing
+                try {
+                    api.upload(item.folderId, item.name, item.mime, item.size, item.driveUpload, item.video) {
+                        cr.openInputStream(item.uri) ?: throw java.io.IOException("Could not open the file")
+                    }.collect(item::update)
+                    item.status = UpStatus.Done
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    item.error = e.friendly()
+                    item.status = UpStatus.Failed
                 }
-                refresh(); refreshDrives()
-            } finally {
-                pumping = false
             }
+            refresh(); refreshDrives()
         }
     }
 

@@ -183,6 +183,9 @@ impl MpvPlayer {
             )?);
         } else {
             let mut cmd = Command::new("mpv");
+            if track.shared() {
+                cmd.arg("--cache-on-disk=no");
+            }
             cmd.arg("--no-terminal")
                 .arg("--no-ytdl")
                 .arg("--no-video")

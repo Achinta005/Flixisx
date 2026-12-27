@@ -188,6 +188,11 @@ impl FlixisxApp {
                     ));
                 }
                 labels.push((entries.len(), ""));
+                if self.sharing.available
+                    && self.current_track.as_ref().is_some_and(|t| !t.shared())
+                {
+                    entries.push(C::item(Icon::Artist, "Share video", "", Action::Share));
+                }
                 entries.push(C::item(Icon::Back, "Back to library", "", Action::Back));
             }
             Page::Speed => {

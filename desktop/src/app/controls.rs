@@ -138,10 +138,15 @@ impl FlixisxApp {
         let youtube_art = track
             .youtube_id()
             .map(|id| format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg"));
+        let cover_id = if track.shared() {
+            format!("shared:{}", track.id)
+        } else {
+            track.id.clone()
+        };
         if let Some(tex) = self.covers.get(
             &self.rt,
             &self.api,
-            &track.id,
+            &cover_id,
             track
                 .external_artwork_url
                 .as_deref()
@@ -162,6 +167,9 @@ impl FlixisxApp {
     }
 
     pub(super) fn favourite(&mut self, ui: &mut Ui, center: Pos2, track: &Item) {
+        if track.shared() {
+            return;
+        }
         let liked = self.favourites.iter().any(|t| t.id == track.id);
         let (icon, label, color) = if liked {
             (Icon::Liked, "Remove from favourites", ACCENT)

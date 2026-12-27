@@ -85,6 +85,7 @@ impl FlixisxApp {
         let current = self.cue();
         let playing = snap.active && !snap.paused;
         if self.editor.is_none()
+            && !self.sharing_open()
             && !self.upload_modal_visible()
             && !ctx.wants_keyboard_input()
             && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space))

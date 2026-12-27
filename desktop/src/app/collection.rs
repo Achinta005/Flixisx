@@ -570,7 +570,10 @@ impl FlixisxApp {
                     }
                     options.push((Icon::External, "Find on YouTube Music"));
                 }
-                if !track.is_video() {
+                if track.is_video() && !track.shared() && self.sharing.available {
+                    options.push((Icon::Artist, "Share video"));
+                }
+                if !track.is_video() && !track.shared() {
                     options.push((Icon::Add, "Add to playlist"));
                 }
                 if self.playlist.is_some() {
@@ -598,6 +601,7 @@ impl FlixisxApp {
                     );
                     if resp.clicked() {
                         match icon {
+                            Icon::Artist => self.open_share("video", &track.id, title(track)),
                             Icon::Add => self.editor = Some(Editor::add(vec![track.clone()])),
                             Icon::Remove => {
                                 if let Some(p) = &self.playlist {

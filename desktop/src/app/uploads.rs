@@ -338,7 +338,10 @@ impl FlixisxApp {
                     ui.push_id(&track.id, |ui| {
                         let preview = hit(
                             ui,
-                            Rect::from_min_max(r.min, r.max - vec2(154., 0.)),
+                            Rect::from_min_max(
+                                r.min,
+                                r.max - vec2(if movies { 220. } else { 154. }, 0.),
+                            ),
                             &track.title,
                         )
                         .on_hover_text(&track.title);
@@ -369,7 +372,7 @@ impl FlixisxApp {
                         } else {
                             format!("{}   ·   {folder}", artist(track))
                         };
-                        let available = r.right() - at.x - 166.;
+                        let available = r.right() - at.x - if movies { 230. } else { 166. };
                         clipped(
                             p,
                             at - vec2(0., 10.),
@@ -392,6 +395,15 @@ impl FlixisxApp {
                         );
                         if preview.clicked() {
                             self.play_list(list.clone(), i);
+                        }
+                        if movies {
+                            self.share_button(
+                                ui,
+                                r.right_center() - vec2(185., 0.),
+                                "video",
+                                &track.id,
+                                title(track),
+                            );
                         }
                         let rename = Rect::from_center_size(
                             r.right_center() - vec2(116., 0.),

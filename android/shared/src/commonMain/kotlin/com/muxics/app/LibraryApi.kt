@@ -29,6 +29,44 @@ private fun ids(key: String, values: List<String>): JsonObject = buildJsonObject
 
 /** The Ficxus contract. Each target supplies its authenticated HTTP transport. */
 class LibraryApi(private val request: suspend (method: String, path: String, body: JsonObject?) -> String) {
+    private fun sharePath(target: ShareTarget) = "shares/${target.kind}/${pathSegment(target.id)}"
+    suspend fun directory(query: String, cursor: String?): DirectoryPage {
+        val page = readObject(request("GET", "users?search=${pathSegment(query)}&cursor=${pathSegment(cursor.orEmpty())}", null))
+        return DirectoryPage(page.getValue("users").jsonArray.map { it.jsonObject.shareUser() }, page.text("nextCursor").ifBlank { null })
+    }
+    suspend fun grants(target: ShareTarget) = parseGrants(request("GET", sharePath(target), null))
+    suspend fun share(target: ShareTarget, roles: Map<String, String>) = parseGrants(
+        request("PUT", "${sharePath(target)}/recipients", buildJsonObject {
+            putJsonArray("recipients") { roles.forEach { (id, role) -> add(fields("userId" to id, "role" to role)) } }
+        })
+    )
+    suspend fun revoke(target: ShareTarget, id: String) = parseGrants(
+        request("DELETE", "${sharePath(target)}/recipients/${pathSegment(id)}", null)
+    )
+    suspend fun sharedLibrary(): SharedLibrary {
+        val folders = mutableListOf<SharedFolder>()
+        val tracks = mutableListOf<Track>()
+        var cursor = ""
+        do {
+            val page = readObject(request("GET", "shared-with-me?cursor=${pathSegment(cursor)}", null))
+            page.getValue("folders").jsonArray.forEach {
+                val f = it.jsonObject
+                folders += SharedFolder(f.text("_id"), f.text("name"), f.text("parentId").ifBlank { null },
+                    f.getValue("owner").jsonObject.shareUser(), f.text("role"), f.array("editRoots")?.strings().orEmpty())
+            }
+            tracks += page.getValue("tracks").jsonArray.map { parseTrack(it.jsonObject) }.filter { it.shared }
+            cursor = page.text("nextCursor")
+        } while (cursor.isNotEmpty())
+        return SharedLibrary(folders, tracks)
+    }
+    suspend fun newSharedFolder(id: String, name: String) =
+        request("POST", "shared/folders", fields("parentId" to id, "name" to name))
+    suspend fun editShared(t: Track, title: String, artist: String, album: String) =
+        request("PATCH", "shared/tracks/${pathSegment(t.id)}", if (t.kind == "video") fields("title" to title)
+            else fields("title" to title, "artist" to artist, "album" to album))
+    suspend fun moveShared(id: String, to: String) =
+        request("PATCH", "shared/tracks/${pathSegment(id)}/move", fields("targetFolderId" to to))
+
     suspend fun login(email: String, password: String) = request("POST", "auth/login", fields("email" to email, "password" to password))
     suspend fun register(name: String, email: String, password: String) =
         request("POST", "auth/register", fields("fullName" to name, "email" to email, "password" to password))

@@ -54,6 +54,10 @@ pub struct Track {
 }
 
 impl Track {
+    pub fn shared(&self) -> bool {
+        self.source.as_deref() == Some("shared")
+    }
+
     pub fn is_video(&self) -> bool {
         self.kind == MediaKind::Video || self.mime_type.starts_with("video/")
     }
@@ -200,4 +204,81 @@ pub struct YoutubeLike {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TasteKeyword {
     pub keyword: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ShareUser {
+    pub id: String,
+    pub name: String,
+    pub handle: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Directory {
+    pub users: Vec<ShareUser>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Clone)]
+pub struct ShareTarget {
+    pub kind: &'static str,
+    pub id: String,
+    pub name: String,
+}
+
+impl ShareTarget {
+    pub fn path(&self) -> String {
+        format!("shares/{}/{}", self.kind, self.id)
+    }
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Grant {
+    pub user: ShareUser,
+    pub role: String,
+    pub source_id: String,
+    pub source_name: String,
+}
+
+#[derive(Deserialize)]
+pub struct AccessList {
+    pub grants: Vec<Grant>,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedFolder {
+    #[serde(rename = "_id")]
+    pub id: String,
+    pub parent_id: Option<String>,
+    pub name: String,
+    pub owner: ShareUser,
+    pub role: String,
+    pub edit_roots: Vec<String>,
+}
+
+impl SharedFolder {
+    pub fn can_move_to(&self, other: &Self) -> bool {
+        self.id != other.id
+            && self.owner.id == other.owner.id
+            && self.edit_roots.iter().any(|r| other.edit_roots.contains(r))
+    }
+}
+
+#[derive(Clone, Deserialize)]
+pub struct SharedTrack {
+    #[serde(flatten)]
+    pub track: Track,
+    pub role: String,
+    pub owner: ShareUser,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedLibrary {
+    pub folders: Vec<SharedFolder>,
+    pub tracks: Vec<SharedTrack>,
+    pub next_cursor: Option<String>,
 }

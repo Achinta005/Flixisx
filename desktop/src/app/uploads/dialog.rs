@@ -856,7 +856,3 @@ impl Upload {
             });
     }
 }
-
-#[cfg(test)]
-#[path = "/tmp/flixisx-upload/render.rs"]
-mod upload_preview;

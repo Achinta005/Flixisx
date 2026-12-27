@@ -11,7 +11,11 @@ data class Track(
     val thumbV: Int = 0,
     val youtubeVideoId: String? = null,
     val externalArtworkUrl: String? = null,
+    val shareOwner: ShareUser? = null,
+    val shareRole: String? = null,
 )
+
+val Track.shared get() = shareOwner != null
 
 data class Folder(
     val id: String, val name: String, val color: String, val trackCount: Int, val kind: String = "audio",
@@ -56,6 +60,8 @@ fun parseTrack(o: JsonObject) = Track(
     o.text("_id"), o.text("title", "Untitled"), o.text("artist", "Unknown Artist"), o.text("album", "Unknown Album"),
     o.int("duration"), o.text("folderId"), o.text("mimeType", "audio/mpeg"), o.long("size"),
     o.flag("hasCover"), o.text("createdAt"), o.text("kind", "audio"), o.int("width"), o.int("height"), o.int("thumbV"),
+    shareOwner = o.obj("owner")?.shareUser()?.takeIf { o.text("source") == "shared" },
+    shareRole = o.text("role").ifBlank { null },
     youtubeVideoId = o.text("youtubeVideoId").ifBlank { null }, externalArtworkUrl = o.text("externalArtworkUrl").ifBlank { null },
 )
 

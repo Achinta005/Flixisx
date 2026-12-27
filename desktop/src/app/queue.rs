@@ -50,6 +50,21 @@ impl MusicQueue {
         self.refilling_epoch = None;
     }
 
+    pub fn retain_access(&mut self, allowed: impl Fn(&Item) -> bool) {
+        let active = self.active_occurrence_id();
+        let count = self.entries.len();
+        self.entries.retain(|entry| allowed(&entry.item));
+        if count != self.entries.len() {
+            self.active_index = self
+                .entries
+                .iter()
+                .position(|e| Some(e.occurrence_id) == active);
+            self.pending = None;
+            self.epoch = self.epoch.wrapping_add(1);
+            self.refilling_epoch = None;
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -192,7 +207,11 @@ impl MusicQueue {
     }
 
     /// Consume a pending choice only if it still matches the current queue epoch and occurrence.
-    pub fn take_matching_pending(&mut self, epoch: u64, occurrence_id: u64) -> Option<PendingChoice> {
+    pub fn take_matching_pending(
+        &mut self,
+        epoch: u64,
+        occurrence_id: u64,
+    ) -> Option<PendingChoice> {
         let matches = self
             .pending
             .as_ref()
@@ -221,7 +240,9 @@ impl MusicQueue {
     where
         F: Fn(&Item) -> bool,
     {
-        (0..from).rev().find(|&i| is_playable(&self.entries[i].item))
+        (0..from)
+            .rev()
+            .find(|&i| is_playable(&self.entries[i].item))
     }
 
     /// Find the first playable occurrence starting at or after `start`.
@@ -266,6 +287,20 @@ mod tests {
     }
 
     #[test]
+    fn revocation_preserves_other_queue_entries_and_the_active_occurrence() {
+        let mut queue = MusicQueue::default();
+        queue.replace(vec![item("removed"), item("playing"), item("next")]);
+        queue.set_active(1);
+        let playing = queue.active_occurrence_id();
+        queue.retain_access(|track| track.id != "removed");
+        assert_eq!(queue.active_index(), Some(0));
+        assert_eq!(queue.active_occurrence_id(), playing);
+        queue.retain_access(|track| track.id != "playing");
+        assert_eq!(queue.active_index(), None);
+        assert_eq!(queue.entries()[0].item.id, "next");
+    }
+
+    #[test]
     fn mixed_album_with_repeats_preserves_order_and_skips_missing() {
         let mut q = MusicQueue::default();
         // 8-song album where 1, 3, 3 (repeat), 7 are available (0-indexed: 0, 2, 5, 6)
@@ -302,7 +337,9 @@ mod tests {
 
         // User starts a new queue before confirming the old dialog.
         q.replace(vec![item("c"), item("d")]);
-        assert!(q.take_matching_pending(pending.epoch, pending.occurrence_id).is_none());
+        assert!(q
+            .take_matching_pending(pending.epoch, pending.occurrence_id)
+            .is_none());
     }
 
     #[test]

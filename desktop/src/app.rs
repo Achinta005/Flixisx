@@ -13,6 +13,7 @@ mod offline;
 mod playback;
 mod queue;
 mod settings;
+mod sharing;
 mod startup;
 mod tabs;
 mod taste;
@@ -67,6 +68,7 @@ enum NavTab {
     Library,
     Playlists,
     Manage,
+    Shared,
     Favourites,
     Settings,
 }
@@ -162,6 +164,7 @@ pub struct FlixisxApp {
     copies: copies::LibraryCopies,
     library_view: LibraryView,
     group: Option<String>,
+    sharing: sharing::Sharing,
     editor: Option<Editor>,
     write_job: Option<tokio::task::JoinHandle<()>>,
     upload: Option<uploads::Upload>,
@@ -264,6 +267,7 @@ impl FlixisxApp {
             copies: Default::default(),
             library_view: Default::default(),
             group: None,
+            sharing: Default::default(),
             editor: None,
             write_job: None,
             upload: None,
@@ -327,6 +331,7 @@ impl FlixisxApp {
     fn persist_session(&mut self) {
         if self.config.token.is_none()
             || self.queue.is_empty()
+            || self.queue.entries().iter().any(|e| e.item.shared())
             || self.current_track.as_ref().is_some_and(|t| t.is_video())
         {
             return;
@@ -391,6 +396,7 @@ impl FlixisxApp {
             return;
         }
         self.refresh_queued = false;
+        self.refresh_shares();
         self.loading = true;
         self.silent_sync = false;
         let api = self.api.clone();
@@ -557,6 +563,7 @@ impl FlixisxApp {
             NavTab::Home => "Home".into(),
             NavTab::Library => "Library".into(),
             NavTab::Favourites => "Favourites".into(),
+            NavTab::Shared => "Shared with me".into(),
             _ => "Smart Radio".into(),
         };
         queue::QueueContext {
@@ -596,6 +603,13 @@ impl FlixisxApp {
     }
 
     fn maybe_refill_queue(&mut self) {
+        if self
+            .current_track
+            .as_ref()
+            .is_some_and(|track| track.shared())
+        {
+            return;
+        }
         if !self.queue.needs_refill() {
             return;
         }
@@ -739,7 +753,11 @@ impl FlixisxApp {
         let allow_proxy = self.config.allow_video_proxy;
         let api = self.api.clone();
         let tx = self.tx.clone();
-        let saved = self.offline.local(&media);
+        let saved = if media.shared() {
+            None
+        } else {
+            self.offline.local(&media)
+        };
         self.rt.spawn(async move {
             let result = if let Some(path) = saved {
                 Ok(Relay::local(&path))
@@ -1048,6 +1066,10 @@ impl FlixisxApp {
     }
 
     fn navigate(&mut self, tab: NavTab) {
+        if tab == NavTab::Shared {
+            self.sharing.folder = None;
+            self.refresh_shares();
+        }
         if tab == NavTab::Settings && self.tab != tab {
             self.settings.refresh();
         }
@@ -1112,6 +1134,7 @@ impl FlixisxApp {
         self.process_events();
         self.offline.poll();
         self.poll_library(Instant::now());
+        self.poll_sharing(ctx);
         self.covers.poll(ctx);
         let ended = self.player.poll();
         self.sync_music();
@@ -1150,6 +1173,7 @@ impl FlixisxApp {
             self.render_auth(ctx);
         } else if watching {
             self.render_movie(ctx);
+            self.sharing_dialogs(ctx);
         } else if self.now_playing && self.current_track.is_some() {
             self.render_now_playing(ctx);
             self.render_editor(ctx);
@@ -1161,6 +1185,7 @@ impl FlixisxApp {
             self.render_drawer(ctx);
             self.render_main(ctx);
             self.render_editor(ctx);
+            self.sharing_dialogs(ctx);
         }
 
         if !fullscreen {

@@ -45,7 +45,7 @@ impl LibraryCopies {
 
     pub fn status(&self, entry: &Item, links: &HashMap<String, String>) -> CopyStatus {
         let Some(video) = entry.youtube_id() else {
-            return if self.files.contains_key(&entry.id) || entry.is_video() {
+            return if entry.shared() || self.files.contains_key(&entry.id) || entry.is_video() {
                 CopyStatus::Ready(entry.clone())
             } else {
                 CopyStatus::Missing
@@ -245,7 +245,9 @@ mod tests {
         ]);
         assert!(matches!(copies.status(&yt, &links), CopyStatus::Ready(ref x) if x.id == "a"));
         let copies = LibraryCopies::index(&[a, b, yt.clone()]);
-        assert!(matches!(copies.status(&yt, &links), CopyStatus::Ambiguous(ref list) if list.len() == 2));
+        assert!(
+            matches!(copies.status(&yt, &links), CopyStatus::Ambiguous(ref list) if list.len() == 2)
+        );
         links.insert("abcdefghijk".into(), "b".into());
         assert!(matches!(copies.status(&yt, &links), CopyStatus::Ready(ref x) if x.id == "b"));
         links.insert("abcdefghijk".into(), yt.id.clone());

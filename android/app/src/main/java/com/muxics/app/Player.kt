@@ -5,7 +5,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.*
 import androidx.media3.common.*
-import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.*
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaController
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -64,7 +64,27 @@ object PlayerHolder {
         val upstream = androidx.media3.datasource.DefaultDataSource.Factory(app, routedHttp)
         val cached = androidx.media3.datasource.cache.CacheDataSource.Factory().setCache(cache(app)).setUpstreamDataSourceFactory(upstream)
             .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-        val playbackDataSource = ResolvingDataSource.Factory(cached) { spec ->
+        // Choose the source before opening the cache. A revoked item must never hit disk.
+        val routed = DataSource.Factory {
+            val normal = cached.createDataSource()
+            val shared = appHttp.createDataSource()
+            object : DataSource {
+                var active: DataSource = normal
+                override fun addTransferListener(listener: TransferListener) {
+                    normal.addTransferListener(listener)
+                    shared.addTransferListener(listener)
+                }
+                override fun open(spec: DataSpec): Long {
+                    active = if (spec.uri.path?.contains("/shared/stream/") == true) shared else normal
+                    return active.open(spec)
+                }
+                override fun read(buffer: ByteArray, offset: Int, length: Int) = active.read(buffer, offset, length)
+                override fun getUri() = active.uri
+                override fun getResponseHeaders() = active.responseHeaders
+                override fun close() = active.close()
+            }
+        }
+        val playbackDataSource = ResolvingDataSource.Factory(routed) { spec ->
             when (spec.uri.scheme) {
                 YOUTUBE_AUDIO_SCHEME -> {
                     val videoId = spec.uri.lastPathSegment ?: throw IOException("Missing YouTube track ID")
@@ -159,6 +179,7 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
     var durationMs by mutableLongStateOf(0L); private set
     var sourceLabel by mutableStateOf("")
     /** Called once each time a different song starts playing (used for "Recently played"). */
+    var onSharedFailure: () -> Unit = {}
     var onPlayed: (Track) -> Unit = {}
     var onYouTubePlaybackError: () -> Unit = {}
     private var lastReported: String? = null
@@ -179,6 +200,10 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
             override fun onPlayerError(error: PlaybackException) {
                 val mediaId = player.currentMediaItem?.mediaId
                 val track = mediaId?.let { byId[it] }
+                if (track?.shared == true) {
+                    onSharedFailure()
+                    return
+                }
                 val videoId = track?.youtubeVideoId
                 if (videoId != null) {
                     (ctx.applicationContext as MuxicsApp).youtubeMusic.discardAudioUrl(videoId)
@@ -225,6 +250,10 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
                     .setArtworkUri(t.externalArtworkUrl?.let(Uri::parse)).build())
                 .build()
         }
+        if (t.shared) return MediaItem.Builder().setMediaId(t.id).setTag(t)
+            .setUri(api.sharedStreamUrl(t.id)).setMimeType(t.mimeType)
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setAlbumTitle(t.album).build())
+            .build()
         // Prefer the offline copy when the song has been downloaded.
         val local = offline.playbackFile(t.id)
         val uri = when {
@@ -251,11 +280,11 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
         if (tracks.isEmpty()) return
         playJob?.cancel()
         refilling?.cancel()
-        this.refill = refill ?: smartRefill
+        this.refill = if (tracks.any { it.shared }) null else refill ?: smartRefill
         val startIdx = if (shuffled) (0 until tracks.size).random() else start
         playJob = scope.launch {
             // Make sure the track about to play has its cover bytes before the session first publishes (≤1.5 s, then play anyway).
-            tracks.getOrNull(startIdx)?.takeIf { it.youtubeVideoId == null }?.let { first ->
+            tracks.getOrNull(startIdx)?.takeIf { !it.shared && it.youtubeVideoId == null }?.let { first ->
                 withTimeoutOrNull(1500) { withContext(Dispatchers.IO) { CoverCache.load(ctx, api, first) } }
             }
             // Building hundreds of items (file checks, cover reads) must not run on the UI thread: that was the lag with big libraries.
@@ -290,7 +319,7 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
     /** Fetch covers in the background and swap them into their media items (metadata-only update, no re-prepare). */
     private fun preloadCovers(list: List<Track>) = scope.launch {
         for (t in list) {
-            if (t.youtubeVideoId != null || !t.hasCover || CoverCache.peek(ctx, t) != null) continue
+            if (t.shared || t.youtubeVideoId != null || !t.hasCover || CoverCache.peek(ctx, t) != null) continue
             if (withContext(Dispatchers.IO) { CoverCache.load(ctx, api, t) } == null) continue
             val i = (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == t.id } ?: continue
             if (i != player.currentMediaItemIndex && player.getMediaItemAt(i).mediaMetadata.artworkData == null) player.replaceMediaItem(i, item(t))
@@ -369,6 +398,17 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
     /** A track was deleted from the library: drop it from the live queue. */
     fun purge(id: String) { for (i in (0 until player.mediaItemCount).reversed()) if (player.getMediaItemAt(i).mediaId == id) player.removeMediaItem(i) }
     /** A track's metadata changed (edited): refresh the in-memory copy so the UI updates. */
+    fun reconcileShared(tracks: List<Track>) {
+        val allowed = tracks.associateBy { it.id }
+        val gone = byId.values.filter { it.shared && it.id !in allowed }
+        if (current?.let { it.shared && it.id !in allowed } == true) player.pause()
+        gone.forEach { purge(it.id); byId.remove(it.id) }
+        // Update the visible queue once, even for large shared folders.
+        queue = queue.map { queued ->
+            if (queued.shared) allowed[queued.id]?.also { byId[it.id] = it } ?: queued else queued
+        }
+    }
+
     fun refresh(t: Track) { if (byId.containsKey(t.id)) { byId[t.id] = t; queue = queue.map { if (it.id == t.id) t else it } } }
 }
 
