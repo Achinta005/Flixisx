@@ -27,8 +27,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0"
+      - name: Check Android SDK and install missing packages
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -f "$ANDROID_HOME/platforms/android-35/android.jar" ]] || missing+=("platforms;android-35")
+          for version in 34.0.0 35.0.0; do
+            [[ -x "$ANDROID_HOME/build-tools/$version/apksigner" ]] || missing+=("build-tools;$version")
+          done
+          if (( ${#missing[@]} )); then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" "${missing[@]}"
+          fi
 
       - name: Build with the existing release signing configuration
         env:
