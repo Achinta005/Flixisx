@@ -62,9 +62,6 @@ class Prefs(ctx: Context) {
     var vprogress: Map<String, Float>
         get() = sp.getString("vprogress", "")!!.split(',').mapNotNull { it.split(':').let { p -> if (p.size == 2) p[1].toFloatOrNull()?.let { f -> p[0] to f } else null } }.toMap()
         set(v) = sp.edit().putString("vprogress", v.entries.joinToString(",") { "${it.key}:${it.value}" }).apply()
-    var driveVideoFolder: String
-        get() = sp.getString("drive_video_folder", "Movie Archives")!!
-        set(v) = sp.edit().putString("drive_video_folder", v).apply()
     var recent: List<String>
         get() = sp.getString("recent", "")!!.split('\u0001').filter { it.isNotBlank() }
         set(v) = sp.edit().putString("recent", v.take(8).joinToString("\u0001")).apply()
@@ -246,9 +243,15 @@ class Api(private val prefs: Prefs) {
     suspend fun driveList() = library.driveList()
     suspend fun driveLink(serverAuthCode: String) = call("POST", "drive/link", JSONObject().put("serverAuthCode", serverAuthCode))
     suspend fun driveUnlink(id: String) = library.driveUnlink(id)
-    suspend fun driveFolders(id: String, parent: String) = call("GET", "drive/connections/$id/folders?parent=${java.net.URLEncoder.encode(parent, "UTF-8")}")
-    suspend fun driveRoots(id: String, roots: org.json.JSONArray) = call("PUT", "drive/connections/$id/roots", JSONObject().put("roots", roots))
-    suspend fun driveCategory(id: String, rootId: String, name: String) = call("POST", "drive/connections/$id/categories", JSONObject().put("rootId", rootId).put("name", name))
+    suspend fun driveLocations(id: String) = call("GET", "drive/connections/$id/locations")
+    suspend fun driveFolders(id: String, parent: String, location: String) = call(
+        "GET", "drive/connections/$id/folders?parent=${java.net.URLEncoder.encode(parent, "UTF-8")}&location=${java.net.URLEncoder.encode(location, "UTF-8")}",
+    )
+    suspend fun createVideoCategory(name: String, parentId: String?) = call("POST", "folders",
+        JSONObject().put("name", name).put("kind", "video").put("parentId", parentId))
+    suspend fun categorizeVideo(id: String, folderId: String?) = call("PATCH", "videos/$id/category",
+        JSONObject().put("folderId", folderId ?: JSONObject.NULL))
+    suspend fun omitVideo(id: String) = call("PUT", "videos/$id/omit", JSONObject())
     suspend fun driveSync(id: String) = library.driveSync(id)
     suspend fun driveSyncAll() = library.driveSyncAll()
 
@@ -258,7 +261,7 @@ class Api(private val prefs: Prefs) {
     suspend fun playlist(id: String) = library.playlist(id)
     suspend fun playlistOrders() = library.playlistOrders()
     /** Flixisx: import/refresh videos from the Drive video folder. Returns {added, updated, removed, ...}. */
-    suspend fun syncVideos(folder: String) = call("POST", "video/sync", JSONObject().put("folder", folder))
+    suspend fun syncVideos() = call("POST", "video/sync", JSONObject())
 
     suspend fun createFolder(name: String, parentId: String? = null, description: String = "", titleFont: String = "default") =
         library.createFolder(name, parentId, description, titleFont)
@@ -310,13 +313,13 @@ class Api(private val prefs: Prefs) {
             if (staged != null) open().use { input -> staged.outputStream().use { input.copyTo(it) } }
             val source: () -> InputStream = if (staged == null) open else { { staged.inputStream() } }
             val bytes = staged?.length() ?: size
-            if (bytes <= 0) throw ApiError("The audio file is empty")
+            if (bytes <= 0) throw ApiError(if (video == null) "The audio file is empty" else "The video file is empty")
             val progress = UploadProgressReporter(bytes, publish)
             val contentType = mime.substringBefore(';').trim().ifBlank { "application/octet-stream" }
             if (state.session?.size != bytes) state.reset()
             val resume = state.session != null
             val session = state.session ?: try {
-                val body = if (video != null) JSONObject().put("connectionId", video.connectionId).put("rootId", video.rootId).put("category", video.category).put("name", name)
+                val body = if (video != null) JSONObject().put("connectionId", video.connectionId).put("driveFolderId", video.driveFolderId).put("categoryId", video.categoryId).put("name", name)
                     .put("mimeType", contentType).put("size", bytes)
                 else JSONObject().put("folderId", folderId).put("name", name).put("mimeType", contentType).put("size", bytes)
                 DriveUploadSession(JSONObject(call("POST", if (video != null) "drive/upload/session" else "upload/session", body)), bytes)

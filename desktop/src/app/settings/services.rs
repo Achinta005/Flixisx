@@ -9,80 +9,7 @@ pub(super) enum Dialog {
     UnlinkDrive(String, String),
     Pair(&'static str),
     Upload,
-    Folders(Picker),
     Info,
-}
-
-pub(super) struct Picker {
-    drive: String,
-    path: Vec<DriveFolder>,
-    selected: Vec<DriveFolder>,
-    children: Load<Vec<DriveFolder>>,
-}
-
-impl Picker {
-    fn show(&mut self, ui: &mut Ui, app: &FlixisxApp) {
-        ui.label("Select the Drive locations that contain your video categories.");
-        ui.horizontal(|ui| {
-            if ui
-                .add_enabled(!self.path.is_empty(), Button::new("Back"))
-                .clicked()
-            {
-                self.path.pop();
-                self.children = Load::Idle;
-            }
-            ui.add(egui::Label::new(self.path.last().map_or("My Drive", |f| &f.name)).truncate());
-        });
-        let api = app.api.clone();
-        let connection = self.drive.clone();
-        let parent = self.path.last().map_or("root", |p| &p.id).to_owned();
-        let mut next = None;
-        if let Some(children) = self.children.show(ui, app, async move {
-            api.drive_folders(&connection, &parent).await
-        }) {
-            if children.is_empty() {
-                ui.label("No subfolders here.");
-            }
-            vertical_scroll()
-                .max_height(185.)
-                .id_salt(&self.drive)
-                .show(ui, |ui| {
-                    for folder in children {
-                        ui.horizontal(|ui| {
-                            let mut checked = self.selected.iter().any(|f| f.id == folder.id);
-                            if ui.checkbox(&mut checked, "").changed() {
-                                if checked {
-                                    self.selected.push(folder.clone())
-                                } else {
-                                    self.selected.retain(|f| f.id != folder.id)
-                                }
-                            }
-                            if ui.add(egui::Button::new(&folder.name).truncate()).clicked() {
-                                next = Some(folder.clone());
-                            }
-                        });
-                    }
-                });
-        }
-        if let Some(folder) = next {
-            self.path.push(folder);
-            self.children = Load::Idle;
-        }
-        let names = self
-            .selected
-            .iter()
-            .map(|f| f.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
-        ui.add(egui::Label::new(format!("Selected ({})  {names}", self.selected.len())).truncate())
-            .on_hover_text(names);
-        ui.label(
-            RichText::new(
-                "Videos in unchecked locations leave the library. The files stay in Drive.",
-            )
-            .color(INK_MUTED),
-        );
-    }
 }
 
 impl Settings {
@@ -115,7 +42,6 @@ impl Settings {
                 .cloned();
             if let Some(drives) = connections {
                 for drive in drives {
-                    let roots = drive.roots.as_deref().unwrap_or_default();
                     let status = if drive.needs_reconnect {
                         "Reconnect required"
                     } else if drive.can_upload {
@@ -128,11 +54,7 @@ impl Settings {
                         app,
                         Icon::Folder,
                         drive.label(),
-                        &format!(
-                            "{}   ·   {}   ·   {status}",
-                            count(roots.len() as u64, "location"),
-                            count(drive.videos, "video")
-                        ),
+                        &format!("{}   ·   {status}", count(drive.videos, "video")),
                         "",
                     );
                     if let Some(used) = drive.quota.as_ref().and_then(|q| q.usage) {
@@ -181,14 +103,6 @@ impl Settings {
                                 }
                             }
                             if !drive.needs_reconnect {
-                                if ui.button("Manage folders").clicked() {
-                                    self.dialog = Some(Dialog::Folders(Picker {
-                                        drive: drive.id.clone(),
-                                        path: Vec::new(),
-                                        selected: roots.to_vec(),
-                                        children: Load::Idle,
-                                    }));
-                                }
                                 if ui
                                     .add_enabled(
                                         !drive.syncing,
@@ -345,7 +259,7 @@ impl Settings {
     }
 
     pub(super) fn show_dialog(&mut self, ctx: &egui::Context, app: &mut FlixisxApp) {
-        let Some(mut dialog) = self.dialog.take() else {
+        let Some(dialog) = self.dialog.take() else {
             return;
         };
         let mut accept = false;
@@ -363,12 +277,10 @@ impl Settings {
                     Dialog::UnlinkDrive(_,name) => ("Disconnect Google Drive?", "Disconnect",format!("Videos from {name} will leave your library. Files will stay in Google Drive."),true),
                     Dialog::Pair(service) => ("Connect an account", "Check connection",format!("Open Flixisx on Android and sign in as {}. In Settings, connect {service} and approve Google’s permission request. Then check the connection here.",app.config.email.as_deref().unwrap_or("the same user")),false),
                     Dialog::Upload => ("Upload media", "", "Choose the library you want to manage.".into(),false),
-                    Dialog::Folders(_) => ("Manage Drive folders", "Save changes",String::new(),false),
                     Dialog::Info => ("App info","Done",format!("{}   ·   {}\n{} · {} · {} build\n\nData is saved in {}",crate::APP_TITLE,env!("CARGO_PKG_VERSION"),std::env::consts::OS,std::env::consts::ARCH,if cfg!(debug_assertions){"development"}else{"release"},AppConfig::path().and_then(|p|p.parent().map(|p|p.display().to_string())).unwrap_or_default()),false),
                 };
                 ui.label(RichText::new(title).font(display_font(21.)));
                 if !text.is_empty() {ui.label(text);}
-                if let Dialog::Folders(picker) = &mut dialog {picker.show(ui,app);}
                 if let Dialog::Upload = &dialog {
                     for (mode, label) in [(AppMode::Music,"Music"),(AppMode::Movies,"Movies")] {
                         if ui.add_sized([ui.available_width(),38.], Button::new(label)).clicked() {
@@ -426,11 +338,22 @@ impl Settings {
                 async move { api.disconnect_drive(&id).await },
                 "Drive disconnected",
             ),
-            Dialog::Folders(picker) => self.write(
-                app,
-                async move { api.set_drive_roots(&picker.drive, &picker.selected).await },
-                "Video locations updated",
-            ),
+            Dialog::Pair("Google Drive") => {
+                self.write(
+                    app,
+                    async move {
+                        let drives = api.drives().await?;
+                        if drives.is_empty() {
+                            anyhow::bail!("No Google Drive is connected to this account yet.");
+                        }
+                        for drive in drives.into_iter().filter(|drive| drive.syncing) {
+                            api.sync_drive(&drive.id).await?;
+                        }
+                        Ok(())
+                    },
+                    "Google Drive connected",
+                );
+            }
             Dialog::Pair(_) => {
                 self.refresh();
                 app.refresh_library();

@@ -52,7 +52,7 @@ pub(in crate::app) struct Upload {
     mode: AppMode,
     files: Vec<File>,
     drive: DrivePicker,
-    category: String,
+    category: Option<String>,
     pub(in crate::app) folder: Option<String>,
     folder_name: String,
     job: Option<tokio::task::JoinHandle<()>>,
@@ -108,11 +108,9 @@ impl Upload {
             mode,
             files: paths.into_iter().map(File::new).collect(),
             drive: Default::default(),
-            category: if mode == AppMode::Movies {
-                name.clone()
-            } else {
-                String::new()
-            },
+            category: selected
+                .filter(|_| mode == AppMode::Movies)
+                .map(|f| f.id.clone()),
             folder: selected.map(|f| f.id.clone()),
             folder_name: name,
             job: None,
@@ -130,7 +128,10 @@ impl Upload {
     fn start(&mut self, app: &FlixisxApp) {
         let api = app.api.clone();
         let tx = app.tx.clone();
-        let root = self.drive.root().cloned();
+        let destination = self
+            .drive
+            .destination()
+            .map(|(drive, folder)| (drive.to_owned(), folder.to_owned()));
         let category = self.category.clone();
         let folder = self.folder.clone();
         let mode = self.mode;
@@ -157,9 +158,10 @@ impl Upload {
                         at: Instant::now(),
                     }));
                 };
-                let result = match (mode, root.as_ref(), folder.as_deref()) {
-                    (AppMode::Movies, Some(root), _) => {
-                        api.upload_video(root, &category, &path, report).await
+                let result = match (mode, destination.as_ref(), folder.as_deref()) {
+                    (AppMode::Movies, Some((drive, physical_folder)), _) => {
+                        api.upload_video(drive, physical_folder, category.as_deref(), &path, report)
+                            .await
                     }
                     (AppMode::Music, _, Some(id)) => api.upload_song(id, &path, report).await,
                     _ => Err(anyhow::anyhow!("Select an upload destination.")),
@@ -342,7 +344,12 @@ impl Upload {
                 if busy {
                     self.progress(ui, app);
                 } else {
-                    let valid = self.review(ui, app);
+                    let review_height = (ctx.screen_rect().height() - 174.).max(120.);
+                    let valid = vertical_scroll()
+                        .id_salt("upload-review")
+                        .max_height(review_height)
+                        .show(ui, |ui| self.review(ui, app))
+                        .inner;
                     ui.add_space(5.);
                     let footer = row(ui, 40.);
                     let primary = Rect::from_center_size(
@@ -434,9 +441,10 @@ impl Upload {
             } else {
                 String::new()
             };
-            match self.drive.root() {
-                Some(root) => format!("{prefix}Google Drive   ·   {}", root.account),
-                _ => format!("{prefix}Music library"),
+            if self.mode == AppMode::Movies {
+                format!("{prefix}Google Drive")
+            } else {
+                format!("{prefix}Music library")
             }
         } else if retry {
             format!("{} left to retry", count(n as u64, "file"))
@@ -473,7 +481,8 @@ impl Upload {
 
     fn review(&mut self, ui: &mut Ui, app: &FlixisxApp) -> bool {
         let valid = if self.mode == AppMode::Movies {
-            self.drive.show(ui, app, &mut self.category, false)
+            let total = self.totals().1;
+            self.drive.show(ui, app, &mut self.category, total)
         } else {
             ui.label(
                 RichText::new("Music folder")
@@ -737,13 +746,10 @@ impl Upload {
         }
         ui.add_space(3.);
         let footer = row(ui, 38.);
-        let path = match self.drive.root() {
-            Some(root) if !self.category.is_empty() => {
-                format!("{}   /   {}", root.name, self.category)
-            }
-            Some(root) => root.name.clone(),
-            None => self.folder_name.clone(),
-        };
+        let path = self
+            .drive
+            .destination_label()
+            .unwrap_or_else(|| self.folder_name.clone());
         app.assets.icon(
             ui.painter(),
             Icon::Folder,

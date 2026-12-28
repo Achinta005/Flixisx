@@ -570,8 +570,12 @@ impl FlixisxApp {
                     }
                     options.push((Icon::External, "Find on YouTube Music"));
                 }
-                if track.is_video() && !track.shared() && self.sharing.available {
-                    options.push((Icon::Artist, "Share video"));
+                if track.is_video() && !track.shared() {
+                    options.push((Icon::Folder, "Set category"));
+                    options.push((Icon::Trash, "Omit video"));
+                    if self.sharing.available {
+                        options.push((Icon::Artist, "Share video"));
+                    }
                 }
                 if !track.is_video() && !track.shared() {
                     options.push((Icon::Add, "Add to playlist"));
@@ -601,6 +605,13 @@ impl FlixisxApp {
                     );
                     if resp.clicked() {
                         match icon {
+                            Icon::Folder => {
+                                self.editor =
+                                    Some(Editor::new(Change::CategorizeVideo(track.clone())))
+                            }
+                            Icon::Trash => {
+                                self.editor = Some(Editor::new(Change::OmitVideo(track.clone())))
+                            }
                             Icon::Artist => self.open_share("video", &track.id, title(track)),
                             Icon::Add => self.editor = Some(Editor::add(vec![track.clone()])),
                             Icon::Remove => {
@@ -641,13 +652,175 @@ impl FlixisxApp {
         ui.ctx().open_url(egui::OpenUrl::new_tab(url.to_string()));
     }
 
+    pub(super) fn video_category_path(&self, id: &str) -> String {
+        self.video_category_ancestors(id)
+            .into_iter()
+            .map(|f| f.name.as_str())
+            .collect::<Vec<_>>()
+            .join(" / ")
+    }
+
+    fn video_category_ancestors(&self, id: &str) -> Vec<&Folder> {
+        let mut current = Some(id);
+        let mut path = Vec::<&Folder>::new();
+        while let Some(id) = current {
+            let Some(folder) = self
+                .folders
+                .iter()
+                .find(|f| f.id == id && f.kind.as_deref() == Some("video"))
+            else {
+                break;
+            };
+            if path.iter().any(|ancestor| ancestor.id == folder.id) {
+                break;
+            }
+            path.push(folder);
+            current = folder.parent_id.as_deref();
+        }
+        path.reverse();
+        path
+    }
+
+    pub(super) fn video_category_choices(&self) -> Vec<(String, String)> {
+        let mut choices: Vec<_> = self
+            .folders
+            .iter()
+            .filter(|f| f.kind.as_deref() == Some("video"))
+            .map(|f| (f.id.clone(), self.video_category_path(&f.id)))
+            .collect();
+        choices.sort_by_key(|(_, path)| path.to_lowercase());
+        choices
+    }
+
+    fn video_category_filters(&mut self, ui: &mut Ui) {
+        let selected = self.selected_folder.clone();
+        let parent = selected.as_deref().filter(|id| !id.is_empty());
+        let path: Vec<_> = parent
+            .map(|id| {
+                self.video_category_ancestors(id)
+                    .into_iter()
+                    .map(|folder| (folder.id.clone(), folder.name.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut children: Vec<_> = self
+            .folders
+            .iter()
+            .filter(|f| f.kind.as_deref() == Some("video") && f.parent_id.as_deref() == parent)
+            .cloned()
+            .collect();
+        children.sort_by_key(|f| f.name.to_lowercase());
+        let mut destination = selected.clone();
+        egui::Frame::new()
+            .fill(BG_ELEVATED)
+            .stroke(Stroke::new(1_f32, white(21)))
+            .corner_radius(12)
+            .inner_margin(Margin::symmetric(12, 9))
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .selectable_label(selected.is_none(), "All videos")
+                        .clicked()
+                    {
+                        destination = None;
+                    }
+                    if ui
+                        .selectable_label(selected.as_deref() == Some(""), "Uncategorized")
+                        .clicked()
+                    {
+                        destination = Some(String::new());
+                    }
+                    for (id, name) in &path {
+                        ui.label(RichText::new("/").color(INK_MUTED));
+                        if ui
+                            .selectable_label(selected.as_ref() == Some(id), name)
+                            .clicked()
+                        {
+                            destination = Some(id.clone());
+                        }
+                    }
+                    if self.tab == NavTab::Library {
+                        let action = if parent.is_some() {
+                            "+ New subcategory"
+                        } else {
+                            "+ New category"
+                        };
+                        if ui
+                            .button(RichText::new(action).color(ACCENT_SOFT))
+                            .clicked()
+                        {
+                            self.editor =
+                                Some(Editor::new(Change::NewCategory(parent.map(str::to_owned))));
+                        }
+                    }
+                });
+                if !children.is_empty() {
+                    ui.add_space(6.);
+                    egui::ScrollArea::horizontal()
+                        .id_salt("movie-category-children")
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                for child in &children {
+                                    let (tile, _) =
+                                        ui.allocate_exact_size(vec2(164., 50.), Sense::hover());
+                                    let response = hit(ui, tile, &child.name)
+                                        .on_hover_text(self.video_category_path(&child.id));
+                                    let painter = ui.painter();
+                                    let fill = if response.hovered() {
+                                        BG_HIGH
+                                    } else {
+                                        BG_SURFACE
+                                    };
+                                    painter.rect_filled(tile, 9, fill);
+                                    painter.rect_stroke(
+                                        tile,
+                                        9,
+                                        Stroke::new(1_f32, white(24)),
+                                        StrokeKind::Inside,
+                                    );
+                                    self.assets.icon(
+                                        painter,
+                                        Icon::Folder,
+                                        tile.left_center() + vec2(17., 0.),
+                                        17.,
+                                        ACCENT_SOFT,
+                                    );
+                                    clipped(
+                                        painter,
+                                        tile.left_center() + vec2(31., 0.),
+                                        112.,
+                                        &child.name,
+                                        semibold(13.),
+                                        INK_PRIMARY,
+                                    );
+                                    self.assets.icon(
+                                        painter,
+                                        Icon::Arrow,
+                                        tile.right_center() - vec2(12., 0.),
+                                        12.,
+                                        INK_MUTED,
+                                    );
+                                    if response.clicked() {
+                                        destination = Some(child.id.clone());
+                                    }
+                                }
+                            });
+                        });
+                }
+            });
+        self.selected_folder = destination;
+    }
+
     pub(super) fn folder_filters(&mut self, ui: &mut Ui) {
-        let movies = self.mode == AppMode::Movies;
-        let mut choices = vec![(None, if movies { Icon::Movie } else { Icon::Music }, "All")];
+        if self.mode == AppMode::Movies {
+            self.video_category_filters(ui);
+            return;
+        }
+        let mut choices = vec![(None, Icon::Music, "All")];
         choices.extend(
             self.folders
                 .iter()
-                .filter(|f| (f.kind.as_deref() == Some("video")) == movies)
+                .filter(|f| f.kind.as_deref() != Some("video"))
                 .map(|f| (Some(f.id.as_str()), Icon::Folder, f.name.as_str())),
         );
         if choices.len() > 1 {

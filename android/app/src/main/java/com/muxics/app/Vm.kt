@@ -12,8 +12,12 @@ import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A video upload goes to the user's own Google Drive: which Drive, and the category (sub-folder) to put it in. */
-class VideoTarget(val connectionId: String, val rootId: String, val category: String) : java.io.Serializable
+class VideoTarget(
+    val connectionId: String,
+    val driveFolderId: String,
+    val categoryId: String?,
+    val sharedDrive: Boolean,
+) : java.io.Serializable
 
 enum class UpStatus { Queued, Preparing, Uploading, Finalizing, Done, Failed }
 
@@ -130,6 +134,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     private fun clearSharing() {
         sharingJob?.cancel()
         refreshJob?.cancel()
+        driveRefreshJob?.cancel()
         uploadJob?.cancel()
         uploads.clear()
         sharingAvailable = false
@@ -147,7 +152,18 @@ class Vm(app: Application) : AndroidViewModel(app) {
     val videoFolders: List<Folder> get() = allFolders.filter { it.kind == "video" }
     /** Top-level video categories; sub-categories are reached from their parent. */
     val topVideoFolders: List<Folder> get() = videoFolders.filter { it.parentId == null || videoFolders.none { p -> p.id == it.parentId } }
-    fun childVideoFolders(id: String): List<Folder> = videoFolders.filter { it.parentId == id }
+    fun childVideoFolders(id: String): List<Folder> = videoFolders.filter { it.parentId == id }.sortedBy { it.name.lowercase() }
+    fun videoBreadcrumbs(folderId: String): List<Folder> {
+        val folders = videoFolders.associateBy { it.id }
+        val path = mutableListOf<Folder>()
+        var folder = folders[folderId]
+        val visited = mutableSetOf<String>()
+        while (folder != null && visited.add(folder.id)) {
+            path.add(folder)
+            folder = folders[folder.parentId]
+        }
+        return path.asReversed()
+    }
     /** A category and everything below it. */
     fun videoFolderTree(id: String): Set<String> { val out = mutableSetOf(id); var added = true; while (added) { added = false; videoFolders.forEach { if (it.parentId in out && out.add(it.id)) added = true } }; return out }
     /** Top-level music folders; sub-folders are reached from their parent. */
@@ -223,13 +239,13 @@ class Vm(app: Application) : AndroidViewModel(app) {
     /** Video only (Flixisx). */
     val visibleVideos: List<Track> get() = tracks.filter { it.id !in pendingDelete && it.mode == AppMode.VIDEO }
     var videoSyncing by mutableStateOf(false); private set
-    /** Re-scan the Drive video folder on the server, then reload the library. */
+    /** Re-scan all linked Drives on the server, then reload the library. */
     fun syncVideos(quiet: Boolean = false) {
         if (videoSyncing) return
         viewModelScope.launch {
             videoSyncing = true
             try {
-                val r = JSONObject(api.syncVideos(driveVideoFolder))
+                val r = JSONObject(api.syncVideos())
                 if (driveConns.isEmpty() && !quiet) say("Connect a Google Drive in Settings to load your videos", "info")
                 else if (!quiet) say("Videos synced: +${r.optInt("added")} new, ${r.optInt("removed")} removed", "success")
                 refresh(silent = true).join()
@@ -240,69 +256,102 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     // ── The user's own Google Drives for videos ──
     class DriveRoot(val id: String, val name: String)
-    suspend fun driveFolders(connectionId: String, parentId: String): List<DriveRoot> {
-        val folders = org.json.JSONArray(api.driveFolders(connectionId, parentId))
+    suspend fun driveLocations(connectionId: String): List<DriveRoot> = parseDriveFolders(api.driveLocations(connectionId))
+    suspend fun driveFolders(connectionId: String, parentId: String, location: String): List<DriveRoot> =
+        parseDriveFolders(api.driveFolders(connectionId, parentId, location))
+
+    private fun parseDriveFolders(raw: String): List<DriveRoot> {
+        val folders = org.json.JSONArray(raw)
         return List(folders.length()) { index ->
             val folder = folders.getJSONObject(index)
             DriveRoot(folder.getString("id"), folder.getString("name"))
         }
     }
     class DriveConn(
-        val id: String, val email: String, val roots: List<DriveRoot>, val needsReconnect: Boolean, val videos: Int, val syncing: Boolean,
+        val id: String, val email: String, val needsReconnect: Boolean, val videos: Int, val syncing: Boolean,
         val limit: Long?, val usage: Long?, val usageInDrive: Long?, val lastSync: String?, val canUpload: Boolean = false,
     )
     var driveConns by mutableStateOf<List<DriveConn>>(emptyList()); private set
     var driveBusy by mutableStateOf(false); private set
     /** Which tab the Upload page opens on: 0 music, 1 video. */
     var uploadKind by mutableIntStateOf(0)
-    fun createDriveCategory(c: DriveConn, rootId: String, name: String, done: (Result<String>) -> Unit) = viewModelScope.launch {
+    fun createVideoCategory(name: String, parentId: String?, done: (Result<String>) -> Unit) = viewModelScope.launch {
         val result = runCatching {
-            api.driveCategory(c.id, rootId, name)
-            name
+            val category = parseFolders("[${api.createVideoCategory(name, parentId)}]").single()
+            allFolders = (allFolders + category).distinctBy { it.id }
+            category.id
         }
-        if (result.isSuccess) refresh(silent = true)
         done(result)
+    }
+
+    fun categorizeVideo(video: Track, folderId: String?, done: (Result<Unit>) -> Unit) = viewModelScope.launch {
+        val result = runCatching {
+            api.categorizeVideo(video.id, folderId)
+            tracks = tracks.map { if (it.id == video.id) it.copy(folderId = folderId.orEmpty()) else it }
+            say(if (folderId == null) "Category removed" else "Category saved", "success")
+        }
+        done(result)
+        if (result.isSuccess) refresh(silent = true)
+    }
+
+    fun omitVideo(video: Track, onDone: () -> Unit = {}) = viewModelScope.launch {
+        try {
+            api.omitVideo(video.id)
+            tracks = tracks.filterNot { it.id == video.id }
+            if (video.id in watchlist) toggleWatchlist(video.id)
+            if (playback.current?.id == video.id) playback.stop()
+            say("Video omitted", "success")
+            onDone()
+            refresh(silent = true)
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { fail(e) }
     }
 
     private fun parseDrives(raw: String): List<DriveConn> {
         val a = org.json.JSONArray(raw)
         return (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
             val q = o.optJSONObject("quota")
-            val r = o.optJSONArray("roots")
             val ls = o.optJSONObject("lastSync")
             DriveConn(
                 id = o.getString("id"), email = o.optString("email").ifBlank { o.optString("name", "Google Drive") },
-                roots = r?.let { x -> (0 until x.length()).map { x.getJSONObject(it) }.map { DriveRoot(it.getString("id"), it.optString("name")) } }.orEmpty(),
                 needsReconnect = o.optBoolean("needsReconnect"), canUpload = o.optBoolean("canUpload"), videos = o.optInt("videos"), syncing = o.optBoolean("syncing"),
                 limit = q?.takeIf { !it.isNull("limit") }?.optLong("limit"), usage = q?.optLong("usage"), usageInDrive = q?.optLong("usageInDrive"),
                 lastSync = ls?.let { if (it.has("error")) "Last sync failed: ${it.optString("error")}" else "+${it.optInt("added")} new · ${it.optInt("removed")} removed" },
             )
         }
     }
-    fun refreshDrives() { viewModelScope.launch { runCatching { api.driveList() }.onSuccess { driveConns = parseDrives(it) } } }
+    private var driveRefreshJob: Job? = null
+    fun refreshDrives() {
+        driveRefreshJob?.cancel()
+        driveRefreshJob = viewModelScope.launch {
+            var wasSyncing = false
+            repeat(120) {
+                val fresh = try { parseDrives(api.driveList()) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { return@launch }
+                driveConns = fresh
+                if (fresh.none { it.syncing }) {
+                    if (wasSyncing) refresh(silent = true)
+                    return@launch
+                }
+                wasSyncing = true
+                delay(2500)
+            }
+        }
+    }
+
     fun driveLinked(raw: String? = null) {
         val conn = raw?.let { runCatching { parseDrives("[$it]").firstOrNull() }.getOrNull() }
-        if (conn != null && !conn.canUpload) {
-            say("Drive connected (read-only) — tap \"Allow uploads\" to enable uploads", "info")
-        } else {
-            say("Google Drive connected", "success")
-        }
+        if (conn != null) driveConns = driveConns.filterNot { it.id == conn.id } + conn
+        say(if (conn?.syncing == true) "Drive connected. Finding videos…" else "Google Drive connected", "success")
+        refresh(silent = true)
         refreshDrives()
     }
+
     fun unlinkDrive(c: DriveConn) = viewModelScope.launch {
         runCatching { api.driveUnlink(c.id) }.onSuccess { say("Drive disconnected", "success"); refreshDrives(); refresh(silent = true) }.onFailure(::fail)
     }
-    fun setDriveRoots(c: DriveConn, roots: List<DriveRoot>) = viewModelScope.launch {
-        driveBusy = true
-        runCatching {
-            val arr = org.json.JSONArray(); roots.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name)) }
-            api.driveRoots(c.id, arr)
-        }.onSuccess { r ->
-            val o = JSONObject(r); say("Videos synced: +${o.optInt("added")} new, ${o.optInt("removed")} removed", "success")
-            refreshDrives(); refresh(silent = true).join()
-        }.onFailure(::fail)
-        driveBusy = false
-    }
+
     fun syncDrive(c: DriveConn) = viewModelScope.launch {
         driveBusy = true
         runCatching { api.driveSync(c.id) }.onSuccess { r ->
@@ -320,8 +369,6 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun toggleWatchlist(id: String) { watchlist = if (id in watchlist) watchlist - id else watchlist + id; prefs.watchlist = watchlist }
     var vprogress by mutableStateOf(prefs.vprogress); private set
     fun saveProgress(id: String, frac: Float) { vprogress = vprogress + (id to frac.coerceIn(0f, 1f)); prefs.vprogress = vprogress }
-    var driveVideoFolder by mutableStateOf(prefs.driveVideoFolder)
-    fun setVideoFolder(n: String) { driveVideoFolder = n; prefs.driveVideoFolder = n }
 
     var played by mutableStateOf(prefs.played); private set
     var skipSeconds by mutableStateOf(prefs.skipSeconds); private set
@@ -526,16 +573,29 @@ class Vm(app: Application) : AndroidViewModel(app) {
         }
         pump()
     }
-    /** Videos picked on the phone go straight to the chosen Drive, into the given category folder (created if new). */
-    fun enqueueVideoUploads(uris: List<Uri>, connectionId: String, rootId: String, category: String) {
+    fun enqueueVideoUploads(uris: List<Uri>, target: VideoTarget) {
         val cr = getApplication<Application>().contentResolver
-        uris.forEach { u ->
-            var name = "video"; var size = 0L
-            cr.query(u, null, null, null, null)?.use { c -> if (c.moveToFirst()) {
-                c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let { name = c.getString(it) }
-                c.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 }?.let { size = c.getLong(it) } } }
-            uploads += UploadItem(u, name, size, cr.getType(u)?.takeIf { it.startsWith("video/") } ?: "video/mp4", "", VideoTarget(connectionId, rootId, category.trim()))
+        val batch = uris.map { uri ->
+            var name = "video"
+            var size = 0L
+            cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let {
+                        name = cursor.getString(it) ?: name
+                    }
+                    cursor.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 }?.let { size = cursor.getLong(it) }
+                }
+            }
+            UploadItem(uri, name, size, cr.getType(uri)?.takeIf { it.startsWith("video/") } ?: "video/mp4", "", target)
         }
+        val drive = driveConns.firstOrNull { it.id == target.connectionId }
+        val limit = drive?.limit
+        val used = drive?.usage
+        if (!target.sharedDrive && limit != null && used != null && batch.sumOf { it.size } > (limit - used).coerceAtLeast(0)) {
+            say("These videos exceed the available space in ${drive.email}", "error")
+            return
+        }
+        uploads.addAll(batch)
         pump()
     }
     private var uploadJob: Job? = null

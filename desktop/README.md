@@ -33,7 +33,7 @@ The animated waveform stays on screen until sign-in or the initial library resul
 Open **Settings** and press **Ctrl+K** to search the settings groups.
 
 - **Accounts** shows your Flixisx and YouTube accounts. To link Google services, complete the Google permission prompt in Flixisx on Android with the same account, then choose **Check connection** on desktop.
-- **Drive** shows storage and sync status. Select the video locations, sync a Drive, or disconnect it. Adding or reconnecting a Drive and granting upload permission use the same Android authorization step.
+- **Drive** shows storage and sync status. Flixisx scans connected Drives for videos automatically. You can also sync a Drive manually or disconnect it. Adding or reconnecting a Drive and granting upload permission use the same Android authorization step.
 - **Library** shows media totals, uploads, thumbnail cache usage, automatic sync status, and playback options. Choose a 5, 10, or 15 second seek interval.
 - **Offline** can keep selected playlists and folders or all uploaded songs on the device. YouTube references and videos are excluded. Linux Wi-Fi detection uses the default network route. Each account and server has a separate cache. **Off** suspends offline playback and downloads. **Clear offline cache** asks before removing local copies and switching offline mode off.
 - **About** shows the server, response time and app version. Check for a newer desktop release and download its package from GitHub.
@@ -66,9 +66,9 @@ Catalog entries retain their original title, artist and source in the queue. An 
 
 ### Upload and manage videos
 
-In **Movies**, open **Upload & Manage** to search videos and filter them by category. Choose **New category** to add one to a connected Google Drive. Uploads require a Drive account with upload access and a configured video destination.
+In **Movies → Explore** or **Upload & Manage**, browse categories or create a category or subcategory. Categories and assignments are stored in your Flixisx account. Use a video’s menu to set its category or omit it from the library and future syncs.
 
-Choose one or more files or drop them into the Movies window. Review the Drive destination and category before selecting **Upload**. Files go directly to Drive in chunks. If a batch fails partway through, **Retry** sends only the failed files.
+Choose one or more files or drop them into the Movies window. Select a linked Drive, the physical folder where the files should go, and the Flixisx category. The upload form displays available storage. Files go directly to Drive in chunks. **Retry** sends any files that failed.
 
 Select **Rename** to edit a video title, the folder icon to move it to another category, or the trash icon to review deletion. Deletion requires confirmation and may also remove the file from Drive.
 

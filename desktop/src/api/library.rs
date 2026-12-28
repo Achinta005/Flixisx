@@ -39,14 +39,6 @@ fn video_type(path: &Path) -> Result<&'static str> {
     })
 }
 
-#[derive(Clone, Debug)]
-pub struct VideoRoot {
-    pub connection_id: String,
-    pub id: String,
-    pub account: String,
-    pub name: String,
-}
-
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct DriveFolder {
     pub id: String,
@@ -68,7 +60,6 @@ pub struct Drive {
     pub id: String,
     pub email: Option<String>,
     pub name: Option<String>,
-    pub roots: Option<Vec<DriveFolder>>,
     pub quota: Option<Quota>,
     pub last_sync: Option<Value>,
     #[serde(default)]
@@ -94,7 +85,11 @@ impl Drive {
 #[derive(Clone, Copy)]
 enum UploadTarget<'a> {
     Audio(&'a str),
-    Video(&'a VideoRoot, &'a str),
+    Video {
+        connection: &'a str,
+        folder: &'a str,
+        category: Option<&'a str>,
+    },
 }
 
 fn audio_type(path: &Path) -> Result<&'static str> {
@@ -238,50 +233,31 @@ impl FlixisxApi {
         .await
     }
 
-    pub async fn video_roots(&self) -> Result<Vec<VideoRoot>> {
-        let drives = self.drives().await?;
-        let mut roots = Vec::new();
-        for drive in drives
-            .into_iter()
-            .filter(|d| d.can_upload && !d.needs_reconnect)
-        {
-            let account = drive.label().to_owned();
-            for root in drive.roots.unwrap_or_default() {
-                roots.push(VideoRoot {
-                    connection_id: drive.id.clone(),
-                    id: root.id,
-                    account: account.clone(),
-                    name: root.name,
-                });
-            }
-        }
-        if roots.is_empty() {
-            bail!("Connect Google Drive, allow uploads and select a video destination in your Flixisx Drive settings.");
-        }
-        Ok(roots)
-    }
-
     pub async fn drives(&self) -> Result<Vec<Drive>> {
         self.request_json(Method::GET, "drive/connections", None)
             .await
     }
 
-    pub async fn drive_folders(&self, connection: &str, parent: &str) -> Result<Vec<DriveFolder>> {
+    pub async fn drive_locations(&self, connection: &str) -> Result<Vec<DriveFolder>> {
+        let path = format!("drive/connections/{}/locations", resource_id(connection)?);
+        self.request_json(Method::GET, &path, None).await
+    }
+
+    pub async fn drive_folders(
+        &self,
+        connection: &str,
+        parent: &str,
+        location: Option<&str>,
+    ) -> Result<Vec<DriveFolder>> {
         let path = format!("drive/connections/{}/folders", resource_id(connection)?);
-        let req = self
+        let mut req = self
             .client
             .get(self.endpoint(&path))
             .query(&[("parent", parent)]);
+        if let Some(location) = location {
+            req = req.query(&[("location", location)]);
+        }
         Self::decode(self.authenticated(req).await?).await
-    }
-
-    pub async fn set_drive_roots(&self, connection: &str, roots: &[DriveFolder]) -> Result<()> {
-        let path = format!("drive/connections/{}/roots", resource_id(connection)?);
-        let req = self
-            .client
-            .put(self.endpoint(&path))
-            .json(&json!({"roots":roots}));
-        success(self.authenticated(req).await?).await
     }
 
     pub async fn sync_drive(&self, connection: &str) -> Result<()> {
@@ -318,24 +294,33 @@ impl FlixisxApi {
         success(self.authenticated(req).await?).await
     }
 
-    pub async fn video_categories(&self, root: &VideoRoot) -> Result<Vec<String>> {
-        let folders = self.drive_folders(&root.connection_id, &root.id).await?;
-        let mut names: Vec<_> = folders.into_iter().map(|f| f.name).collect();
-        names.sort_by_key(|s| s.to_lowercase());
-        names.dedup();
-        Ok(names)
+    pub async fn create_video_category(&self, name: &str, parent: Option<&str>) -> Result<Folder> {
+        self.request_json(
+            Method::POST,
+            "folders",
+            Some(json!({
+                "name": name.trim(), "kind": "video", "parentId": parent,
+            })),
+        )
+        .await
     }
 
-    pub async fn create_video_category(&self, root: &VideoRoot, name: &str) -> Result<()> {
-        let path = format!(
-            "drive/connections/{}/categories",
-            resource_id(&root.connection_id)?
-        );
-        let req = self
+    pub async fn categorize_video(&self, id: &str, category: Option<&str>) -> Result<()> {
+        let path = format!("videos/{}/category", resource_id(id)?);
+        let request = self
             .client
-            .post(self.endpoint(&path))
-            .json(&json!({"rootId":root.id,"name":name.trim()}));
-        success(self.authenticated(req).await?).await
+            .patch(self.endpoint(&path))
+            .json(&json!({"folderId": category}));
+        success(self.authenticated(request).await?).await
+    }
+
+    pub async fn omit_video(&self, id: &str) -> Result<()> {
+        let path = format!("videos/{}/omit", resource_id(id)?);
+        success(
+            self.authenticated(self.client.put(self.endpoint(&path)))
+                .await?,
+        )
+        .await
     }
 
     pub async fn rename_track(&self, track: &Track, title: &str) -> Result<()> {
@@ -376,13 +361,22 @@ impl FlixisxApi {
 
     pub async fn upload_video(
         &self,
-        root: &VideoRoot,
-        category: &str,
+        connection: &str,
+        drive_folder: &str,
+        category: Option<&str>,
         path: &Path,
         progress: impl Fn(u64, u64),
     ) -> Result<()> {
-        self.upload_file(UploadTarget::Video(root, category), path, progress)
-            .await
+        self.upload_file(
+            UploadTarget::Video {
+                connection,
+                folder: drive_folder,
+                category,
+            },
+            path,
+            progress,
+        )
+        .await
     }
 
     async fn upload_file(
@@ -393,7 +387,7 @@ impl FlixisxApi {
     ) -> Result<()> {
         let mime = match target {
             UploadTarget::Audio(_) => audio_type(path)?,
-            UploadTarget::Video(..) => video_type(path)?,
+            UploadTarget::Video { .. } => video_type(path)?,
         };
         let name = path
             .file_name()
@@ -408,10 +402,14 @@ impl FlixisxApi {
             bail!("Choose a non-empty file.");
         }
         let (prefix, body) = match target {
-            UploadTarget::Video(root, category) => (
+            UploadTarget::Video {
+                connection,
+                folder,
+                category,
+            } => (
                 "drive/upload",
                 json!({
-                    "connectionId":root.connection_id,"rootId":root.id,"category":category.trim(),
+                    "connectionId":connection,"driveFolderId":folder,"categoryId":category,
                     "name":name,"mimeType":mime,"size":size
                 }),
             ),

@@ -76,6 +76,9 @@ fun FlixPlayerScreen(videoId: String, nav: FlixNav) {
     var touch by remember { mutableIntStateOf(0) }
     var resolution by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
+    var editingCategory by remember(videoId) { mutableStateOf(false) }
+    var categoryError by remember(videoId) { mutableStateOf<String?>(null) }
+    var omitting by remember(videoId) { mutableStateOf(false) }
     var outputSheet by remember { mutableStateOf(false) }
     var tracksSheet by remember { mutableStateOf(false) }
     var tracks by remember { mutableStateOf(pb.exo.currentTracks) }
@@ -242,12 +245,28 @@ fun FlixPlayerScreen(videoId: String, nav: FlixNav) {
         SheetAction(Icons.Outlined.Speaker, "Play on…", AudioOutput.active()?.name ?: "Audio output") { menu = false; outputSheet = true }
         SheetAction(Icons.Outlined.PictureInPictureAlt, "Picture in picture") { menu = false; enterPip() }
         if (!video.shared) {
+            SheetAction(Icons.Outlined.Folder, "Set category") { menu = false; editingCategory = true }
+            SheetAction(Icons.Outlined.VisibilityOff, "Omit video") { menu = false; omitting = true }
             SheetAction(if (saved) Icons.Filled.Check else Icons.Filled.Add, if (saved) "Remove from watchlist" else "Add to watchlist") { vm.toggleWatchlist(videoId); menu = false }
             SheetAction(Icons.Outlined.Download, "Download for offline") { vm.dl.download(listOf(videoId), "video") { vm.say("Download started") }; menu = false }
             if (vm.sharingAvailable) SheetAction(Icons.Outlined.Share, "Share") { sharing = true; menu = false }
         }
         SheetAction(Icons.Outlined.Info, "Resolution", resolution ?: "Unknown") { menu = false }
     }
+    if (editingCategory && !pip) {
+        VideoCategoryPicker(vm, video.folderId.ifBlank { null }, categoryError, { id ->
+            categoryError = null
+            vm.categorizeVideo(video, id) { result ->
+                result.onSuccess { editingCategory = false }.onFailure { categoryError = it.friendly() }
+            }
+        }) { editingCategory = false }
+    }
+    if (omitting && !pip) {
+        Confirm("Omit this video?", "This video will be hidden from Movies and future syncs. Its file stays in Google Drive.", "Omit video", {
+            vm.omitVideo(video) { nav.back() }
+        }) { omitting = false }
+    }
+
 }
 
 private fun audioOf(t: androidx.media3.common.Tracks) = t.groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO && it.length > 0 }

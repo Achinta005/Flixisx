@@ -1,5 +1,5 @@
 use super::*;
-use crate::api::{VideoRoot, AUDIO_EXTENSIONS, VIDEO_EXTENSIONS};
+use crate::api::{AUDIO_EXTENSIONS, VIDEO_EXTENSIONS};
 
 #[derive(Clone)]
 pub(super) enum Change {
@@ -10,7 +10,9 @@ pub(super) enum Change {
     Pick(String, Vec<Item>),
     Link(Item),
     Remove(Playlist, Item),
-    NewCategory,
+    NewCategory(Option<String>),
+    CategorizeVideo(Item),
+    OmitVideo(Item),
     RenameTrack(Item),
     MoveTrack(Item),
     DeleteTrack(Item),
@@ -23,7 +25,6 @@ pub(super) struct Editor {
     target: Option<String>,
     focus: bool,
     error: Option<String>,
-    drive: uploads::DrivePicker,
 }
 impl Editor {
     pub(super) fn new(change: Change) -> Self {
@@ -34,7 +35,6 @@ impl Editor {
             target: None,
             focus: true,
             error: None,
-            drive: Default::default(),
         }
     }
     pub(super) fn add(items: Vec<Item>) -> Self {
@@ -49,6 +49,7 @@ pub(super) enum EditResult {
     Playlist(Playlist, Option<String>),
     PlaylistChanged(String),
     LibraryChanged(&'static str),
+    VideoOmitted(String),
 }
 
 impl FlixisxApp {
@@ -417,7 +418,10 @@ impl FlixisxApp {
                 Change::Link(_) => ("Link library copy","Link and play"),
                 Change::Pick(..) => ("Add songs", "Add to playlist"),
                 Change::Remove(_, _) => ("Remove from playlist?", "Remove"),
-                Change::NewCategory => ("New category", "Create category"),
+                Change::NewCategory(Some(_)) => ("New subcategory", "Create subcategory"),
+                Change::NewCategory(None) => ("New category", "Create category"),
+                Change::CategorizeVideo(_) => ("Set category", "Save category"),
+                Change::OmitVideo(_) => ("Omit video?", "Omit video"),
                 Change::RenameTrack(track) if !track.is_video() => ("Rename song", "Save"),
                 Change::MoveTrack(track) if !track.is_video() => ("Move song", "Move"),
                 Change::DeleteTrack(track) if !track.is_video() => ("Delete song?", "Delete song"),
@@ -473,7 +477,7 @@ impl FlixisxApp {
                     }
                     ui.label(RichText::new(details.join("   ·   ")).color(INK_MUTED));
                     if video || videos > 0 {
-                        ui.label(RichText::new("This removes the category, its subfolders, and all videos inside from Flixisx and your connected Google Drive.").color(DANGER));
+                        ui.label(RichText::new("Videos from this category and its subcategories will return to Uncategorized.").color(DANGER));
                     }
                     if !video || songs > 0 {
                         ui.label(RichText::new("This permanently removes all songs in this folder and its subfolders from your music storage, except files still in use elsewhere.").color(DANGER));
@@ -518,8 +522,43 @@ impl FlixisxApp {
                     });
                     valid = edit.target.is_some();
                 }
-                Change::NewCategory => {
-                    valid = edit.drive.show(ui, self, &mut edit.name, true);
+                Change::NewCategory(parent) => {
+                    if let Some(id) = parent {
+                        ui.label(RichText::new(self.video_category_path(id)).color(ACCENT_SOFT));
+                    }
+                    let input = ui.add(TextEdit::singleline(&mut edit.name).hint_text("Category name")
+                        .desired_width(f32::INFINITY).margin(Margin::symmetric(12, 11)).char_limit(120));
+                    if edit.focus {
+                        input.request_focus();
+                        edit.focus = false;
+                    }
+                    valid = !edit.name.trim().is_empty();
+                    submit = input.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                }
+                Change::CategorizeVideo(video) => {
+                    ui.add(egui::Label::new(&video.title).truncate());
+                    if edit.focus {
+                        edit.target = (!video.folder_id.is_empty()).then(|| video.folder_id.clone());
+                        edit.focus = false;
+                    }
+                    let choices = self.video_category_choices();
+                    let current = choices.iter().find(|(id, _)| Some(id) == edit.target.as_ref())
+                        .map_or("Uncategorized", |(_, path)| path);
+                    egui::ComboBox::from_id_salt("video-category").width(ui.available_width()).truncate()
+                        .selected_text(current).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut edit.target, None, "Uncategorized");
+                            for (id, path) in &choices {
+                                ui.selectable_value(&mut edit.target, Some(id.clone()), path);
+                            }
+                        });
+                    valid = edit.target.as_deref().unwrap_or_default() != video.folder_id;
+                    if choices.is_empty() {
+                        ui.label(RichText::new("Create a category in Movies → Explore.").color(INK_MUTED));
+                    }
+                }
+                Change::OmitVideo(video) => {
+                    ui.add(egui::Label::new(RichText::new(&video.title).strong()).truncate());
+                    ui.label("This video is hidden from Movies and future syncs. Its file stays in Google Drive.");
                 }
                 Change::RenameTrack(track) => {
                     if edit.focus {
@@ -577,7 +616,7 @@ impl FlixisxApp {
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let danger =
-                            matches!(edit.change, Change::Remove(..) | Change::DeleteFolder(_) | Change::DeleteTrack(_));
+                            matches!(edit.change, Change::Remove(..) | Change::DeleteFolder(_) | Change::DeleteTrack(_) | Change::OmitVideo(_));
                         let button =
                             Button::new(RichText::new(button).font(semibold(13.)).color(BG_CHROME))
                                 .fill(if danger { DANGER } else { ACCENT });
@@ -600,14 +639,13 @@ impl FlixisxApp {
         if submit {
             edit.error = None;
             let task = edit.change.clone();
-            let root = edit.drive.root().cloned();
             let target = edit.target.clone().unwrap_or_default();
             let name = edit.name.trim().to_string();
             let tx = self.tx.clone();
             let api = self.api.clone();
             self.write_job = Some(self.rt.spawn(async move {
                 let result = task
-                    .commit(api, &target, &name, root.as_ref())
+                    .commit(api, &target, &name)
                     .await
                     .map_err(|e| e.to_string());
                 let _ = tx.send(AppEvent::Written(result));
@@ -798,14 +836,15 @@ impl FlixisxApp {
                 return;
             }
             EditResult::Folder(f) => {
+                let video = f.kind.as_deref() == Some("video");
                 if self.tab != NavTab::Manage {
                     self.navigate(NavTab::Library);
-                    self.library_view = LibraryView::Folders;
+                    if !video { self.library_view = LibraryView::Folders; }
                 }
                 self.search.clear();
                 self.selected_folder = Some(f.id.clone());
                 self.folders.push(f);
-                "Folder created".to_string()
+                if video { "Category created" } else { "Folder created" }.to_owned()
             }
             EditResult::Deleted(id) => {
                 if self.selected_folder.as_deref() == Some(&id) {
@@ -838,6 +877,11 @@ impl FlixisxApp {
                 "Playlist updated".into()
             }
             EditResult::LibraryChanged(message) => message.to_owned(),
+            EditResult::VideoOmitted(id) => {
+                self.tracks.retain(|track| track.id != id);
+                self.favourites.retain(|track| track.id != id);
+                "Video omitted".to_owned()
+            }
         };
         self.notice = Some((message, Instant::now()));
         self.refresh_library();
@@ -850,7 +894,6 @@ impl Change {
         api: FlixisxApi,
         target: &str,
         name: &str,
-        root: Option<&VideoRoot>,
     ) -> anyhow::Result<EditResult> {
         Ok(match self {
             Change::NewFolder(parent) => {
@@ -881,13 +924,14 @@ impl Change {
                 api.remove_from_playlist(&p.id, &t).await?;
                 EditResult::PlaylistChanged(p.id)
             }
-            Change::NewCategory => {
-                api.create_video_category(
-                    root.ok_or_else(|| anyhow::anyhow!("Choose a video destination."))?,
-                    name,
-                )
-                .await?;
-                EditResult::LibraryChanged("Category created")
+            Change::NewCategory(parent) => EditResult::Folder(api.create_video_category(name, parent.as_deref()).await?),
+            Change::CategorizeVideo(track) => {
+                api.categorize_video(&track.id, (!target.is_empty()).then_some(target)).await?;
+                EditResult::LibraryChanged("Category saved")
+            }
+            Change::OmitVideo(track) => {
+                api.omit_video(&track.id).await?;
+                EditResult::VideoOmitted(track.id.clone())
             }
             Change::RenameTrack(track) => {
                 api.rename_track(&track, name).await?;

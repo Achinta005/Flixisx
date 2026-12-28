@@ -1,6 +1,6 @@
 mod library;
 mod sharing;
-pub use library::{Drive, DriveFolder, VideoRoot, AUDIO_EXTENSIONS, VIDEO_EXTENSIONS};
+pub use library::{Drive, DriveFolder, AUDIO_EXTENSIONS, VIDEO_EXTENSIONS};
 
 use crate::models::{
     AuthResponse, FavouritesData, Folder, Playlist, StreamSession, Track, UnifiedTaste,
@@ -633,77 +633,59 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn video_destinations_and_management_use_drive_and_library_routes() {
+    async fn video_categories_and_omissions_use_library_routes() {
         let (url, worker) = mock(vec![
             (
-                200,
-                r#"[{"id":"readonly","roots":[{"id":"x","name":"Shared"}]},
-                {"id":"stale","canUpload":true,"needsReconnect":true,"roots":[{"id":"x","name":"Old"}]},
-                {"id":"drive-1","email":"test@example.org","canUpload":true,
-                "roots":[{"id":"videos","name":"Movies"}]}]"#,
+                201,
+                r#"{"_id":"nested","name":"Indie","parentId":"cinema","kind":"video"}"#,
             ),
-            (
-                200,
-                r#"[{"id":"c","name":"Cinema"},{"id":"a","name":"Animation"}]"#,
-            ),
-            (201, "{}"),
             (200, "{}"),
             (200, "{}"),
-            (204, ""),
+            (200, "{}"),
         ]);
         let api = test_client(&url, None);
-        let roots = api.video_roots().await.unwrap();
-        assert_eq!(roots.len(), 1);
-        let root = &roots[0];
-        assert_eq!(root.account, "test@example.org");
-        assert_eq!(root.name, "Movies");
-        assert_eq!(
-            api.video_categories(root).await.unwrap(),
-            ["Animation", "Cinema"]
-        );
-        api.create_video_category(root, " Indie ").await.unwrap();
-        let video = Track {
-            id: "movie".into(),
-            artist: "Cinema".into(),
-            ..Default::default()
-        };
-        api.rename_track(&video, "New title").await.unwrap();
-        api.move_track(&video.id, "a").await.unwrap();
-        api.delete_track(&video.id).await.unwrap();
+        let folder = api
+            .create_video_category(" Indie ", Some("cinema"))
+            .await
+            .unwrap();
+        assert_eq!(folder.id, "nested");
+        api.categorize_video("movie", Some(&folder.id))
+            .await
+            .unwrap();
+        api.categorize_video("movie", None).await.unwrap();
+        api.omit_video("movie").await.unwrap();
         let sent = worker.join().unwrap();
-        assert!(sent[0].starts_with("GET /api/flixisx/drive/connections "));
-        assert!(sent[1]
-            .starts_with("GET /api/flixisx/drive/connections/drive-1/folders?parent=videos "));
-        assert!(sent[2].starts_with("POST /api/flixisx/drive/connections/drive-1/categories "));
-        assert!(sent[2].contains(r#""rootId":"videos""#) && sent[2].contains(r#""name":"Indie""#));
-        assert!(sent[3].starts_with("PATCH /api/flixisx/tracks/movie "));
-        assert!(sent[3].contains(r#""title":"New title""#));
-        assert!(sent[4].starts_with("PATCH /api/flixisx/tracks/movie/move "));
-        assert!(sent[4].contains(r#""targetFolderId":"a""#));
-        assert!(sent[5].starts_with("DELETE /api/flixisx/tracks/movie "));
+        assert!(sent[0].starts_with("POST /api/flixisx/folders "));
+        for pair in [
+            r#""parentId":"cinema""#,
+            r#""kind":"video""#,
+            r#""name":"Indie""#,
+        ] {
+            assert!(sent[0].contains(pair));
+        }
+        assert!(sent[1].starts_with("PATCH /api/flixisx/videos/movie/category "));
+        assert!(sent[1].contains(r#""folderId":"nested""#));
+        assert!(sent[2].contains(r#""folderId":null"#));
+        assert!(sent[3].starts_with("PUT /api/flixisx/videos/movie/omit "));
     }
 
     #[tokio::test]
     async fn video_upload_starts_a_drive_session_and_never_falls_back_to_audio() {
         let (url, worker) = mock(vec![(404, r#"{"message":"No video sessions"}"#)]);
         let api = test_client(&url, None);
-        let root = VideoRoot {
-            connection_id: "drive-1".into(),
-            id: "videos".into(),
-            account: "test@example.org".into(),
-            name: "Movies".into(),
-        };
         let path = std::env::temp_dir().join(format!("upload-test-{}.MKV", fastrand::u64(..)));
         tokio::fs::write(&path, [1, 2, 3]).await.unwrap();
-        let result = api.upload_video(&root, "Cinema", &path, |_, _| {}).await;
+        let result = api
+            .upload_video("drive-1", "videos", Some("cinema"), &path, |_, _| {})
+            .await;
         tokio::fs::remove_file(path).await.unwrap();
         assert_eq!(result.unwrap_err().to_string(), "No video sessions");
         let sent = worker.join().unwrap();
         assert!(sent[0].starts_with("POST /api/flixisx/drive/upload/session "));
         let body: Value = serde_json::from_str(sent[0].split_once("\r\n\r\n").unwrap().1).unwrap();
         assert_eq!(body["connectionId"], "drive-1");
-        assert_eq!(body["rootId"], "videos");
-        assert_eq!(body["category"], "Cinema");
+        assert_eq!(body["driveFolderId"], "videos");
+        assert_eq!(body["categoryId"], "cinema");
         assert_eq!(body["mimeType"], "video/x-matroska");
         assert_eq!(body["size"], 3);
         assert!(body.get("folderId").is_none());
@@ -854,8 +836,11 @@ mod tests {
                 200,
                 r#"[{"id":"d","email":"drive@example.org","quota":{"usage":1200,"limit":"10000"},"videos":12}]"#,
             ),
+            (
+                200,
+                r#"[{"id":"root","name":"My Drive"},{"id":"shared","name":"Shared Drive"}]"#,
+            ),
             (200, r#"[{"id":"a","name":"Archive"}]"#),
-            (204, ""),
             (204, ""),
             (204, ""),
             (204, ""),
@@ -868,8 +853,13 @@ mod tests {
         let drives = api.drives().await.unwrap();
         assert_eq!(drives[0].videos, 12);
         assert_eq!(drives[0].quota.as_ref().unwrap().limit, Some(10000));
-        let folders = api.drive_folders("d", "root").await.unwrap();
-        api.set_drive_roots("d", &folders).await.unwrap();
+        let locations = api.drive_locations("d").await.unwrap();
+        assert_eq!(locations[1].id, "shared");
+        let folders = api
+            .drive_folders("d", "shared", Some("shared"))
+            .await
+            .unwrap();
+        assert_eq!(folders[0].id, "a");
         api.sync_drive("d").await.unwrap();
         api.disconnect_drive("d").await.unwrap();
         api.disconnect_youtube().await.unwrap();
@@ -877,14 +867,13 @@ mod tests {
         for (req, route) in sent.iter().zip([
             "GET /api/flixisx/youtube/status ",
             "GET /api/flixisx/drive/connections ",
-            "GET /api/flixisx/drive/connections/d/folders?parent=root ",
-            "PUT /api/flixisx/drive/connections/d/roots ",
+            "GET /api/flixisx/drive/connections/d/locations ",
+            "GET /api/flixisx/drive/connections/d/folders?parent=shared&location=shared ",
             "POST /api/flixisx/drive/connections/d/sync ",
             "DELETE /api/flixisx/drive/connections/d ",
             "DELETE /api/flixisx/youtube/link ",
         ]) {
             assert!(req.starts_with(route));
         }
-        assert!(sent[3].ends_with(r#"{"roots":[{"id":"a","name":"Archive"}]}"#));
     }
 }

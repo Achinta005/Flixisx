@@ -2,7 +2,7 @@ mod dialog;
 pub(super) use dialog::{Upload, UploadEvent};
 
 use super::*;
-use crate::api::VideoRoot;
+use crate::api::{Drive, DriveFolder};
 use std::future::Future;
 
 // Requests live with the dialog. Closing it or changing the destination drops
@@ -95,93 +95,239 @@ fn selector(ui: &mut Ui, id: &str, selected: &str, options: impl FnOnce(&mut Ui)
 
 #[derive(Default)]
 pub(super) struct DrivePicker {
-    roots: Load<Vec<VideoRoot>>,
+    drives: Load<Vec<Drive>>,
     index: usize,
-    categories: Load<Vec<String>>,
+    path: Vec<DriveFolder>,
+    children: Load<Vec<DriveFolder>>,
+    locations: Load<Vec<DriveFolder>>,
+    location: Option<DriveFolder>,
+    browsing: bool,
 }
 
 impl DrivePicker {
-    pub(super) fn root(&self) -> Option<&VideoRoot> {
-        match &self.roots {
-            Load::Ready(roots) => roots.get(self.index),
-            _ => None,
-        }
+    fn destination_label(&self) -> Option<String> {
+        let Load::Ready(drives) = &self.drives else {
+            return None;
+        };
+        let drive = drives.get(self.index)?;
+        let path = std::iter::once(self.location.as_ref().map_or("My Drive", |root| &root.name))
+            .chain(self.path.iter().map(|f| f.name.as_str()))
+            .collect::<Vec<_>>()
+            .join(" / ");
+        Some(format!("{} · {path}", drive.label()))
     }
 
-    pub(super) fn show(
+    fn destination(&self) -> Option<(&str, &str)> {
+        let Load::Ready(drives) = &self.drives else {
+            return None;
+        };
+        let drive = drives.get(self.index)?;
+        Some((
+            &drive.id,
+            self.path
+                .last()
+                .or(self.location.as_ref())
+                .map_or("root", |folder| &folder.id),
+        ))
+    }
+
+    fn show(
         &mut self,
         ui: &mut Ui,
         app: &FlixisxApp,
-        name: &mut String,
-        creating: bool,
+        category: &mut Option<String>,
+        total: u64,
     ) -> bool {
         ui.label(
-            RichText::new("Google Drive destination")
+            RichText::new("Google Drive")
                 .font(semibold(13.))
                 .color(INK_SOFT),
         );
         let api = app.api.clone();
-        let Some(roots) = self
-            .roots
-            .show(ui, app, async move { api.video_roots().await })
-        else {
+        let Some(drives) = self.drives.show(ui, app, async move {
+            let drives: Vec<_> = api
+                .drives()
+                .await?
+                .into_iter()
+                .filter(|d| d.can_upload && !d.needs_reconnect)
+                .collect();
+            if drives.is_empty() {
+                anyhow::bail!("Connect a Drive and allow uploads in Settings.");
+            }
+            Ok(drives)
+        }) else {
             return false;
         };
         let old = self.index;
-        let label = |r: &VideoRoot| format!("{}   /   {}", r.account, r.name);
-        selector(ui, "video-root", &label(&roots[self.index]), |ui| {
-            for (i, root) in roots.iter().enumerate() {
-                let name = label(root);
-                ui.selectable_value(&mut self.index, i, &name)
-                    .on_hover_text(name);
+        selector(ui, "upload-drive", drives[self.index].label(), |ui| {
+            for (index, drive) in drives.iter().enumerate() {
+                ui.selectable_value(&mut self.index, index, drive.label());
             }
         });
         if old != self.index {
-            self.categories = Load::Idle;
-            if !creating {
-                name.clear();
+            self.path.clear();
+            self.children = Load::Idle;
+            self.locations = Load::Idle;
+            self.location = None;
+        }
+        let drive = &drives[self.index];
+        let shared_drive = self.location.as_ref().is_some_and(|root| root.id != "root");
+        let personal_quota = drive.quota.as_ref().filter(|_| !shared_drive);
+        let free = personal_quota.and_then(|quota| Some(quota.limit?.saturating_sub(quota.usage?)));
+        let enough_space = free.is_none_or(|free| total <= free);
+        if let Some(quota) = personal_quota {
+            if let (Some(used), Some(limit)) = (quota.usage, quota.limit.filter(|&n| n > 0)) {
+                ui.add(
+                    egui::ProgressBar::new((used as f32 / limit as f32).clamp(0., 1.))
+                        .desired_height(5.)
+                        .fill(ACCENT),
+                );
             }
         }
-        if creating {
-            ui.add(
-                TextEdit::singleline(name)
-                    .hint_text("Category name")
-                    .char_limit(160)
-                    .desired_width(f32::INFINITY)
-                    .margin(Margin::symmetric(12, 10)),
-            );
-            return !name.trim().is_empty();
-        }
-        ui.add_space(6.);
         ui.label(
-            RichText::new("Category")
+            RichText::new(free.map_or_else(
+                || {
+                    if shared_drive {
+                        "Google Drive checks shared storage during upload".into()
+                    } else {
+                        "No storage limit reported".into()
+                    }
+                },
+                |space| {
+                    if enough_space {
+                        format!("{} available", format_size(space))
+                    } else {
+                        format!(
+                            "{} selected · {} available",
+                            format_size(total),
+                            format_size(space)
+                        )
+                    }
+                },
+            ))
+            .size(12.)
+            .color(if enough_space { INK_SOFT } else { DANGER }),
+        );
+
+        ui.add_space(4.);
+        ui.label(
+            RichText::new("Physical Drive folder")
                 .font(semibold(13.))
                 .color(INK_SOFT),
         );
-        let api = app.api.clone();
-        let root = roots[self.index].clone();
-        let Some(categories) = self
-            .categories
-            .show(ui, app, async move { api.video_categories(&root).await })
-        else {
-            return false;
-        };
-        if !categories.contains(name) {
-            name.clear();
+        let path = std::iter::once(self.location.as_ref().map_or("My Drive", |root| &root.name))
+            .chain(self.path.iter().map(|folder| folder.name.as_str()))
+            .collect::<Vec<_>>()
+            .join(" / ");
+        ui.horizontal(|ui| {
+            if ui
+                .button(if self.browsing {
+                    "Use this folder"
+                } else {
+                    "Browse folders"
+                })
+                .clicked()
+            {
+                self.browsing = !self.browsing;
+            }
+            ui.add(egui::Label::new(&path).truncate())
+                .on_hover_text(&path);
+        });
+        if self.browsing {
+            let connection = drive.id.clone();
+            let api = app.api.clone();
+            if let Some(locations) =
+                self.locations.show(
+                    ui,
+                    app,
+                    async move { api.drive_locations(&connection).await },
+                )
+            {
+                if locations.len() > 1 {
+                    let mut chosen = None;
+                    selector(
+                        ui,
+                        "upload-drive-location",
+                        self.location.as_ref().map_or("My Drive", |root| &root.name),
+                        |ui| {
+                            for location in locations {
+                                let selected =
+                                    self.location.as_ref().map_or("root", |f| &f.id) == location.id;
+                                if ui.selectable_label(selected, &location.name).clicked() {
+                                    chosen = Some(location.clone());
+                                }
+                            }
+                        },
+                    );
+                    if let Some(location) = chosen {
+                        self.location = Some(location);
+                        self.path.clear();
+                        self.children = Load::Idle;
+                    }
+                }
+            }
+            if ui
+                .add_enabled(!self.path.is_empty(), Button::new("Up one level"))
+                .clicked()
+            {
+                self.path.pop();
+                self.children = Load::Idle;
+            }
+            let connection = drive.id.clone();
+            let location = self.location.as_ref().map(|f| f.id.clone());
+            let parent = self
+                .path
+                .last()
+                .or(self.location.as_ref())
+                .map_or("root", |f| &f.id)
+                .to_owned();
+            let api = app.api.clone();
+            let mut next = None;
+            if let Some(children) = self.children.show(ui, app, async move {
+                api.drive_folders(&connection, &parent, location.as_deref())
+                    .await
+            }) {
+                if children.is_empty() {
+                    ui.label(RichText::new("No subfolders").color(INK_MUTED));
+                }
+                vertical_scroll()
+                    .id_salt("upload-drive-folders")
+                    .max_height(118.)
+                    .show(ui, |ui| {
+                        for folder in children {
+                            if ui.selectable_label(false, &folder.name).clicked() {
+                                next = Some(folder.clone());
+                            }
+                        }
+                    });
+            }
+            if let Some(folder) = next {
+                self.path.push(folder);
+                self.children = Load::Idle;
+            }
         }
-        let selected = if name.is_empty() {
-            "Main destination".to_owned()
-        } else {
-            name.clone()
-        };
-        selector(ui, "video-category", &selected, |ui| {
-            ui.selectable_value(name, String::new(), "Main destination");
-            for category in categories {
-                ui.selectable_value(name, category.clone(), category)
-                    .on_hover_text(category);
+
+        ui.add_space(4.);
+        ui.label(
+            RichText::new("Flixisx category")
+                .font(semibold(13.))
+                .color(INK_SOFT),
+        );
+        let choices = app.video_category_choices();
+        if !choices.iter().any(|(id, _)| Some(id) == category.as_ref()) {
+            *category = None;
+        }
+        let selected = choices
+            .iter()
+            .find(|(id, _)| Some(id) == category.as_ref())
+            .map_or("Uncategorized", |(_, path)| path);
+        selector(ui, "upload-category", selected, |ui| {
+            ui.selectable_value(category, None, "Uncategorized");
+            for (id, path) in &choices {
+                ui.selectable_value(category, Some(id.clone()), path);
             }
         });
-        true
+        enough_space && !self.browsing
     }
 }
 
@@ -299,10 +445,17 @@ impl FlixisxApp {
             semibold(14.),
             INK_SOFT,
         );
-        let new_label = if movies { "New category" } else { "New folder" };
+        let category_parent = self.selected_upload_folder().map(|f| f.id.clone());
+        let new_label = if movies && category_parent.is_some() {
+            "New subcategory"
+        } else if movies {
+            "New category"
+        } else {
+            "New folder"
+        };
         if self.action(ui, create, Icon::NewFolder, new_label, false) {
             self.editor = Some(Editor::new(if movies {
-                Change::NewCategory
+                Change::NewCategory(category_parent)
             } else {
                 Change::NewFolder(self.selected_folder.clone())
             }));
@@ -397,12 +550,37 @@ impl FlixisxApp {
                             self.play_list(list.clone(), i);
                         }
                         if movies {
-                            self.share_button(
+                            let more = self.icon_button(
                                 ui,
                                 r.right_center() - vec2(185., 0.),
-                                "video",
-                                &track.id,
-                                title(track),
+                                Icon::More,
+                                "Video options",
+                                INK_SOFT,
+                            );
+                            let popup = more.id.with("manage-video-options");
+                            if more.clicked() {
+                                ui.memory_mut(|memory| memory.toggle_popup(popup));
+                            }
+                            egui::popup::popup_below_widget(
+                                ui,
+                                popup,
+                                &more,
+                                egui::PopupCloseBehavior::CloseOnClick,
+                                |ui| {
+                                    if ui.button("Set category").clicked() {
+                                        self.editor = Some(Editor::new(Change::CategorizeVideo(
+                                            track.clone(),
+                                        )));
+                                    }
+                                    if ui.button("Omit video").clicked() {
+                                        self.editor =
+                                            Some(Editor::new(Change::OmitVideo(track.clone())));
+                                    }
+                                    if self.sharing.available && ui.button("Share video").clicked()
+                                    {
+                                        self.open_share("video", &track.id, title(track));
+                                    }
+                                },
                             );
                         }
                         let rename = Rect::from_center_size(
@@ -442,7 +620,11 @@ impl FlixisxApp {
                             )
                             .clicked()
                         {
-                            self.editor = Some(Editor::new(Change::MoveTrack(track.clone())));
+                            self.editor = Some(Editor::new(if movies {
+                                Change::CategorizeVideo(track.clone())
+                            } else {
+                                Change::MoveTrack(track.clone())
+                            }));
                         }
                         if self
                             .icon_button(

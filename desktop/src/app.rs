@@ -1086,6 +1086,28 @@ impl FlixisxApp {
 
     fn filtered_tracks(&self) -> Vec<Item> {
         let q = self.search.trim().to_lowercase();
+        let category = self.selected_folder.as_ref().map(|id| {
+            let mut folders = std::collections::HashSet::from([id.as_str()]);
+            if self.mode == AppMode::Movies && !id.is_empty() {
+                loop {
+                    let previous = folders.len();
+                    for folder in &self.folders {
+                        if folder.kind.as_deref() == Some("video")
+                            && folder
+                                .parent_id
+                                .as_deref()
+                                .is_some_and(|parent| folders.contains(parent))
+                        {
+                            folders.insert(folder.id.as_str());
+                        }
+                    }
+                    if folders.len() == previous {
+                        break;
+                    }
+                }
+            }
+            folders
+        });
         let source = match self.tab {
             NavTab::Favourites => &self.favourites,
             NavTab::Playlists if self.playlist.is_some() => match &self.playlist_items {
@@ -1106,9 +1128,9 @@ impl FlixisxApp {
                     .is_none_or(|g| self.library_view.matches(t, g))
             })
             .filter(|t| {
-                self.selected_folder
+                category
                     .as_ref()
-                    .is_none_or(|id| t.folder_id == *id)
+                    .is_none_or(|folders| folders.contains(t.folder_id.as_str()))
             })
             .filter(|t| {
                 q.is_empty()

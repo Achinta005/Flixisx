@@ -4,7 +4,7 @@ use super::offline::Mode;
 use super::tabs::highlight;
 use super::uploads::Load;
 use super::*;
-use crate::api::{Drive, DriveFolder};
+use crate::api::Drive;
 use services::{Dialog, Release};
 
 #[derive(Clone, Copy, Default, Hash, PartialEq, Eq)]
