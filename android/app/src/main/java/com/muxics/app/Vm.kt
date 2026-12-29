@@ -260,6 +260,13 @@ class Vm(app: Application) : AndroidViewModel(app) {
     suspend fun driveFolders(connectionId: String, parentId: String, location: String): List<DriveRoot> =
         parseDriveFolders(api.driveFolders(connectionId, parentId, location))
 
+    suspend fun createDriveFolder(connectionId: String, parentId: String, name: String, location: String): DriveRoot? {
+        val raw = org.json.JSONObject(api.createDriveFolder(connectionId, parentId, name, location))
+        val obj = raw.optJSONObject("folder") ?: raw
+        val id = obj.optString("id")
+        return if (id.isNotBlank()) DriveRoot(id, obj.optString("name", name)) else null
+    }
+
     private fun parseDriveFolders(raw: String): List<DriveRoot> {
         val folders = org.json.JSONArray(raw)
         return List(folders.length()) { index ->
@@ -284,6 +291,72 @@ class Vm(app: Application) : AndroidViewModel(app) {
         done(result)
     }
 
+    var videoBatchBusy by mutableStateOf(false); private set
+
+    fun deleteVideoCategories(ids: List<String>, done: (Set<String>, String?) -> Unit) = updateVideoBatch(
+        ids, "Categories deleted", done,
+        request = { id ->
+            require(videoFolders.any { it.id == id }) { "Category not found" }
+            api.deleteFolder(id)
+        },
+        applyChanges = { removed ->
+            val deletedIds = removed.flatMapTo(mutableSetOf(), ::videoFolderTree)
+            allFolders = allFolders.filterNot { it.id in deletedIds }
+            tracks = tracks.map { track ->
+                if (track.mode == AppMode.VIDEO && track.folderId in deletedIds) track.copy(folderId = "") else track
+            }
+        },
+    )
+
+    fun categorizeVideos(ids: List<String>, folderId: String?, done: (Set<String>, String?) -> Unit) = updateVideoBatch(
+        ids, "Video categories updated", done,
+        request = { api.categorizeVideo(it, folderId) },
+        applyChanges = { changed ->
+            tracks = tracks.map { if (it.id in changed) it.copy(folderId = folderId.orEmpty()) else it }
+        },
+    )
+
+    fun omitVideos(ids: List<String>, done: (Set<String>, String?) -> Unit) = updateVideoBatch(
+        ids, "Videos omitted", done,
+        request = { api.omitVideo(it) },
+        applyChanges = ::removeOmittedVideos,
+    )
+
+    private fun updateVideoBatch(
+        ids: List<String>,
+        successMessage: String,
+        done: (Set<String>, String?) -> Unit,
+        request: suspend (String) -> Unit,
+        applyChanges: (Set<String>) -> Unit,
+    ) = viewModelScope.launch {
+        if (videoBatchBusy) return@launch done(emptySet(), "A video or category update is already in progress")
+        videoBatchBusy = true
+        try {
+            val changed = mutableSetOf<String>()
+            var firstError: String? = null
+            val targets = ids.distinct()
+            for (id in targets) {
+                try {
+                    request(id)
+                    changed.add(id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (firstError == null) firstError = e.friendly()
+                }
+            }
+            if (changed.isNotEmpty()) applyChanges(changed)
+            val error = firstError?.let {
+                if (changed.isEmpty()) it else "Completed ${changed.size} of ${targets.size}. $it"
+            }
+            if (error == null && changed.isNotEmpty()) say(successMessage, "success")
+            refresh(silent = true)
+            done(changed, error)
+        } finally {
+            videoBatchBusy = false
+        }
+    }
+
     fun categorizeVideo(video: Track, folderId: String?, done: (Result<Unit>) -> Unit) = viewModelScope.launch {
         val result = runCatching {
             api.categorizeVideo(video.id, folderId)
@@ -297,14 +370,21 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun omitVideo(video: Track, onDone: () -> Unit = {}) = viewModelScope.launch {
         try {
             api.omitVideo(video.id)
-            tracks = tracks.filterNot { it.id == video.id }
-            if (video.id in watchlist) toggleWatchlist(video.id)
-            if (playback.current?.id == video.id) playback.stop()
+            removeOmittedVideos(setOf(video.id))
             say("Video omitted", "success")
             onDone()
             refresh(silent = true)
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { fail(e) }
+    }
+
+    private fun removeOmittedVideos(ids: Set<String>) {
+        tracks = tracks.filterNot { it.id in ids }
+        if (watchlist.any { it in ids }) {
+            watchlist = watchlist - ids
+            prefs.watchlist = watchlist
+        }
+        if (playback.current?.id in ids) playback.stop()
     }
 
     private fun parseDrives(raw: String): List<DriveConn> {
@@ -536,6 +616,17 @@ class Vm(app: Application) : AndroidViewModel(app) {
 
     // ── tracks ──
     /** Hide immediately, delete on the server after the Undo window. */
+    fun renameTrack(t: Track, title: String, done: (Result<Unit>) -> Unit = {}) = viewModelScope.launch {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return@launch
+        runCatching { api.renameTrack(t, trimmed) }
+            .onSuccess {
+                tracks = tracks.map { if (it.id == t.id) it.copy(title = trimmed) else it }
+                say(if (t.mode == AppMode.VIDEO) "Video renamed" else "Song renamed", "success")
+                done(Result.success(Unit))
+            }
+            .onFailure { done(Result.failure(it)) }
+    }
     fun deleteTrack(t: Track) {
         pendingDelete += t.id; playback.purge(t.id)
         toast.show(viewModelScope, "\"${t.title}\" deleted", "success", "Undo" to { pendingDelete -= t.id }, ms = 5000)

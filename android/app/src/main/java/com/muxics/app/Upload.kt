@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 fun UploadScreen(nav: Nav) {
@@ -293,6 +294,12 @@ private fun UploadDriveFolderSheet(
     var children by remember { mutableStateOf<List<Vm.DriveRoot>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableIntStateOf(0) }
+    var creatingFolder by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+    var createBusy by remember { mutableStateOf(false) }
+    var createError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
     LaunchedEffect(connectionId, path.last().id, retry) {
         children = null
         error = null
@@ -304,8 +311,76 @@ private fun UploadDriveFolderSheet(
             error = e.friendly()
         }
     }
+
+    if (creatingFolder) {
+        AlertDialog(
+            onDismissRequest = { if (!createBusy) creatingFolder = false },
+            containerColor = M.container,
+            title = { Text("New Drive folder", style = Ty.headlineSm, color = M.onSurface) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Inside ${path.last().name}", style = Ty.labelMd, color = M.onVariant)
+                    OutlinedTextField(
+                        value = newFolderName,
+                        onValueChange = { newFolderName = it; createError = null },
+                        singleLine = true,
+                        enabled = !createBusy,
+                        placeholder = { Text("Folder name") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    if (createError != null) {
+                        Text(createError!!, style = Ty.labelMd, color = M.error)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !createBusy && newFolderName.trim().isNotEmpty(),
+                    onClick = {
+                        val trimmed = newFolderName.trim()
+                        createBusy = true
+                        createError = null
+                        scope.launch {
+                            try {
+                                val created = vm.createDriveFolder(connectionId, path.last().id, trimmed, path.first().id)
+                                creatingFolder = false
+                                newFolderName = ""
+                                if (created != null) {
+                                    path = path + created
+                                } else {
+                                    retry++
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                createError = e.friendly()
+                            } finally {
+                                createBusy = false
+                            }
+                        }
+                    },
+                ) {
+                    Text(if (createBusy) "Creating…" else "Create")
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !createBusy, onClick = { creatingFolder = false }) { Text("Cancel") }
+            },
+        )
+    }
+
     Sheet(onClose) {
-        Text("Drive folder", style = Ty.headlineSm, color = M.onSurface)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Drive folder", style = Ty.headlineSm, color = M.onSurface, modifier = Modifier.weight(1f))
+            TextButton(
+                onClick = { newFolderName = ""; createError = null; creatingFolder = true },
+            ) {
+                Icon(Icons.Outlined.CreateNewFolder, null, tint = M.secondary, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("New folder", color = M.secondary)
+            }
+        }
         if (locations.size > 1) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(locations, key = { it.id }) { location ->
@@ -313,16 +388,35 @@ private fun UploadDriveFolderSheet(
                 }
             }
         }
-        Text(path.joinToString(" / ") { it.name }, style = Ty.labelMd, color = M.secondary)
+        Text(path.joinToString(" / ") { it.name }, style = Ty.labelMd, color = M.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (path.size > 1) {
             SheetAction(Icons.Outlined.ArrowBack, "Up to ${path[path.lastIndex - 1].name}") { path = path.dropLast(1) }
         }
         val folders = children
         when {
-            error != null -> SheetAction(Icons.Outlined.Refresh, "Retry loading folders", error) { retry++ }
-            folders == null -> LinearProgressIndicator(Modifier.fillMaxWidth(), color = M.secondary)
-            folders.isEmpty() -> Text("No subfolders", style = Ty.bodyMd, color = M.onVariant)
-            else -> LazyColumn(Modifier.heightIn(max = 320.dp)) {
+            error != null -> Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(error!!, style = Ty.bodyMd, color = M.error)
+                    TextButton(onClick = { retry++ }) {
+                        Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Retry loading folders")
+                    }
+                }
+            }
+            folders == null -> Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CircularProgressIndicator(color = M.secondary, modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                    Text("Loading folders…", style = Ty.labelMd, color = M.onVariant)
+                }
+            }
+            folders.isEmpty() -> Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Outlined.FolderOpen, null, tint = M.outline, modifier = Modifier.size(32.dp))
+                    Text("No subfolders", style = Ty.bodyMd, color = M.onVariant)
+                }
+            }
+            else -> LazyColumn(Modifier.fillMaxWidth().heightIn(min = 200.dp, max = 320.dp)) {
                 items(folders, key = { it.id }) { folder ->
                     SheetAction(Icons.Outlined.Folder, folder.name) { path = path + folder }
                 }
@@ -340,6 +434,7 @@ private fun VideoUploadPane(nav: Nav, vm: Vm) {
     var categoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCategories by rememberSaveable { mutableStateOf(false) }
     var showFolders by rememberSaveable(conn?.id) { mutableStateOf(false) }
+    var showDrivePicker by rememberSaveable { mutableStateOf(false) }
     var drivePath by remember(conn?.id) { mutableStateOf(listOf(Vm.DriveRoot("root", "My Drive"))) }
     var pending by rememberSaveable { mutableStateOf<VideoTarget?>(null) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -352,13 +447,69 @@ private fun VideoUploadPane(nav: Nav, vm: Vm) {
         categoryId = id
         showCategories = false
     }) { showCategories = false }
+    if (showDrivePicker && ready.isNotEmpty()) {
+        Sheet({ showDrivePicker = false }) {
+            Text("Choose Google Drive", style = Ty.headlineSm, color = M.onSurface)
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+                items(ready, key = { it.id }) { drive ->
+                    val selected = drive.id == conn?.id
+                    val driveFree = if (drive.limit != null && drive.usage != null) (drive.limit - drive.usage).coerceAtLeast(0) else null
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) M.secondary.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
+                            .clickable {
+                                connId = drive.id
+                                showDrivePicker = false
+                            }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            if (selected) Icons.Filled.Check else Icons.Outlined.CloudQueue,
+                            null,
+                            tint = if (selected) M.secondary else M.onVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(drive.email, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            driveFree?.let {
+                                Text("${formatDriveSpace(it)} available", style = Ty.labelMd, color = M.onVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     if (showFolders && conn != null) UploadDriveFolderSheet(vm, conn.id, drivePath, {
         drivePath = it
         showFolders = false
     }) { showFolders = false }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 190.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (conn == null) item {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(18.dp, 8.dp, 18.dp, 190.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (conn == null && (!vm.loaded || vm.loading)) item {
+            Box(
+                Modifier.fillMaxWidth().height(260.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircularProgressIndicator(color = M.secondary, modifier = Modifier.size(30.dp), strokeWidth = 2.5.dp)
+                    Text("Loading Google Drives…", style = Ty.labelMd, color = M.onVariant)
+                }
+            }
+        } else if (conn == null) item {
             val why = if (vm.driveConns.isEmpty()) "Connect a Google Drive in Settings." else "Allow uploads for your Drive in Settings."
             EmptyState(Icons.Outlined.CloudUpload, "Choose a Drive for uploads", why, "Open Settings") { nav.tab(Route.Settings) }
         } else {
@@ -367,34 +518,126 @@ private fun VideoUploadPane(nav: Nav, vm: Vm) {
             val sharedDrive = drivePath.first().id != "root"
             val free = if (!sharedDrive && limit != null && used != null) (limit - used).coerceAtLeast(0) else null
             val path = categoryId?.let(vm::videoBreadcrumbs).orEmpty()
+
             item { StepHeader(1, "Google Drive") }
             item {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(M.low).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (ready.size > 1) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(ready, key = { it.id }) { drive -> Chip(drive.email, drive.id == conn.id) { connId = drive.id } }
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(M.low),
+                ) {
+                    Column(
+                        Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .then(if (ready.size > 1) Modifier.clickable { showDrivePicker = true } else Modifier)
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(Icons.Outlined.CloudQueue, null, tint = M.secondary, modifier = Modifier.size(20.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(conn.email, style = Ty.title, color = M.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (ready.size > 1) {
+                                    Text("Tap to switch Google Drive", style = Ty.labelMd, color = M.onVariant)
+                                }
+                            }
+                            if (ready.size > 1) {
+                                Icon(Icons.Outlined.UnfoldMore, null, tint = M.onVariant, modifier = Modifier.size(20.dp))
+                            }
                         }
-                    } else Text(conn.email, style = Ty.title, color = M.onSurface)
-                    if (!sharedDrive && limit != null && limit > 0 && used != null) {
-                        LinearProgressIndicator(progress = { (used.toDouble() / limit).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(), color = M.secondary)
+
+                        val ratio = if (!sharedDrive && limit != null && limit > 0 && used != null) {
+                            (used.toDouble() / limit).toFloat().coerceIn(0f, 1f)
+                        } else null
+                        if (ratio != null) {
+                            LinearProgressIndicator(
+                                progress = { ratio },
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                                color = if (free == 0L) M.error else M.secondary,
+                                trackColor = M.high,
+                                drawStopIndicator = {},
+                            )
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val quotaLabel = if (sharedDrive) "Shared drive storage checked on upload"
+                            else free?.let { "${formatDriveSpace(it)} available" } ?: "No storage limit reported"
+                            Text(quotaLabel, style = Ty.labelMd, color = if (free == 0L) M.error else M.onVariant)
+                            if (ratio != null) {
+                                Text("${(ratio * 100).toInt()}% used", style = Ty.labelMd, color = M.outline)
+                            }
+                        }
                     }
-                    val quotaLabel = if (sharedDrive) "Google Drive checks shared storage during upload"
-                    else free?.let { "${formatDriveSpace(it)} available" } ?: "No storage limit reported"
-                    Text(quotaLabel, style = Ty.labelMd, color = if (free == 0L) M.error else M.onVariant)
+
+                    HorizontalDivider(color = M.high, modifier = Modifier.padding(horizontal = 16.dp))
+
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { showFolders = true }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(M.secondary.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Outlined.Folder, null, tint = M.secondary, modifier = Modifier.size(20.dp))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                drivePath.joinToString(" / ") { it.name },
+                                style = Ty.title,
+                                color = M.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text("Physical Drive folder", style = Ty.labelMd, color = M.onVariant)
+                        }
+                        Icon(Icons.Outlined.UnfoldMore, null, tint = M.onVariant, modifier = Modifier.size(20.dp))
+                    }
                 }
             }
-            item {
-                DestinationCard(drivePath.joinToString(" / ") { it.name }, "Physical Drive folder") { showFolders = true }
-            }
+
+            item { Spacer(Modifier.height(2.dp)) }
             item { StepHeader(2, "Flixisx category") }
             item {
-                DestinationCard(path.takeIf { it.isNotEmpty() }?.joinToString(" / ") { it.name } ?: "Uncategorized", "Choose a category or subcategory") { showCategories = true }
+                DestinationCard(
+                    path.takeIf { it.isNotEmpty() }?.joinToString(" / ") { it.name } ?: "Uncategorized",
+                    "Choose a category or subcategory",
+                ) { showCategories = true }
             }
+
+            item { Spacer(Modifier.height(2.dp)) }
             item { StepHeader(3, "Video files") }
             item {
-                GradientButton("Choose videos", Icons.Outlined.CloudUpload, Modifier.fillMaxWidth(), enabled = free != 0L) {
-                    pending = VideoTarget(conn.id, drivePath.last().id, path.lastOrNull()?.id, sharedDrive)
-                    pick.launch(arrayOf("video/*"))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(M.low)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        "Pick one or more videos from your device to upload straight into this folder and category.",
+                        style = Ty.bodyMd,
+                        color = M.onVariant,
+                    )
+                    GradientButton("Choose videos", Icons.Outlined.CloudUpload, Modifier.fillMaxWidth(), enabled = free != 0L) {
+                        pending = VideoTarget(conn.id, drivePath.last().id, path.lastOrNull()?.id, sharedDrive)
+                        pick.launch(arrayOf("video/*"))
+                    }
                 }
             }
         }

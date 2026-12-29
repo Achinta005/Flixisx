@@ -16,8 +16,12 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -203,6 +207,7 @@ internal fun SettingsEntry(
     subtitleStyle: TextStyle = SettingsType.body,
     iconColor: Color = tone.foreground,
     onClick: (() -> Unit)? = null,
+    action: (@Composable () -> Unit)? = null,
     trailing: @Composable () -> Unit = {},
 ) {
     Row(
@@ -213,22 +218,29 @@ internal fun SettingsEntry(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SettingsBadge(icon, tone, iconColor)
-        SettingsEntryText(title, subtitle, Modifier.weight(1f), titleColor, subtitleStyle)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = SettingsType.title, color = titleColor)
+            Text(subtitle, style = subtitleStyle, color = SettingsColors.muted)
+            if (action != null) {
+                Spacer(Modifier.height(8.dp))
+                action()
+            }
+        }
         trailing()
     }
 }
 
 @Composable
-private fun SettingsEntryText(
-    title: String,
-    subtitle: String,
-    modifier: Modifier = Modifier,
-    titleColor: Color = SettingsColors.text,
-    subtitleStyle: TextStyle = SettingsType.body,
-) {
-    Column(modifier) {
-        Text(title, style = SettingsType.title, color = titleColor)
-        Text(subtitle, style = subtitleStyle, color = SettingsColors.muted)
+internal fun SettingsSheetHeader(title: String, onClose: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = Ty.headlineSm, color = SettingsColors.text)
+        IconButton(onClick = onClose) {
+            Icon(Icons.Outlined.Close, contentDescription = "Close", tint = SettingsColors.muted)
+        }
     }
 }
 
@@ -282,7 +294,7 @@ internal fun SettingsProgress(color: Color = SettingsColors.secondary) {
 private enum class SettingsCategory(val label: String, val searchableText: String) {
     All("All", ""),
     Accounts("Accounts", "account & connected services profile private cloud library email sign out youtube music connect disconnect liked songs subscribed channels"),
-    Drive("Drive", "google drive storage add google drive folders refresh sync upload uploads enabled upload permission reconnect videos"),
+    Drive("Drive", "google drive storage add google drive folders refresh sync upload uploads enabled upload permission reconnect videos manage disconnect"),
     Library("Library", "library & media songs playlists videos total size upload media refresh library clear thumbnail cache artwork"),
     Offline("Offline", "offline & downloads offline mode full library selective wifi wi-fi only device storage clear offline cache"),
 }

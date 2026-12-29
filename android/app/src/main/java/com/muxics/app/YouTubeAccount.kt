@@ -125,15 +125,14 @@ internal fun AccountGroup(vm: Vm) {
     SettingsSection("Account & Connected Services") {
         SettingsCard {
             SettingsEntry(
-                SettingsIcon.Person, SettingsTone.Primary, vm.userEmail ?: "Signed in", "Private cloud library",
-                trailing = { SettingsPill("Sign out", onClick = { signOut = true }) },
+                SettingsIcon.Person, SettingsTone.Primary, "Flixisx account", vm.userEmail ?: "Signed in",
+                action = { SettingsPill("Sign out", onClick = { signOut = true }) },
             )
             SettingsDivider()
             SettingsEntry(
-                SettingsIcon.Play, SettingsTone.YouTube,
-                if (linked != null) "Connected as $linked" else "YouTube not connected",
-                "Syncs liked songs & subscribed channels",
-                trailing = {
+                SettingsIcon.Play, SettingsTone.YouTube, "YouTube Music",
+                linked ?: "Connect to sync liked songs and subscriptions",
+                action = {
                     SettingsPill(if (linked != null) "Disconnect" else "Connect", onClick = {
                         if (linked != null) disconnect = true else connector.connect()
                     })

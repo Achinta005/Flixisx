@@ -156,7 +156,12 @@ private fun Root() {
         }
         UpdateDialog()
         // Fixed switcher on every tab (Settings is shared by both sides, so it has no switcher).
-        val showHeader = if (vm.appMode == AppMode.MUSIC) nav.top in tabRoutes && nav.top != Route.Settings && !vm.showPlayer else flixNav.top in flixTabs && flixNav.top != FlixRoute.Settings
+        val movieTab = flixNav.top.rootTab
+        val showHeader = if (vm.appMode == AppMode.MUSIC) {
+            nav.top in tabRoutes && nav.top != Route.Settings && !vm.showPlayer
+        } else {
+            movieTab in flixTabs && movieTab != FlixRoute.Settings
+        }
         androidx.compose.animation.AnimatedVisibility(showHeader, Modifier.align(Alignment.TopStart), enter = fadeIn(tween(180)), exit = fadeOut(tween(120))) {
             AppHeader { if (vm.appMode == AppMode.MUSIC) nav.tab(Route.Settings) else flixNav.tab(FlixRoute.Settings) }
         }

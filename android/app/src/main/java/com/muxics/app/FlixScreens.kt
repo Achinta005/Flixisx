@@ -12,6 +12,9 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -23,11 +26,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -57,7 +68,9 @@ class FlixNav {
 }
 
 val flixTabs = listOf(FlixRoute.Home, FlixRoute.Discover, FlixRoute.Watchlist, FlixRoute.Categories, FlixRoute.Settings)
-private val flixBottomPad = 200.dp
+internal val FlixRoute.rootTab: FlixRoute
+    get() = if (this is FlixRoute.Category) FlixRoute.Categories else this
+internal val flixBottomPad = 200.dp
 
 // ── Shared bits ───────────────────────────────────────────────────────────
 private val thumbPalette = listOf(
@@ -82,7 +95,7 @@ fun ProgressStrip(frac: Float, modifier: Modifier = Modifier) {
 }
 
 private val Scrim = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .85f)))
-private fun runtime(sec: Int) = if (sec >= 3600) "${sec / 3600}h ${sec % 3600 / 60}m" else "${sec / 60}m"
+internal fun runtime(sec: Int) = if (sec >= 3600) "${sec / 3600}h ${sec % 3600 / 60}m" else "${sec / 60}m"
 
 /** Poster card with title, runtime and optional progress; used by grids and rows. */
 @Composable
@@ -164,6 +177,7 @@ fun FlixRoot(nav: FlixNav, onUpload: () -> Unit) {
     Box(Modifier.fillMaxSize().background(M.surface)) {
         AnimatedContent(
             targetState = r, label = "flix",
+            contentKey = { it.rootTab },
             transitionSpec = {
                 if (targetState in flixTabs && initialState in flixTabs) fadeIn(tween(140)) togetherWith fadeOut(tween(90))
                 else if (nav.forward) (slideInHorizontally(tween(220)) { it / 5 } + fadeIn(tween(200))) togetherWith fadeOut(tween(120))
@@ -175,9 +189,8 @@ fun FlixRoot(nav: FlixNav, onUpload: () -> Unit) {
                     FlixRoute.Home -> FlixisxHomeScreen(nav)
                     FlixRoute.Discover -> FlixDiscoverScreen(nav)
                     FlixRoute.Watchlist -> FlixWatchlistScreen(nav)
-                    FlixRoute.Categories -> FlixCategoriesScreen(nav, onUpload)
+                    FlixRoute.Categories, is FlixRoute.Category -> CategoryBrowser(nav, (page as? FlixRoute.Category)?.folderId, onUpload)
                     FlixRoute.Settings -> SettingsScreen(onUpload)
-                    is FlixRoute.Category -> FlixCategoryScreen(page.folderId, nav)
                     is FlixRoute.Player -> FlixPlayerScreen(page.videoId, nav)
                 }
             }
@@ -192,14 +205,13 @@ fun FlixRoot(nav: FlixNav, onUpload: () -> Unit) {
 
 @Composable
 private fun FlixBottomNav(nav: FlixNav) {
-    val routes = listOf(FlixRoute.Home, FlixRoute.Discover, FlixRoute.Watchlist, FlixRoute.Categories, FlixRoute.Settings)
     val items = listOf(
         DockItem("Home", Icons.Outlined.Home, Icons.Filled.Home), DockItem("Search", Icons.Outlined.Search, Icons.Filled.Search),
         DockItem("Library", Icons.Outlined.VideoLibrary, Icons.Filled.VideoLibrary), DockItem("Categories", Icons.Outlined.Category, Icons.Filled.Category),
         DockItem("Settings", Icons.Outlined.Settings, Icons.Filled.Settings),
     )
     // Same dock as the Music side so switching sections doesn't change the bar.
-    GlassDock(items, routes.indexOf(nav.top)) { nav.tab(routes[it]) }
+    GlassDock(items, flixTabs.indexOf(nav.top.rootTab)) { nav.tab(flixTabs[it]) }
 }
 
 /** Same glass mini-player as the Music side (it shows live video when a movie is playing); only the tap target differs. */
@@ -296,23 +308,76 @@ private fun PosterRow(title: String, list: List<Track>, onOpen: (Track) -> Unit)
     items(list, key = { it.id }) { t -> PosterCard(t, Modifier.size(120.dp, 170.dp)) { onOpen(t) } }
 }
 
-@Composable
-fun FlixCategoryScreen(folderId: String, nav: FlixNav) = CategoryBrowser(nav, folderId)
-
 // ── Discover (search) ─────────────────────────────────────────────────────
 @Composable
 fun FlixDiscoverScreen(nav: FlixNav) {
     val vm = LocalVm.current
     var q by rememberSaveable { mutableStateOf("") }
-    val res = vm.visibleVideos.filter { q.isBlank() || it.title.contains(q, true) || it.artist.contains(q, true) }
-    Column(Modifier.fillMaxSize().padding(top = headerContentTop()).padding(horizontal = 16.dp)) {
-        Text("Discover", style = Ty.headlineLg, color = M.onSurface, modifier = Modifier.padding(top = 16.dp, bottom = 12.dp))
-        Field(q, { q = it }, "Search movies")
-        Spacer(Modifier.height(12.dp))
-        LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(bottom = flixBottomPad), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(res, key = { it.id }) { t -> PosterCard(t, Modifier.fillMaxWidth().height(200.dp)) { vm.playback.playFrom(res, t, "Search"); nav.go(FlixRoute.Player(t.id)) } }
+    val gridState = rememberLazyGridState()
+    val query = q.trim()
+    val results = vm.visibleVideos.filter { query.isEmpty() || it.title.contains(query, true) || it.artist.contains(query, true) }
+    Column(
+        Modifier.fillMaxSize().imePadding().padding(top = headerContentTop() + 8.dp).padding(horizontal = 16.dp),
+    ) {
+        MovieSearchBar(q) {
+            q = it
+            gridState.requestScrollToItem(0)
+        }
+        LazyVerticalGrid(
+            GridCells.Fixed(2), Modifier.weight(1f), state = gridState,
+            contentPadding = PaddingValues(top = 8.dp, bottom = flixBottomPad),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(results, key = { it.id }) { video ->
+                PosterCard(video, Modifier.fillMaxWidth().height(200.dp)) {
+                    vm.playback.playFrom(results, video, "Search")
+                    nav.go(FlixRoute.Player(video.id))
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun MovieSearchBar(query: String, onQueryChange: (String) -> Unit) {
+    val focusManager = LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
+    val border by animateColorAsState(if (focused) M.secondary.copy(alpha = .72f) else M.outlineVariant, label = "Movie search border")
+    val textStyle = Ty.bodyMd.copy(color = M.onSurface)
+
+    BasicTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused }
+            .semantics { contentDescription = "Search movies" },
+        singleLine = true,
+        textStyle = textStyle,
+        cursorBrush = SolidColor(M.secondary),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        decorationBox = { input ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CircleShape)
+                    .background(M.container).border(1.dp, border, CircleShape)
+                    .padding(start = 14.dp, end = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Search, null, tint = if (focused) M.secondary else M.onVariant, modifier = Modifier.size(20.dp))
+                Box(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                    if (query.isEmpty()) Text("Search movies", style = textStyle, color = M.outline, maxLines = 1)
+                    input()
+                }
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(Icons.Outlined.Close, "Clear search", tint = M.onVariant, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        },
+    )
 }
 
 // ── Watchlist ─────────────────────────────────────────────────────────────
@@ -363,110 +428,6 @@ fun FlixWatchlistScreen(nav: FlixNav) {
                         }
                         if (p > 0f) ProgressStrip(p)
                     }
-                }
-            }
-        }
-    }
-}
-
-// ── Settings: shared with Music in SettingsScreen.kt
-
-@Composable
-fun FlixCategoriesScreen(nav: FlixNav, onUpload: () -> Unit) = CategoryBrowser(nav, null, onUpload)
-
-@Composable
-private fun CategoryBrowser(nav: FlixNav, folderId: String?, onUpload: (() -> Unit)? = null) {
-    val vm = LocalVm.current
-    val path = folderId?.let(vm::videoBreadcrumbs).orEmpty()
-    val active = path.lastOrNull()
-    val children = (active?.let { vm.childVideoFolders(it.id) } ?: vm.topVideoFolders).sortedBy { it.name.lowercase() }
-    val categories = vm.videoFolders
-    val all = vm.visibleVideos
-    val members = if (active == null) emptyList() else all.filter { it.folderId in vm.videoFolderTree(active.id) }
-    var creating by rememberSaveable(folderId) { mutableStateOf(false) }
-    var sort by rememberSaveable(folderId) { mutableStateOf("Recent") }
-    val videos = when (sort) {
-        "A–Z" -> members.sortedBy { it.title.lowercase() }
-        "Duration" -> members.sortedByDescending { it.duration }
-        else -> members.sortedByDescending { it.createdAt }
-    }
-
-    if (creating) NewVideoCategoryDialog(vm, active?.id, { creating = false }) { id ->
-        creating = false
-        nav.go(FlixRoute.Category(id))
-    }
-
-    LazyVerticalGrid(
-        GridCells.Adaptive(154.dp), Modifier.fillMaxSize().then(if (active == null) Modifier.padding(top = headerContentTop()) else Modifier.statusBarsPadding()),
-        contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, flixBottomPad),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                    .background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .48f), M.container, M.low)))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (active != null) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    item { IconBtn(Icons.Outlined.ArrowBack, "Back") { nav.back() } }
-                    items(path, key = { it.id }) { part ->
-                        Chip(part.name, part.id == active.id) {
-                            if (part.id != active.id) {
-                                nav.tab(FlixRoute.Categories)
-                                path.takeWhile { it.id != part.id }.forEach { nav.go(FlixRoute.Category(it.id)) }
-                                nav.go(FlixRoute.Category(part.id))
-                            }
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(active?.name ?: "Categories", style = Ty.headlineLg, color = M.onSurface)
-                        Text(if (active == null) "${categories.size} categories · ${all.count { it.folderId.isBlank() }} uncategorized"
-                            else "${members.size} videos · ${children.size} subcategories", style = Ty.labelMd, color = M.onVariant)
-                    }
-                    if (onUpload != null) IconBtn(Icons.Outlined.CloudUpload, "Upload videos") { vm.uploadKind = 1; onUpload() }
-                }
-                GradientButton(if (active == null) "New category" else "New subcategory", Icons.Outlined.CreateNewFolder, compact = true) { creating = true }
-            }
-        }
-        items(children, key = { it.id }) { folder ->
-            val tree = remember(folder.id, categories) { vm.videoFolderTree(folder.id) }
-            val membersInFolder = all.filter { it.folderId in tree }
-            val cover = membersInFolder.firstOrNull { it.hasCover } ?: membersInFolder.firstOrNull()
-            Box(Modifier.fillMaxWidth().aspectRatio(1.48f).clip(RoundedCornerShape(19.dp))
-                .background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .62f), M.low)))
-                .clickable { nav.go(FlixRoute.Category(folder.id)) }) {
-                if (cover != null) {
-                    FlixThumb(cover, Modifier.matchParentSize(), 19.dp)
-                    Box(Modifier.matchParentSize().background(Scrim))
-                }
-                Icon(Icons.Outlined.Folder, null, tint = Color.White, modifier = Modifier.align(Alignment.TopStart).padding(12.dp))
-                Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-                    Text(folder.name, color = Color.White, style = Ty.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${membersInFolder.size} videos", style = Ty.labelSm, color = Color.White.copy(alpha = .8f))
-                }
-            }
-        }
-        if (active == null && children.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-            EmptyState(Icons.Outlined.CreateNewFolder, "Start with a category", "Create a category, then use a video’s menu to add it.")
-        }
-        if (active != null) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Videos", style = Ty.headlineSm, color = M.onSurface)
-                    if (videos.isEmpty()) {
-                        Text("Choose “Set category” from a video’s menu to add it here.", style = Ty.bodyMd, color = M.onVariant)
-                    } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Recent", "A–Z", "Duration").forEach { order -> Chip(order, sort == order) { sort = order } }
-                    }
-                }
-            }
-            items(videos, key = { "video-${it.id}" }) { video ->
-                PosterCard(video, Modifier.fillMaxWidth().height(216.dp)) {
-                    vm.playback.playFrom(videos, video, active.name)
-                    nav.go(FlixRoute.Player(video.id))
                 }
             }
         }
@@ -532,34 +493,185 @@ internal fun VideoCategoryPicker(vm: Vm, selected: String?, error: String?, onPi
     }
 }
 
-@Composable
-private fun VideoOptions(video: Track, modifier: Modifier = Modifier, overlay: Boolean = true) {
-    val vm = LocalVm.current
-    var menu by remember { mutableStateOf(false) }
-    var category by remember { mutableStateOf(false) }
-    var omit by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+private enum class VideoOptionsPanel { Actions, Category, Rename, Omit, Delete }
 
-    Box(modifier) {
-        IconButton(onClick = { menu = true }) {
-            Box(Modifier.size(30.dp).clip(CircleShape).then(if (overlay) Modifier.background(Color.Black.copy(alpha = .65f)) else Modifier), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.MoreVert, "Options for ${video.title}", tint = if (overlay) Color.White else M.onVariant)
-            }
-        }
-        DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem(text = { Text("Set category") }, leadingIcon = { Icon(Icons.Outlined.Folder, null) },
-                onClick = { error = null; menu = false; category = true })
-            DropdownMenuItem(text = { Text("Omit video") }, leadingIcon = { Icon(Icons.Outlined.VisibilityOff, null) },
-                onClick = { menu = false; omit = true })
+@Composable
+internal fun VideoOptions(video: Track, modifier: Modifier = Modifier, overlay: Boolean = true) {
+    val vm = LocalVm.current
+    val focusManager = LocalFocusManager.current
+    var panel by rememberSaveable(video.id) { mutableStateOf<VideoOptionsPanel?>(null) }
+    var error by remember(video.id) { mutableStateOf<String?>(null) }
+    val close = { panel = null }
+
+    IconButton(onClick = {
+        focusManager.clearFocus()
+        panel = VideoOptionsPanel.Actions
+    }, modifier = modifier) {
+        Box(
+            Modifier.size(30.dp).clip(CircleShape)
+                .then(if (overlay) Modifier.background(Color.Black.copy(alpha = .65f)) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.MoreVert, "Options for ${video.title}", tint = if (overlay) Color.White else M.onVariant)
         }
     }
-    if (category) VideoCategoryPicker(vm, video.folderId.ifBlank { null }, error, { id ->
-        vm.categorizeVideo(video, id) { result ->
-            result.onSuccess { category = false }.onFailure { error = it.friendly() }
+
+    when (panel) {
+        VideoOptionsPanel.Actions -> VideoActionsSheet(
+            video = video,
+            categoryName = TrackFolderName(vm, video),
+            onCategory = {
+                error = null
+                panel = VideoOptionsPanel.Category
+            },
+            onRename = {
+                error = null
+                panel = VideoOptionsPanel.Rename
+            },
+            onOmit = { panel = VideoOptionsPanel.Omit },
+            onDelete = { panel = VideoOptionsPanel.Delete },
+            onDismiss = close,
+        )
+        VideoOptionsPanel.Category -> VideoCategoryPicker(vm, video.folderId.ifBlank { null }, error, { id ->
+            vm.categorizeVideo(video, id) { result ->
+                result.onSuccess { close() }.onFailure { error = it.friendly() }
+            }
+        }, onDismiss = close)
+        VideoOptionsPanel.Rename -> {
+            var newTitle by remember(video.id) { mutableStateOf(video.title) }
+            var busy by remember(video.id) { mutableStateOf(false) }
+            AlertDialog(
+                onDismissRequest = { if (!busy) close() },
+                containerColor = M.container,
+                title = { Text("Rename video", style = Ty.headlineSm, color = M.onSurface) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = newTitle,
+                            onValueChange = { newTitle = it; error = null },
+                            singleLine = true,
+                            enabled = !busy,
+                            placeholder = { Text("Video title") },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                        )
+                        error?.let { Text(it, style = Ty.labelMd, color = M.error) }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = !busy && newTitle.trim().isNotEmpty() && newTitle.trim() != video.title,
+                        onClick = {
+                            busy = true
+                            error = null
+                            vm.renameTrack(video, newTitle) { result ->
+                                busy = false
+                                result.onSuccess { close() }.onFailure { error = it.friendly() }
+                            }
+                        },
+                    ) { Text(if (busy) "Saving…" else "Save") }
+                },
+                dismissButton = { TextButton(enabled = !busy, onClick = close) { Text("Cancel") } },
+            )
         }
-    }) { category = false }
-    if (omit) Confirm("Omit this video?", "“${video.title}” will be hidden from Movies and future syncs. Its file stays in Google Drive.", "Omit video", {
-        omit = false
-        vm.omitVideo(video)
-    }) { omit = false }
+        VideoOptionsPanel.Omit -> Confirm(
+            title = "Omit this video?",
+            body = "“${video.title}” will be hidden from Movies and future syncs. Its file stays in Google Drive.",
+            confirm = "Omit video",
+            onConfirm = { vm.omitVideo(video) },
+            onDismiss = close,
+        )
+        VideoOptionsPanel.Delete -> Confirm(
+            title = "Delete this video?",
+            body = "“${video.title}” will be removed from Flixisx. You can undo right after.",
+            confirm = "Delete video",
+            onConfirm = { vm.deleteTrack(video) },
+            onDismiss = close,
+        )
+        null -> Unit
+    }
+}
+
+@Composable
+private fun VideoActionsSheet(
+    video: Track,
+    categoryName: String,
+    onCategory: () -> Unit,
+    onRename: () -> Unit,
+    onOmit: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Sheet(onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Video options", Modifier.weight(1f).semantics { heading() }, style = Ty.headlineSm, color = M.onSurface)
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Outlined.Close, "Close", tint = M.onVariant)
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FlixThumb(video, Modifier.size(80.dp, 52.dp), radius = 10.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(video.title, style = Ty.title, color = M.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(categoryName, style = Ty.labelMd, color = M.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = M.container,
+                border = BorderStroke(1.dp, M.outlineVariant.copy(alpha = .65f)),
+            ) {
+                Column {
+                    VideoActionRow(Icons.Outlined.Folder, "Set category", accent = M.primary, onClick = onCategory)
+                    HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = M.outlineVariant.copy(alpha = .65f))
+                    VideoActionRow(Icons.Outlined.Edit, "Rename video", accent = M.secondary, onClick = onRename)
+                    HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = M.outlineVariant.copy(alpha = .65f))
+                    VideoActionRow(
+                        Icons.Outlined.VisibilityOff, "Omit video", "Hide from Movies and future syncs",
+                        accent = M.onVariant, onClick = onOmit,
+                    )
+                    HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = M.outlineVariant.copy(alpha = .65f))
+                    VideoActionRow(
+                        Icons.Outlined.DeleteOutline, "Delete video", "Remove from Flixisx",
+                        accent = M.error, titleColor = M.error, onClick = onDelete,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VideoActionRow(
+    icon: ImageVector,
+    title: String,
+    detail: String? = null,
+    accent: Color,
+    titleColor: Color = M.onSurface,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(38.dp).background(accent.copy(alpha = .14f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = accent, modifier = Modifier.size(20.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = Ty.title, color = titleColor)
+            detail?.let { Text(it, style = Ty.labelMd, color = M.onVariant) }
+        }
+        Icon(Icons.Outlined.ChevronRight, null, tint = M.outline, modifier = Modifier.size(18.dp))
+    }
 }

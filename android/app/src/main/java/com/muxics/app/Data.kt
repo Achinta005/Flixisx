@@ -247,6 +247,10 @@ class Api(private val prefs: Prefs) {
     suspend fun driveFolders(id: String, parent: String, location: String) = call(
         "GET", "drive/connections/$id/folders?parent=${java.net.URLEncoder.encode(parent, "UTF-8")}&location=${java.net.URLEncoder.encode(location, "UTF-8")}",
     )
+    suspend fun createDriveFolder(id: String, parent: String, name: String, location: String) = call(
+        "POST", "drive/connections/$id/folders",
+        JSONObject().put("name", name).put("parent", parent).put("location", location),
+    )
     suspend fun createVideoCategory(name: String, parentId: String?) = call("POST", "folders",
         JSONObject().put("name", name).put("kind", "video").put("parentId", parentId))
     suspend fun categorizeVideo(id: String, folderId: String?) = call("PATCH", "videos/$id/category",
@@ -292,6 +296,10 @@ class Api(private val prefs: Prefs) {
     ) = library.toggleFavourite(kind, itemId, title, subtitle, artwork, duration, url)
 
     suspend fun deleteTrack(id: String) = library.deleteTrack(id)
+    suspend fun renameTrack(t: Track, title: String) = call(
+        "PATCH", "tracks/${java.net.URLEncoder.encode(t.id, "UTF-8")}",
+        JSONObject().put("title", title.trim()).put("artist", t.artist).put("album", t.album),
+    )
     suspend fun copyTrack(id: String, folderId: String) = library.copyTrack(id, folderId)
     suspend fun moveTrack(id: String, folderId: String) = library.moveTrack(id, folderId)
     suspend fun editTrack(id: String, title: String, artist: String, album: String) = library.editTrack(id, title, artist, album)
