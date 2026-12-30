@@ -133,6 +133,8 @@ class LibraryApi(private val request: suspend (method: String, path: String, bod
         })
 
     suspend fun driveList() = request("GET", "drive/connections", null)
+    suspend fun createDriveFolder(id: String, parent: String, name: String, location: String) =
+        request("POST", "drive/connections/${pathSegment(id)}/folders", fields("name" to name, "parent" to parent, "location" to location))
     suspend fun driveSyncAll() = request("POST", "drive/sync", null)
     suspend fun driveSync(id: String) = request("POST", "drive/connections/${pathSegment(id)}/sync", null)
     suspend fun driveUnlink(id: String) = request("DELETE", "drive/connections/${pathSegment(id)}", null)

@@ -300,7 +300,7 @@ private fun UploadDriveFolderSheet(
     var createError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(connectionId, path.last().id, retry) {
+    LaunchedEffect(connectionId, path.first().id, path.last().id, retry) {
         children = null
         error = null
         try {
@@ -339,18 +339,15 @@ private fun UploadDriveFolderSheet(
                     enabled = !createBusy && newFolderName.trim().isNotEmpty(),
                     onClick = {
                         val trimmed = newFolderName.trim()
+                        val destination = path
                         createBusy = true
                         createError = null
                         scope.launch {
                             try {
-                                val created = vm.createDriveFolder(connectionId, path.last().id, trimmed, path.first().id)
+                                val created = vm.createDriveFolder(connectionId, destination.last().id, trimmed, destination.first().id)
+                                path = destination + created
                                 creatingFolder = false
                                 newFolderName = ""
-                                if (created != null) {
-                                    path = path + created
-                                } else {
-                                    retry++
-                                }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {

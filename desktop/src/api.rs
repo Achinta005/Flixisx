@@ -217,7 +217,9 @@ impl FlixisxApi {
     }
 
     pub async fn tracks(&self) -> Result<Vec<Track>> {
-        self.request_json(Method::GET, "tracks", None).await
+        let mut tracks: Vec<Track> = self.request_json(Method::GET, "tracks", None).await?;
+        tracks.retain(Track::is_visible_in_library);
+        Ok(tracks)
     }
 
     pub async fn folders(&self) -> Result<Vec<Folder>> {
@@ -229,12 +231,18 @@ impl FlixisxApi {
     }
 
     pub async fn favourites(&self) -> Result<FavouritesData> {
-        self.request_json(Method::GET, "favourites", None).await
+        let mut favourites: FavouritesData =
+            self.request_json(Method::GET, "favourites", None).await?;
+        favourites.songs.retain(Track::is_visible_in_library);
+        Ok(favourites)
     }
 
     pub async fn unified_taste(&self, refresh: bool) -> Result<UnifiedTaste> {
         let path = if refresh { "taste?refresh=1" } else { "taste" };
         let mut taste: UnifiedTaste = self.request_json(Method::GET, path, None).await?;
+        taste
+            .library_highlights
+            .retain(Track::is_visible_in_library);
         if taste.youtube_connected
             && (taste.youtube_liked.is_empty() || taste.youtube_channels.is_empty())
         {
@@ -367,9 +375,10 @@ impl FlixisxApi {
         struct Detail {
             tracks: Vec<Track>,
         }
-        let detail: Detail = self
+        let mut detail: Detail = self
             .request_json(Method::GET, &format!("playlists/{id}"), None)
             .await?;
+        detail.tracks.retain(Track::is_visible_in_library);
         Ok(detail.tracks)
     }
 
@@ -440,6 +449,48 @@ mod tests {
                 refresh: refresh.map(str::to_owned),
             }),
         )
+    }
+
+    #[tokio::test]
+    async fn library_requires_verified_ownership_for_videos() {
+        let (url, requests) = mock(vec![(
+            200,
+            r#"[
+                {"_id":"song"},
+                {"_id":"owned","kind":"video","driveOwnedByMe":true},
+                {"_id":"shared","kind":"video","driveOwnedByMe":false},
+                {"_id":"unverified","kind":"video"}
+            ]"#,
+        )]);
+        let tracks = test_client(&url, None).tracks().await.unwrap();
+        assert_eq!(
+            tracks
+                .iter()
+                .map(|track| track.id.as_str())
+                .collect::<Vec<_>>(),
+            ["song", "owned"]
+        );
+        requests.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn creates_a_folder_under_the_selected_drive_parent() {
+        let (url, requests) = mock(vec![(201, r#"{"id":"created","name":"Family videos"}"#)]);
+        let folder = test_client(&url, None)
+            .create_drive_folder("account", "parent", "shared", "Family videos")
+            .await
+            .unwrap();
+        assert_eq!(
+            (folder.id.as_str(), folder.name.as_str()),
+            ("created", "Family videos")
+        );
+        let request = requests.join().unwrap().pop().unwrap();
+        let (headers, body) = request.split_once("\r\n\r\n").unwrap();
+        assert!(headers.starts_with("POST /api/flixisx/drive/connections/account/folders "));
+        assert_eq!(
+            serde_json::from_str::<Value>(body).unwrap(),
+            json!({ "name": "Family videos", "parent": "parent", "location": "shared" })
+        );
     }
 
     #[tokio::test]

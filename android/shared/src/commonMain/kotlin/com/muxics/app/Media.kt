@@ -13,6 +13,7 @@ data class Track(
     val externalArtworkUrl: String? = null,
     val shareOwner: ShareUser? = null,
     val shareRole: String? = null,
+    val driveOwnedByMe: Boolean = false,
 )
 
 val Track.shared get() = shareOwner != null
@@ -63,9 +64,13 @@ fun parseTrack(o: JsonObject) = Track(
     shareOwner = o.obj("owner")?.shareUser()?.takeIf { o.text("source") == "shared" },
     shareRole = o.text("role").ifBlank { null },
     youtubeVideoId = o.text("youtubeVideoId").ifBlank { null }, externalArtworkUrl = o.text("externalArtworkUrl").ifBlank { null },
+    driveOwnedByMe = o["driveOwnedByMe"] == JsonPrimitive(true),
 )
 
-fun parseTracks(raw: String) = readArray(raw).map { parseTrack(it.jsonObject) }
+private fun parseLibraryTracks(items: List<JsonElement>): List<Track> =
+    items.map { parseTrack(it.jsonObject) }.filter { it.mode == AppMode.MUSIC || it.driveOwnedByMe }
+
+fun parseTracks(raw: String) = parseLibraryTracks(readArray(raw))
 
 fun parseFolders(raw: String) = readArray(raw).map { item ->
     val folder = item.jsonObject
@@ -85,7 +90,7 @@ fun parsePlaylists(raw: String) = readArray(raw).map { parsePlaylist(it.jsonObje
 
 fun parsePlaylistDetail(raw: String): PlaylistDetail {
     val playlist = readObject(raw)
-    return PlaylistDetail(parsePlaylist(playlist), playlist.array("tracks").orEmpty().map { parseTrack(it.jsonObject) })
+    return PlaylistDetail(parsePlaylist(playlist), parseLibraryTracks(playlist.array("tracks").orEmpty()))
 }
 
 fun fmtTime(sec: Long): String {

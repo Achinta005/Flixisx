@@ -259,11 +259,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
     suspend fun driveFolders(connectionId: String, parentId: String, location: String): List<DriveRoot> =
         parseDriveFolders(api.driveFolders(connectionId, parentId, location))
 
-    suspend fun createDriveFolder(connectionId: String, parentId: String, name: String, location: String): DriveRoot? {
-        val raw = org.json.JSONObject(api.createDriveFolder(connectionId, parentId, name, location))
-        val obj = raw.optJSONObject("folder") ?: raw
-        val id = obj.optString("id")
-        return if (id.isNotBlank()) DriveRoot(id, obj.optString("name", name)) else null
+    suspend fun createDriveFolder(connectionId: String, parentId: String, name: String, location: String): DriveRoot {
+        val folder = JSONObject(api.createDriveFolder(connectionId, parentId, name, location))
+        return DriveRoot(folder.getString("id"), folder.getString("name"))
     }
 
     private fun parseDriveFolders(raw: String): List<DriveRoot> {

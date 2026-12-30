@@ -260,6 +260,22 @@ impl FlixisxApi {
         Self::decode(self.authenticated(req).await?).await
     }
 
+    pub async fn create_drive_folder(
+        &self,
+        connection: &str,
+        parent: &str,
+        location: &str,
+        name: &str,
+    ) -> Result<DriveFolder> {
+        let path = format!("drive/connections/{}/folders", resource_id(connection)?);
+        self.request_json(
+            Method::POST,
+            &path,
+            Some(json!({ "name": name, "parent": parent, "location": location })),
+        )
+        .await
+    }
+
     pub async fn sync_drive(&self, connection: &str) -> Result<()> {
         let path = format!("drive/connections/{}/sync", resource_id(connection)?);
         let req = self

@@ -47,6 +47,8 @@ pub struct Track {
     pub kind: MediaKind,
     #[serde(default)]
     pub source: Option<String>,
+    #[serde(rename = "driveOwnedByMe", default)]
+    pub drive_owned_by_me: bool,
     #[serde(rename = "youtubeVideoId", default)]
     pub youtube_video_id: Option<String>,
     #[serde(rename = "externalArtworkUrl", default)]
@@ -60,6 +62,10 @@ impl Track {
 
     pub fn is_video(&self) -> bool {
         self.kind == MediaKind::Video || self.mime_type.starts_with("video/")
+    }
+
+    pub fn is_visible_in_library(&self) -> bool {
+        !self.is_video() || self.drive_owned_by_me
     }
 
     pub fn youtube_id(&self) -> Option<&str> {

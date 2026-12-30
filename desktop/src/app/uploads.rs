@@ -94,6 +94,12 @@ fn selector(ui: &mut Ui, id: &str, selected: &str, options: impl FnOnce(&mut Ui)
 }
 
 #[derive(Default)]
+struct NewDriveFolder {
+    name: String,
+    creation: Option<Load<DriveFolder>>,
+}
+
+#[derive(Default)]
 pub(super) struct DrivePicker {
     drives: Load<Vec<Drive>>,
     index: usize,
@@ -102,6 +108,7 @@ pub(super) struct DrivePicker {
     locations: Load<Vec<DriveFolder>>,
     location: Option<DriveFolder>,
     browsing: bool,
+    new_folder: Option<NewDriveFolder>,
 }
 
 impl DrivePicker {
@@ -129,6 +136,54 @@ impl DrivePicker {
                 .or(self.location.as_ref())
                 .map_or("root", |folder| &folder.id),
         ))
+    }
+
+    fn show_new_folder(&mut self, ui: &mut Ui, app: &FlixisxApp, connection: String) {
+        let location = self.location.as_ref().map_or("root", |folder| &folder.id);
+        let parent = self.path.last().map_or(location, |folder| &folder.id);
+        let Some(folder) = &mut self.new_folder else {
+            return;
+        };
+        let busy = matches!(folder.creation, Some(Load::Idle | Load::Waiting(_)));
+        let mut cancel = false;
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(
+                    !busy,
+                    egui::TextEdit::singleline(&mut folder.name).hint_text("Folder name"),
+                )
+                .changed()
+            {
+                folder.creation = None;
+            }
+            if folder.creation.is_none()
+                && ui
+                    .add_enabled(!folder.name.trim().is_empty(), Button::new("Create"))
+                    .clicked()
+            {
+                folder.creation = Some(Load::Idle);
+            }
+            cancel = ui.add_enabled(!busy, Button::new("Cancel")).clicked();
+        });
+        if cancel {
+            self.new_folder = None;
+            return;
+        }
+        if let Some(creation) = &mut folder.creation {
+            let api = app.api.clone();
+            let name = folder.name.trim().to_owned();
+            let parent = parent.to_owned();
+            let location = location.to_owned();
+            if let Some(created) = creation.show(ui, app, async move {
+                api.create_drive_folder(&connection, &parent, &location, &name)
+                    .await
+            }) {
+                self.path.push(created.clone());
+                self.children = Load::Idle;
+                self.new_folder = None;
+                ui.ctx().request_repaint();
+            }
+        }
     }
 
     fn show(
@@ -159,10 +214,12 @@ impl DrivePicker {
             return false;
         };
         let old = self.index;
-        selector(ui, "upload-drive", drives[self.index].label(), |ui| {
-            for (index, drive) in drives.iter().enumerate() {
-                ui.selectable_value(&mut self.index, index, drive.label());
-            }
+        ui.add_enabled_ui(self.new_folder.is_none(), |ui| {
+            selector(ui, "upload-drive", drives[self.index].label(), |ui| {
+                for (index, drive) in drives.iter().enumerate() {
+                    ui.selectable_value(&mut self.index, index, drive.label());
+                }
+            });
         });
         if old != self.index {
             self.path.clear();
@@ -221,11 +278,14 @@ impl DrivePicker {
             .join(" / ");
         ui.horizontal(|ui| {
             if ui
-                .button(if self.browsing {
-                    "Use this folder"
-                } else {
-                    "Browse folders"
-                })
+                .add_enabled(
+                    self.new_folder.is_none(),
+                    Button::new(if self.browsing {
+                        "Use this folder"
+                    } else {
+                        "Browse folders"
+                    }),
+                )
                 .clicked()
             {
                 self.browsing = !self.browsing;
@@ -233,7 +293,10 @@ impl DrivePicker {
             ui.add(egui::Label::new(&path).truncate())
                 .on_hover_text(&path);
         });
-        if self.browsing {
+        if self.new_folder.is_some() {
+            let connection = drive.id.clone();
+            self.show_new_folder(ui, app, connection);
+        } else if self.browsing {
             let connection = drive.id.clone();
             let api = app.api.clone();
             if let Some(locations) =
@@ -304,6 +367,9 @@ impl DrivePicker {
             if let Some(folder) = next {
                 self.path.push(folder);
                 self.children = Load::Idle;
+            }
+            if ui.button("New folder").clicked() {
+                self.new_folder = Some(NewDriveFolder::default());
             }
         }
 

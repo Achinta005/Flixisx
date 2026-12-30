@@ -255,10 +255,8 @@ class Api(private val prefs: Prefs) {
     suspend fun driveFolders(id: String, parent: String, location: String) = call(
         "GET", "drive/connections/$id/folders?parent=${java.net.URLEncoder.encode(parent, "UTF-8")}&location=${java.net.URLEncoder.encode(location, "UTF-8")}",
     )
-    suspend fun createDriveFolder(id: String, parent: String, name: String, location: String) = call(
-        "POST", "drive/connections/$id/folders",
-        JSONObject().put("name", name).put("parent", parent).put("location", location),
-    )
+    suspend fun createDriveFolder(id: String, parent: String, name: String, location: String) =
+        library.createDriveFolder(id, parent, name, location)
     suspend fun createVideoCategory(name: String, parentId: String?) = call("POST", "folders",
         JSONObject().put("name", name).put("kind", "video").put("parentId", parentId))
     suspend fun categorizeVideo(id: String, folderId: String?) = call("PATCH", "videos/$id/category",
