@@ -150,7 +150,7 @@ fun ModeSwitcher(modifier: Modifier = Modifier) {
 
 /** One header for both halves of the app (same height, same position) so switching Music ⇄ Movies reads as a transition. */
 @Composable
-fun AppHeader(modifier: Modifier = Modifier, onProfile: () -> Unit) {
+fun AppHeader(actionIcon: ImageVector, actionLabel: String, modifier: Modifier = Modifier, onAction: () -> Unit) {
     Row(modifier.fillMaxWidth().drawBehind {
         // solid at the very top, fading out below the header so scrolled content dissolves instead of colliding with the glass pill
         val fade = 22.dp.toPx()
@@ -160,7 +160,9 @@ fun AppHeader(modifier: Modifier = Modifier, onProfile: () -> Unit) {
             Image(androidx.compose.ui.res.painterResource(R.drawable.ic_brand_mark), null, Modifier.fillMaxSize().padding(3.dp))
         }
         Spacer(Modifier.weight(1f)); ModeSwitcher(); Spacer(Modifier.weight(1f))
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onProfile), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Settings, "Settings", tint = M.onVariant, modifier = Modifier.size(24.dp)) }
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onAction), contentAlignment = Alignment.Center) {
+            Icon(actionIcon, actionLabel, tint = M.onVariant, modifier = Modifier.size(24.dp))
+        }
     }
 }
 

@@ -33,6 +33,7 @@ import java.time.LocalTime
 sealed interface Route {
     data object Home : Route; data object Library : Route; data object Playlists : Route; data object Settings : Route
     data object Upload : Route; data object Search : Route; data object Favourites : Route
+    data class HomeMusicResults(val title: String, val query: String) : Route
     data class YouTubeCollection(val collection: YouTubeMusicResult.Collection) : Route
     data class Playlist(val id: String) : Route; data class Folder(val id: String) : Route
     /** kind = "artist" | "album" */
@@ -49,14 +50,21 @@ class Nav {
     var libTab by mutableIntStateOf(0)
     var libSort by mutableIntStateOf(0)
     val songsList = androidx.compose.foundation.lazy.LazyListState()
+    internal var librarySongFeed by mutableStateOf<LibrarySongFeed?>(null)
+    internal var librarySongFeedFor: Pair<String?, Int>? by mutableStateOf(null)
     val foldersList = androidx.compose.foundation.lazy.LazyListState()
     val groupsList = androidx.compose.foundation.lazy.LazyListState()
     val playlistsGrid = androidx.compose.foundation.lazy.grid.LazyGridState()
     /** YouTube shelves shared by Home / Search / Library / Playlists; loaded once per account. */
     internal var ytFeed by mutableStateOf<List<YouTubeMusicSection>?>(null)
     internal var ytTaste by mutableStateOf<YtTaste?>(null)
-    var ytFeedFor: String? = null
+    internal var ytFeedFor: Pair<String?, Int>? by mutableStateOf(null)
+    internal var ytTasteFor: Pair<String?, Int>? by mutableStateOf(null)
     val ytTrending = trendingQueries.random()
+    internal var homeMusicKeywords by mutableStateOf(emptyList<HomeMusicKeyword>())
+    internal var homeMusicKeywordsFor: Pair<String?, Int>? by mutableStateOf(null)
+    internal var homeMusicPages by mutableStateOf(emptyMap<String, HomeMusicPage>())
+    internal val homeMusicList = LazyListState()
     var ytPlaylists by mutableStateOf<List<YouTubeMusicResult.Collection>?>(null)
     /** Back from a main tab returns to Home first; false = nothing left to go back to (exit the app). */
     fun canGoBack() = stack.size > 1 || top != Route.Home
@@ -115,24 +123,31 @@ fun LibraryScreen(nav: Nav) {
     val selecting = selected.isNotEmpty()
     var ytMenu by remember { mutableStateOf<Track?>(null) }
     ytMenu?.let { YoutubeActionSheet(it) { ytMenu = null } }
-    var src by rememberSaveable { mutableIntStateOf(0) }   // 0 All · 1 Uploaded · 2 From YouTube
-    val saved = vm.ytSaved.toList()
-    val uploaded = vm.visibleTracks
-    val all = uploaded + saved                              // one catalogue: uploads and saved YouTube songs together
-    val shown = when (src) { 1 -> uploaded; 2 -> saved; else -> all }
-    val list = remember(shown, sort) {
-        shown.let { when (sort) { 1 -> it.sortedBy { t -> t.title.lowercase() }; 2 -> it.sortedByDescending { t -> t.duration }; else -> it.sortedByDescending { t -> t.createdAt } } }
+    val all = vm.visibleTracks + vm.ytSaved
+    val list = remember(all, sort) {
+        when (sort) {
+            1 -> all.sortedBy { it.title.lowercase() }
+            2 -> all.sortedByDescending { it.duration }
+            else -> all.sortedByDescending { it.createdAt }
+        }
     }
-    val feed = rememberYtFeed(nav)
     val tabs = listOf("Songs", "Folders", "Artists", "Albums")
     if (tab >= tabs.size) tab = 0
-    val ytTasteSongs = remember(feed, all) {
-        val seen = all.mapNotNull { it.youtubeVideoId }.toHashSet()
-        feed.orEmpty().flatMap { it.results }
-            .filterIsInstance<YouTubeMusicResult.Song>()
-            .map { it.track }
-            .filter { it.youtubeVideoId != null && it.youtubeVideoId !in seen }
-            .distinctBy { it.youtubeVideoId }
+    val songFeed = if (tab == 0) rememberLibrarySongFeed(nav, all, selecting) else null
+    val feed = if (tab >= 2) rememberYtFeed(nav) else null
+    val suggestions = songFeed?.songs.orEmpty()
+    val recommended = remember(suggestions, all) {
+        val ids = all.mapTo(HashSet()) { it.id }
+        val recordings = all.mapTo(HashSet()) { it.recordingKey() }
+        suggestions.filter { it.id !in ids && it.recordingKey() !in recordings }
+    }
+    val playSong: (Track) -> Unit = { seed ->
+        val catalog = all + recommended + vm.favSongs + nav.ytTaste?.liked.orEmpty()
+        pb.playMoodMix(seed, MoodSongMix(
+            seed, catalog,
+            search = { vm.youtubeMusic.search(it, YouTubeMusicFilter.SONGS) },
+            related = { id -> vm.youtubeMusic.related(id).filterIsInstance<YouTubeMusicResult.Song>().map { it.track } },
+        ))
     }
     val ytTasteCollections = remember(feed, tab) {
         feed.orEmpty().flatMap { it.results }
@@ -160,37 +175,34 @@ fun LibraryScreen(nav: Nav) {
                         listOf("Recently added", "A–Z", "Duration").forEachIndexed { i, s -> DropdownMenuItem(text = { Text(s, color = if (i == sort) M.secondary else M.onSurface) }, onClick = { sort = i; sortMenu = false }) } } }
             }
             LibraryTabs(tabs, tab) { tab = it; selected.clear() }
-            if (tab == 0 && !selecting) SourceFilter(
-                listOf("All sources" to all.size, "Uploaded" to uploaded.size, "Saved from YouTube" to saved.size), src,
-            ) { src = it }
             when (tab) {
-                0 -> if (list.isEmpty()) EmptyState(Icons.Outlined.LibraryMusic, "Nothing here", if (all.isEmpty()) "Upload music, or save songs from YouTube search." else "No songs match this filter.", if (all.isEmpty()) "Upload media" else null) { nav.go(Route.Upload) }
-                else LazyColumn(Modifier.fillMaxSize(), state = nav.songsList, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (!selecting) item(key = "hero") {
-                        Column(Modifier.fillMaxWidth().padding(bottom = 4.dp).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .65f), M.container))).padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(Modifier.fillMaxWidth()) {
-                                StatCell("${list.size}", if (list.size == 1) "Song" else "Songs", Modifier.weight(1f)); StatCell("${all.map { it.artist }.distinct().size}", "Artists", Modifier.weight(1f))
-                                StatCell("${all.map { it.album }.distinct().size}", "Albums", Modifier.weight(1f)); StatCell(fmtTotal(all.sumOf { it.duration }), "Total", Modifier.weight(1f))
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                GradientButton("Play", Icons.Filled.PlayArrow, Modifier.weight(1f), compact = true) { pb.play(list, 0, "Library") }
-                                SoftButton("Shuffle", Icons.Filled.Shuffle, Modifier.weight(1f), compact = true) { pb.play(list.shuffled(), 0, "Library") }
-                            }
-                        }
+                0 -> LazyColumn(Modifier.fillMaxSize(), state = nav.songsList, contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, bottomPad), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (list.isEmpty() && recommended.isEmpty() && songFeed?.loading != true) item(key = "library-empty") {
+                        EmptyState(Icons.Outlined.LibraryMusic, "Nothing here", "Upload music, or save songs from YouTube search.", "Upload media") { nav.go(Route.Upload) }
                     }
                     items(list, key = { it.id }) { t ->
                         TrackRow(t, playing = pb.current?.id == t.id && pb.isPlaying, selectMode = selecting, selected = t.id in selected, card = true,
-                            onClick = { if (selecting) { if (t.id in selected) selected.remove(t.id) else selected.add(t.id) } else pb.playFrom(list, t, "Library") },
+                            onClick = { if (selecting) { if (t.id in selected) selected.remove(t.id) else selected.add(t.id) } else playSong(t) },
                             onLong = if (t.youtubeVideoId != null) null else ({ if (t.id !in selected) selected.add(t.id) }), onMore = { if (t.youtubeVideoId != null) ytMenu = t else ui.open(Req.TrackMenu(t)) })
                     }
-                    if (!selecting && ytTasteSongs.isNotEmpty() && src != 1) {
+                    if (!selecting && recommended.isNotEmpty()) {
                         item(key = "yt-taste-hdr") {
                             Text("Recommended from YouTube", style = Ty.title, color = M.onVariant, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
                         }
-                        items(ytTasteSongs, key = { "yt-taste-${it.id}" }) { t ->
+                        items(recommended, key = { "yt-taste-${it.id}" }) { t ->
                             TrackRow(t, playing = pb.current?.id == t.id && pb.isPlaying, selectMode = false, selected = false, card = true,
-                                onClick = { pb.playFrom(list + ytTasteSongs, t, "Library") },
+                                onClick = { playSong(t) },
                                 onLong = null, onMore = { ytMenu = t })
+                        }
+                    }
+                    if (!selecting && songFeed?.loading == true) item(key = "recommendations-loading") {
+                        Box(Modifier.fillMaxWidth().padding(14.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(22.dp), color = M.secondary, strokeWidth = 2.dp)
+                        }
+                    }
+                    if (!selecting && songFeed?.needsRetry == true) item(key = "recommendations-retry") {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            TextButton(onClick = songFeed::retry) { Text("Load more recommendations") }
                         }
                     }
                 }
@@ -258,27 +270,6 @@ private fun LibraryTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Un
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(M.high))
-    }
-}
-
-/** One compact "Showing: All sources ▾" control instead of a second row of pills. */
-@Composable
-private fun SourceFilter(options: List<Pair<String, Int>>, selected: Int, onSelect: (Int) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Showing", style = Ty.labelMd, color = M.outline)
-        Spacer(Modifier.width(8.dp))
-        Box {
-            Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable { open = true }.padding(start = 6.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${options[selected].first} · ${options[selected].second}", style = Ty.labelLg, color = M.secondary)
-                Icon(Icons.Filled.ArrowDropDown, null, tint = M.secondary)
-            }
-            DropdownMenu(open, { open = false }, containerColor = M.high) {
-                options.forEachIndexed { i, (label, n) ->
-                    DropdownMenuItem(text = { Text("$label · $n", color = if (i == selected) M.secondary else M.onSurface) }, onClick = { onSelect(i); open = false })
-                }
-            }
-        }
     }
 }
 

@@ -222,16 +222,24 @@ class Api(private val prefs: Prefs) {
     suspend fun ytTaste(refresh: Boolean = false) = library.youtubeTaste(refresh)
     suspend fun ytUnlink() = library.youtubeUnlink()
     suspend fun unifiedTaste(refresh: Boolean = false) = library.unifiedTaste(refresh)
-    suspend fun recordTastePlay(t: Track) = library.recordTastePlay(
-        id = t.id,
-        source = if (t.youtubeVideoId != null) "youtube" else "library",
-        youtubeVideoId = t.youtubeVideoId.orEmpty(),
-        title = t.title,
-        artist = t.artist,
-        album = t.album,
-        artwork = t.externalArtworkUrl.orEmpty(),
-        duration = t.duration,
-    )
+    suspend fun homeMusicKeywords() = library.homeMusicKeywords()
+    internal suspend fun recordListening(report: ListeningReport): String {
+        val t = report.track
+        val body = JSONObject()
+            .put("ownerId", report.ownerId)
+            .put("eventId", report.eventId)
+            .put("id", t.id)
+            .put("source", if (t.youtubeVideoId != null) "youtube" else "library")
+            .put("youtubeVideoId", t.youtubeVideoId.orEmpty())
+            .put("title", t.title)
+            .put("artist", t.artist)
+            .put("album", t.album)
+            .put("artwork", t.externalArtworkUrl.orEmpty())
+            .put("duration", report.durationSeconds)
+            .put("listenedSeconds", report.listenedSeconds)
+            .put("completionRatio", report.completionRatio)
+        return call("POST", if (report.skipped) "taste/skip" else "taste/play", body)
+    }
     suspend fun recordTasteSkip(artist: String = "", title: String = "") = library.recordTasteSkip(artist, title)
     suspend fun recordTasteSearch(query: String) = library.recordTasteSearch(query)
     suspend fun updateTasteControls(

@@ -27,10 +27,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import androidx.compose.foundation.lazy.items
 
 val LocalVm = staticCompositionLocalOf<Vm> { error("no Vm") }
@@ -43,14 +45,23 @@ private val coverPalette = listOf(
 
 /** Album art with a deterministic gradient fallback (also shown while loading / when there's no embedded art). */
 @Composable
-fun Cover(t: Track?, size: Dp? = null, radius: Dp = 12.dp, modifier: Modifier = Modifier) {
-    val vm = LocalVm.current
+fun Cover(t: Track?, size: Dp? = null, radius: Dp = 12.dp, modifier: Modifier = Modifier, crossfade: Boolean = true) {
+    val api = LocalVm.current.api
+    val context = LocalContext.current
+    val model = remember(api, t, context, crossfade) {
+        val artwork = t?.let(api::artworkUrl)
+        when {
+            crossfade || artwork == null -> artwork
+            artwork is ImageRequest -> artwork.newBuilder().crossfade(false).build()
+            else -> ImageRequest.Builder(context).data(artwork).crossfade(false).build()
+        }
+    }
     val pal = coverPalette[(t?.id?.hashCode() ?: 0).mod(coverPalette.size)]
     val base = (if (size != null) modifier.size(size) else modifier).clip(RoundedCornerShape(radius))
     Box(base.background(Brush.linearGradient(pal)), contentAlignment = Alignment.Center) {
         Icon(if (t?.kind == "video") Icons.Filled.Movie else Icons.Filled.MusicNote, null, tint = Color.White.copy(alpha = .75f), modifier = Modifier.fillMaxSize(.42f))
-        t?.let(vm.api::artworkUrl)?.let { url ->
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (model != null) {
+            AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
     }
 }

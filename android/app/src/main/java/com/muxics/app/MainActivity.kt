@@ -134,6 +134,7 @@ private fun Root() {
                     when (page) {
                         Route.Home -> HomeScreen(nav); Route.Library -> LibraryScreen(nav); Route.Playlists -> PlaylistsScreen(nav); Route.Settings -> SettingsScreen(onUpload = { nav.go(Route.Upload) })
                         Route.Upload -> UploadScreen(nav); Route.Search -> SearchScreen(nav); Route.Favourites -> FavouritesScreen(nav)
+                        is Route.HomeMusicResults -> HomeMusicResultsScreen(page, nav)
                         is Route.YouTubeCollection -> YouTubeMusicCollectionScreen(page.collection, nav)
                         is Route.Playlist -> PlaylistDetailScreen(page.id, nav); is Route.Folder -> FolderDetailScreen(page.id, nav); is Route.Group -> GroupDetailScreen(page.kind, page.key, nav)
                     }
@@ -163,7 +164,17 @@ private fun Root() {
             movieTab in flixTabs && movieTab != FlixRoute.Settings
         }
         androidx.compose.animation.AnimatedVisibility(showHeader, Modifier.align(Alignment.TopStart), enter = fadeIn(tween(180)), exit = fadeOut(tween(120))) {
-            AppHeader { if (vm.appMode == AppMode.MUSIC) nav.tab(Route.Settings) else flixNav.tab(FlixRoute.Settings) }
+            val isMusicHome = vm.appMode == AppMode.MUSIC && nav.top == Route.Home
+            AppHeader(
+                actionIcon = if (isMusicHome) Icons.Outlined.CloudUpload else Icons.Outlined.Settings,
+                actionLabel = if (isMusicHome) "Upload" else "Settings",
+            ) {
+                when {
+                    isMusicHome -> nav.go(Route.Upload)
+                    vm.appMode == AppMode.MUSIC -> nav.tab(Route.Settings)
+                    else -> flixNav.tab(FlixRoute.Settings)
+                }
+            }
         }
       }
     }

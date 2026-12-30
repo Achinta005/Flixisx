@@ -200,7 +200,7 @@ internal fun SettingsEntry(
     icon: SettingsIcon,
     tone: SettingsTone,
     title: String,
-    subtitle: String,
+    subtitle: String?,
     modifier: Modifier = Modifier,
     inset: Dp = 16.dp,
     titleColor: Color = SettingsColors.text,
@@ -220,7 +220,7 @@ internal fun SettingsEntry(
         SettingsBadge(icon, tone, iconColor)
         Column(Modifier.weight(1f)) {
             Text(title, style = SettingsType.title, color = titleColor)
-            Text(subtitle, style = subtitleStyle, color = SettingsColors.muted)
+            if (subtitle != null) Text(subtitle, style = subtitleStyle, color = SettingsColors.muted)
             if (action != null) {
                 Spacer(Modifier.height(8.dp))
                 action()
@@ -386,8 +386,7 @@ fun SettingsScreen(onUpload: () -> Unit) {
                 item(key = "offline") { OfflineSettingsCard() }
             }
             if (category == SettingsCategory.All &&
-                ("updates & about app updates check for updates version server connection app info flixisx build".contains(needle, ignoreCase = true) ||
-                    vm.serverUrl.contains(needle, ignoreCase = true))
+                "updates & about app updates check for updates version server connection app info flixisx build".contains(needle, ignoreCase = true)
             ) {
                 item(key = "about") { UpdateSettingsGroup() }
             }

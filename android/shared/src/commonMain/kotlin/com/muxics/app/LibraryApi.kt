@@ -140,6 +140,7 @@ class LibraryApi(private val request: suspend (method: String, path: String, bod
     suspend fun youtubeTaste(refresh: Boolean = false) = request("GET", if (refresh) "youtube/taste?refresh=1" else "youtube/taste", null)
     suspend fun youtubeUnlink() = request("DELETE", "youtube/link", null)
     suspend fun unifiedTaste(refresh: Boolean = false) = request("GET", if (refresh) "taste?refresh=1" else "taste", null)
+    suspend fun homeMusicKeywords() = request("GET", "taste/home-keywords", null)
     suspend fun recordTastePlay(
         id: String,
         source: String,

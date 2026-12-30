@@ -19,7 +19,13 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /** Songs the linked account liked and channels it subscribes to (from the server, official YouTube Data API). */
-internal class YtTaste(val liked: List<Track>, val channels: List<YouTubeMusicResult.Collection>)
+internal class YtTaste(
+    val liked: List<Track>,
+    val channels: List<YouTubeMusicResult.Collection>,
+    val topArtists: Map<String, Double>,
+    val keywords: List<String>,
+    val mutedArtists: Set<String>,
+)
 
 internal fun parseUnifiedTaste(raw: String): YtTaste {
     val o = JSONObject(raw)
@@ -43,7 +49,23 @@ internal fun parseUnifiedTaste(raw: String): YtTaste {
             )
         }
     }.orEmpty()
-    return YtTaste(liked, channels)
+    val artists = o.optJSONArray("topArtists")?.let { a ->
+        buildMap {
+            for (i in 0 until a.length()) {
+                val row = a.optJSONObject(i) ?: continue
+                val name = row.optString("name").trim()
+                val score = row.optDouble("score", 0.0)
+                if (name.isNotEmpty() && score.isFinite()) put(name, score)
+            }
+        }
+    }.orEmpty()
+    val keywords = o.optJSONArray("topKeywords")?.let { a ->
+        (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("keyword") }
+    }.orEmpty()
+    val muted = o.optJSONObject("controls")?.optJSONArray("mutedArtists")?.let { a ->
+        (0 until a.length()).map { musicName(a.optString(it)) }.filter { it.isNotEmpty() }.toSet()
+    }.orEmpty()
+    return YtTaste(liked, channels, artists, keywords, muted)
 }
 
 internal fun parseYtTaste(raw: String): YtTaste = parseUnifiedTaste(raw)

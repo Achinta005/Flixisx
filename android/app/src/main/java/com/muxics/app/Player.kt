@@ -22,6 +22,15 @@ private const val DIRECT_DRIVE_SCHEME = "flixisx-drive"
 object PlayerHolder {
     @Volatile private var player: ExoPlayer? = null
     @Volatile private var cache: androidx.media3.datasource.cache.SimpleCache? = null
+    private var listening: ListeningPlayerListener? = null
+    internal var queueOwner: Playback? = null
+        private set
+
+    internal fun claimQueue(owner: Playback?) {
+        if (queueOwner === owner) return
+        queueOwner?.cancelQueueWork()
+        queueOwner = owner
+    }
 
     /** 1 GB LRU disk cache: replays and back-seeks of streamed video are instant and cost no Drive bandwidth. */
     private fun cache(app: Context) = cache ?: synchronized(this) {
@@ -33,8 +42,14 @@ object PlayerHolder {
 
     /** Frees the player, its decoder/buffers and the cache handle; the next get() builds a fresh one. */
     fun release() = synchronized(this) {
+        claimQueue(null)
+        listening?.let { player?.removeListener(it); it.close() }; listening = null
         player?.run { stop(); clearMediaItems(); release() }; player = null
         runCatching { cache?.release() }; cache = null
+    }
+
+    internal fun finishListeningForTrackSwitch() {
+        listening?.finish(switched = true)
     }
 
     fun get(ctx: Context): ExoPlayer = player ?: synchronized(this) {
@@ -127,6 +142,7 @@ object PlayerHolder {
                 it.trackSelectionParameters = it.trackSelectionParameters.buildUpon()
                     .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE).setMaxVideoBitrate(Int.MAX_VALUE)
                     .setViewportSize(Int.MAX_VALUE, Int.MAX_VALUE, false).setForceHighestSupportedBitrate(true).build()
+                listening = ListeningPlayerListener(api).also { listener -> it.addListener(listener) }
                 player = it; AudioOutput.apply(it)
             }
     }
@@ -189,6 +205,7 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
      * remaining pages of a playlist. null = the queue simply ends.
      */
     private var refill: (suspend (Track) -> List<Track>)? = null
+    private var moodMix: MoodSongMix? = null
     private var refilling: Job? = null
     val current: Track? get() = queue.getOrNull(index)
 
@@ -226,10 +243,11 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
                 index = p.currentMediaItemIndex.coerceAtLeast(0)
                 durationMs = p.duration.takeIf { it != C.TIME_UNSET } ?: 0L
                 if (events.contains(Player.EVENT_TIMELINE_CHANGED) || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
-                    queue = (0 until p.mediaItemCount).mapNotNull { byId[p.getMediaItemAt(it).mediaId] }
+                    queue = queuedTracks()
                 }
                 if (p.isPlaying) current?.let { if (it.id != lastReported) { lastReported = it.id; onPlayed(it) } }
                 if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) { preloadAhead(); maybeRefill() }
+                if (events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) && p.playbackState == Player.STATE_ENDED && moodMix != null) maybeRefill()
             }
         })
         scope.launch { while (true) { positionMs = player.currentPosition; delay(500) } }
@@ -277,10 +295,20 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
     var smartRefill: (suspend (Track) -> List<Track>)? = null
 
     fun play(tracks: List<Track>, start: Int = 0, label: String = "", shuffled: Boolean = false, refill: (suspend (Track) -> List<Track>)? = null) {
+        startQueue(tracks, start, label, shuffled, if (tracks.any { it.shared }) null else refill ?: smartRefill)
+    }
+
+    internal fun playMoodMix(seed: Track, mix: MoodSongMix) {
+        startQueue(listOf(seed), 0, "Song mix", false, refill = null, mix = mix)
+    }
+
+    private fun startQueue(
+        tracks: List<Track>, start: Int, label: String, shuffled: Boolean,
+        refill: (suspend (Track) -> List<Track>)?, mix: MoodSongMix? = null,
+    ) {
         if (tracks.isEmpty()) return
-        playJob?.cancel()
-        refilling?.cancel()
-        this.refill = if (tracks.any { it.shared }) null else refill ?: smartRefill
+        PlayerHolder.claimQueue(this)
+        cancelQueueWork()
         val startIdx = if (shuffled) (0 until tracks.size).random() else start
         playJob = scope.launch {
             // Make sure the track about to play has its cover bytes before the session first publishes (≤1.5 s, then play anyway).
@@ -291,7 +319,10 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
             val items = withContext(Dispatchers.Default) { tracks.mapIndexed { i, t -> item(t, art = i == startIdx) } }
             sourceLabel = label
             player.shuffleModeEnabled = shuffled
+            PlayerHolder.finishListeningForTrackSwitch()
             player.setMediaItems(items, startIdx, 0L)
+            this@Playback.refill = refill
+            moodMix = mix
             player.prepare(); player.play()
             preloadAhead()
             maybeRefill()
@@ -300,8 +331,13 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
 
     /** Keep the queue topped up: when 3 or fewer songs remain, ask [refill] for more (never repeating a queued song). */
     private fun maybeRefill() {
+        if (PlayerHolder.queueOwner !== this || refilling?.isActive == true) return
+        val mix = moodMix
+        if (mix != null) {
+            refillMoodMix(mix)
+            return
+        }
         val supply = refill ?: return
-        if (refilling?.isActive == true) return
         if (player.mediaItemCount - player.currentMediaItemIndex - 1 > 3) return
         val cur = player.currentMediaItem?.mediaId?.let { byId[it] } ?: return
         refilling = scope.launch {
@@ -310,6 +346,46 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
             val fresh = more.filter { have.add(it.id) }
             if (fresh.isNotEmpty() && refill === supply) player.addMediaItems(fresh.map { item(it, art = false) })
         }
+    }
+
+    private fun queuedTracks(): List<Track> = (0 until player.mediaItemCount).mapNotNull { index ->
+        val media = player.getMediaItemAt(index)
+        byId[media.mediaId] ?: media.localConfiguration?.tag as? Track
+    }
+
+    private fun refillMoodMix(mix: MoodSongMix) {
+        if (player.mediaItemCount == 0) return
+        val history = player.currentMediaItemIndex - 1
+        if (history > 0 && !player.shuffleModeEnabled) player.removeMediaItems(0, history)
+        if (moodQueueSpace() == 0) return
+        refilling = scope.launch {
+            while (moodMix === mix && PlayerHolder.queueOwner === this@Playback) {
+                val count = moodQueueSpace()
+                if (count == 0) break
+                val queued = queuedTracks()
+                val more = mix.next(count, queued)
+                if (more.isEmpty() || moodMix !== mix || PlayerHolder.queueOwner !== this@Playback) break
+                val nextItems = withContext(Dispatchers.Default) { more.map { item(it, art = false) } }
+                val latest = queuedTracks()
+                val taken = latest.mapTo(HashSet()) { it.recordingKey() }
+                val ids = latest.mapTo(HashSet()) { it.id }
+                val insert = nextItems.zip(more).filter { (_, track) -> track.id !in ids && taken.add(track.recordingKey()) && ids.add(track.id) }
+                    .take(moodQueueSpace()).map { (media, _) -> media }
+                if (insert.isEmpty() || moodMix !== mix || PlayerHolder.queueOwner !== this@Playback) break
+                val advance = player.playbackState == Player.STATE_ENDED && player.playWhenReady && !player.hasNextMediaItem()
+                player.addMediaItems(insert)
+                if (advance && player.hasNextMediaItem()) player.seekToNextMediaItem()
+                if (more.size < count) break
+            }
+        }
+    }
+
+    private fun moodQueueSpace(): Int = moodQueueSlots(player.mediaItemCount, player.currentMediaItemIndex)
+
+    internal fun cancelQueueWork() {
+        playJob?.cancel(); playJob = null
+        refilling?.cancel(); refilling = null
+        refill = null; moodMix = null
     }
 
     private val coverTried = HashSet<String>()
@@ -340,7 +416,8 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
         items.forEach { byId[it.id] = it }
         queue = items
         index = player.currentMediaItemIndex.coerceAtLeast(0)
-        if (current?.youtubeVideoId != null) sourceLabel = "YouTube"
+        sourceLabel = PlayerHolder.queueOwner?.sourceLabel.orEmpty()
+            .ifBlank { if (current?.youtubeVideoId != null) "YouTube" else "" }
         isPlaying = player.isPlaying; buffering = player.playbackState == Player.STATE_BUFFERING
         shuffle = player.shuffleModeEnabled; repeat = player.repeatMode
         durationMs = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
@@ -381,7 +458,7 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
 
     /** Underlying ExoPlayer (video surface + track info). */
     val exo get() = player
-    fun stop() { playJob?.cancel(); refill = null; player.stop(); player.clearMediaItems(); queue = emptyList() }
+    fun stop() { PlayerHolder.claimQueue(null); player.stop(); player.clearMediaItems(); queue = emptyList() }
     fun toggle() { if (player.isPlaying) player.pause() else { if (player.playbackState == Player.STATE_IDLE) player.prepare(); player.play() } }
     fun next() { if (player.hasNextMediaItem()) player.seekToNextMediaItem() }
     fun prev() { if (player.currentPosition > 3000 || !player.hasPreviousMediaItem()) player.seekTo(0) else player.seekToPreviousMediaItem() }
@@ -394,7 +471,7 @@ class Playback(private val ctx: Context, private val api: Api, private val offli
     fun enqueue(t: Track) { if (player.mediaItemCount == 0) play(listOf(t)) else { player.addMediaItem(item(t)); preloadCovers(listOf(t)) } }
     fun removeAt(i: Int) { if (i in 0 until player.mediaItemCount) player.removeMediaItem(i) }
     fun move(from: Int, to: Int) { if (from != to && from in 0 until player.mediaItemCount && to in 0 until player.mediaItemCount) player.moveMediaItem(from, to) }
-    fun clearUpcoming() { refill = null; if (player.mediaItemCount > player.currentMediaItemIndex + 1) player.removeMediaItems(player.currentMediaItemIndex + 1, player.mediaItemCount) }
+    fun clearUpcoming() { PlayerHolder.claimQueue(null); if (player.mediaItemCount > player.currentMediaItemIndex + 1) player.removeMediaItems(player.currentMediaItemIndex + 1, player.mediaItemCount) }
     /** A track was deleted from the library: drop it from the live queue. */
     fun purge(id: String) { for (i in (0 until player.mediaItemCount).reversed()) if (player.getMediaItemAt(i).mediaId == id) player.removeMediaItem(i) }
     /** A track's metadata changed (edited): refresh the in-memory copy so the UI updates. */

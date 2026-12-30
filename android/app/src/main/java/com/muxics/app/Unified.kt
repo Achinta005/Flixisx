@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -29,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
-import java.time.LocalTime
 
 // The music side of the app is ONE catalogue: songs you uploaded and songs from YouTube share the same
 // cards, rows, rails, search, library and playlists. A small red mark is the only thing that tells them apart.
@@ -59,13 +58,13 @@ internal fun ytKind(type: YouTubeMusicFilter) = when (type) {
     YouTubeMusicFilter.ARTISTS -> "Artist"; YouTubeMusicFilter.CHANNELS -> "Channel"; YouTubeMusicFilter.ALBUMS -> "Album"; else -> "Playlist"
 }
 
-/** Loads (once per session / account) the YouTube shelves that feed Home, Search and Library. Null until the first load lands. */
 @Composable
-internal fun rememberYtFeed(nav: Nav): List<YouTubeMusicSection>? {
+internal fun rememberYtTaste(nav: Nav): YtTaste? {
     val vm = LocalVm.current
-    LaunchedEffect(vm.ytAccount, vm.ytFeedEpoch) {
-        if (nav.ytFeed != null && nav.ytFeedFor == vm.ytAccount && vm.ytFeedEpoch == 0) return@LaunchedEffect
-        val taste = try {
+    val account = vm.ytAccount to vm.ytFeedEpoch
+    LaunchedEffect(account) {
+        if (nav.ytTasteFor == account) return@LaunchedEffect
+        nav.ytTaste = try {
             parseUnifiedTaste(vm.api.unifiedTaste(refresh = vm.ytFeedEpoch > 0))
         } catch (e: CancellationException) {
             throw e
@@ -78,12 +77,26 @@ internal fun rememberYtFeed(nav: Nav): List<YouTubeMusicSection>? {
                 null
             }
         }
+        nav.ytTasteFor = account
+    }
+    return nav.ytTaste.takeIf { nav.ytTasteFor == account }
+}
+
+/** Provides the account shelves for Search and Library. Null while their feed is loading. */
+@Composable
+internal fun rememberYtFeed(nav: Nav): List<YouTubeMusicSection>? {
+    val vm = LocalVm.current
+    val account = vm.ytAccount to vm.ytFeedEpoch
+    val taste = rememberYtTaste(nav)
+    val tasteReady = nav.ytTasteFor == account
+    LaunchedEffect(account, tasteReady) {
+        if (!tasteReady || nav.ytFeedFor == account) return@LaunchedEffect
         try {
-            val feed = homeSections(vm.youtubeMusic, vm.recentMix, nav.ytTrending, taste, vm.visibleTracks, vm.favSongs.toList())
-            if (feed.isNotEmpty()) { nav.ytFeed = feed; nav.ytTaste = taste; nav.ytFeedFor = vm.ytAccount }
+            nav.ytFeed = homeSections(vm.youtubeMusic, vm.recentMix, nav.ytTrending, taste, vm.visibleTracks, vm.favSongs.toList())
+            nav.ytFeedFor = account
         } catch (e: CancellationException) { throw e } catch (_: Exception) {}
     }
-    return nav.ytFeed
+    return nav.ytFeed.takeIf { nav.ytFeedFor == account }
 }
 
 /** Square song card used in every horizontal shelf. Long-press (or the menu) opens the song's actions. */
@@ -91,7 +104,7 @@ internal fun rememberYtFeed(nav: Nav): List<YouTubeMusicSection>? {
 fun MediaCard(t: Track, now: Boolean, playing: Boolean, onMore: () -> Unit, onClick: () -> Unit) {
     Column(Modifier.width(144.dp).clip(RoundedCornerShape(12.dp)).combinedClickable(onClick = onClick, onLongClick = onMore), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box {
-            Cover(t, modifier = Modifier.fillMaxWidth().aspectRatio(1f), radius = 10.dp)
+            Cover(t, modifier = Modifier.fillMaxWidth().aspectRatio(1f), radius = 10.dp, crossfade = false)
             if (t.youtubeVideoId != null) YtMark(Modifier.align(Alignment.TopStart).padding(6.dp))
             if (now && playing) Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(CircleShape).background(M.surface.copy(alpha = .75f)).padding(6.dp)) { Equalizer() }
         }
@@ -128,8 +141,8 @@ fun CollectionCard(c: YouTubeMusicResult.Collection, onClick: () -> Unit) {
 
 /** A titled shelf: header + a rounded card holding a horizontal row. */
 internal fun LazyListScope.rail(key: String, title: String, action: String? = null, onAction: () -> Unit = {}, row: LazyListScope.() -> Unit) {
-    item(key = "h-$key") { Column(Modifier.padding(horizontal = 24.dp)) { SectionHeader(title, action, onAction) } }
-    item(key = "r-$key") {
+    item(key = "h-$key", contentType = "shelf-header") { Column(Modifier.padding(horizontal = 24.dp)) { SectionHeader(title, action, onAction) } }
+    item(key = "r-$key", contentType = "shelf-row") {
         LazyRow(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(M.container), contentPadding = PaddingValues(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), content = row)
     }
 }
@@ -167,39 +180,22 @@ internal fun LazyListScope.feedRails(sections: List<YouTubeMusicSection>, vm: Vm
 fun HomeScreen(nav: Nav) {
     val vm = LocalVm.current; val pb = vm.playback; val ui = LocalUi.current
     val tracks = vm.visibleTracks
-    val feed = rememberYtFeed(nav)
+    var retry by remember { mutableIntStateOf(0) }
+    val sections = rememberHomeMusicSections(nav, retry)
+    val taste = if (vm.ytAccount != null) rememberYtTaste(nav) else null
     var menuFor by remember { mutableStateOf<Track?>(null) }
     menuFor?.let { YoutubeActionSheet(it) { menuFor = null } }
     val more: (Track) -> Unit = { if (it.youtubeVideoId != null) menuFor = it else ui.open(Req.TrackMenu(it)) }
     // Only the 10 newest uploads, newest first (not the whole library).
     val recentTracks = remember(tracks) { tracks.sortedByDescending { it.createdAt }.take(10) }
-    val playedTracks = vm.recentMix.take(10)
-    val personal = feed.orEmpty().filter { it.title == "Your liked songs" || it.title == "Suggested for you" }
-    val discover = feed.orEmpty().filter { it !in personal }
-    val h = LocalTime.now().hour
-    val greeting = when { h < 5 -> "Late night"; h < 12 -> "Good morning"; h < 17 -> "Good afternoon"; else -> "Good evening" }
-    val mix = remember(tracks, feed) {
-        (tracks.shuffled().take(25) + feed.orEmpty().flatMap { it.results }.filterIsInstance<YouTubeMusicResult.Song>().map { it.track }.shuffled().take(15)).shuffled()
+    val playedTracks by remember(vm) { derivedStateOf { vm.recentMix.take(10) } }
+    val linkedSections = remember(taste) {
+        if (taste == null) emptyList() else listOf(
+            YouTubeMusicSection("Your liked songs", taste.liked.take(20).map { YouTubeMusicResult.Song(it) }),
+            YouTubeMusicSection("Your channels", taste.channels.take(20)),
+        )
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = headerContentTop(), bottom = 190.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        item {
-            Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(M.primaryContainer.copy(alpha = .65f), M.container))).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Column {
-                    Text(greeting, style = Ty.headlineLg, color = M.onSurface)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${tracks.size} of yours", style = Ty.labelMd, color = M.onVariant)
-                        Text("  +  ", style = Ty.labelMd, color = M.outline)
-                        YtMark(size = 14.dp); Spacer(Modifier.width(5.dp))
-                        Text(if (vm.ytAccount != null) "YouTube connected" else "YouTube", style = Ty.labelMd, color = M.onVariant)
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GradientButton("Play mix", Icons.Filled.PlayArrow, Modifier.weight(1f), enabled = mix.isNotEmpty(), compact = true) { pb.play(mix, 0, "Mix") }
-                    SoftButton("Upload", Icons.Outlined.CloudUpload, Modifier.weight(1f), compact = true) { nav.go(Route.Upload) }
-                }
-            }
-        }
-        if (vm.loaded && tracks.isEmpty() && playedTracks.isEmpty()) item { EmptyState(Icons.Outlined.LibraryMusic, "No songs yet", "Upload music, or search to play anything from YouTube.", "Upload media") { nav.go(Route.Upload) } }
+    LazyColumn(Modifier.fillMaxSize(), state = nav.homeMusicList, contentPadding = PaddingValues(top = headerContentTop(), bottom = 190.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         songRail("played", "Recently played", playedTracks, vm, more)
         if (vm.favSongs.isNotEmpty() || vm.favPlaylistIds.isNotEmpty() || vm.favChannels.isNotEmpty()) {
             rail("favourites", "Favourites", "See all", { nav.go(Route.Favourites) }) {
@@ -216,22 +212,20 @@ fun HomeScreen(nav: Nav) {
                 }
             }
         }
-        feedRails(personal, vm, nav, more)
+        sections.suggested?.let { homeKeywordRail(it, nav, vm, more, title = "Suggested for you", key = "suggested") }
         songRail("added", "Recently added", recentTracks, vm, more, "See all") { nav.tab(Route.Library) }
+        sections.trending?.let { homeKeywordRail(it, nav, vm, more) }
+        sections.discovery.forEach { homeKeywordRail(it, nav, vm, more) }
         if (vm.playlists.isNotEmpty()) rail("playlists", "Your playlists", "See all", { nav.tab(Route.Playlists) }) {
             items(vm.playlists, key = { it.id }) { p -> PlaylistCard(p, Modifier.width(144.dp)) { nav.go(Route.Playlist(p.id)) } }
         }
-        feedRails(discover, vm, nav, more)
-        if (feed == null && !vm.offline) item(key = "feed-loading") {
+        feedRails(linkedSections, vm, nav, more)
+        if (sections.loading) item(key = "feed-loading") {
             Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), color = M.secondary, strokeWidth = 2.dp) }
-        }
-        if (vm.topFolders.isNotEmpty()) {
-            item { Column(Modifier.padding(horizontal = 24.dp)) { SectionHeader("Folders", "See all") { nav.tab(Route.Library) } } }
-            items(vm.topFolders.chunked(2), key = { row -> "f" + row.first().id }) { row ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    row.forEach { f -> FolderTile(f, Modifier.weight(1f)) { nav.go(Route.Folder(f.id)) } }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
-                }
+        } else if (sections.suggested == null && sections.trending == null) item(key = "feed-retry") {
+            Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Couldn’t load music suggestions", style = Ty.bodyMd, color = M.onVariant)
+                TextButton(onClick = { retry++ }) { Text("Retry") }
             }
         }
     }

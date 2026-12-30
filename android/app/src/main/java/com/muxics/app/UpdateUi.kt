@@ -82,8 +82,7 @@ fun UpdateSettingsGroup() {
             )
             SettingsDivider()
             SettingsEntry(
-                SettingsIcon.Dns, SettingsTone.Secondary, "Server", vm.serverUrl.substringAfter("://").substringBefore('/'),
-                subtitleStyle = SettingsType.numeric,
+                SettingsIcon.Dns, SettingsTone.Secondary, "Connection", subtitle = null,
                 trailing = {
                     val label = when {
                         vm.offline -> "Offline"

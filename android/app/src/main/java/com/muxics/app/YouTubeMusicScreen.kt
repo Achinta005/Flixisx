@@ -46,8 +46,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Look of the Explore tab: pure-black surface, neutral greys, white-on-dark chips and flat list rows. */
 private object YT {
@@ -294,15 +296,17 @@ internal fun YouTubeMusicResults(
     onSaved: (() -> Unit)? = null,
     /** true: a playlist/album/channel list: tapping queues the rest of it (and its later pages). false: radio. */
     playlistMode: Boolean = false,
+    initialPage: YouTubeMusicPage? = null,
 ) {
     val playback = LocalVm.current.playback
     val source = LocalVm.current.youtubeMusic
     val scope = rememberCoroutineScope()
-    var page by remember { mutableStateOf<YouTubeMusicPage?>(null) }
+    var page by remember { mutableStateOf(initialPage) }
     var error by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
     LaunchedEffect(retry) {
+        if (retry == 0 && page != null) return@LaunchedEffect
         error = false
         try {
             page = load()
@@ -316,7 +320,9 @@ internal fun YouTubeMusicResults(
     var menuFor by remember { mutableStateOf<Track?>(null) }
     menuFor?.let { YoutubeActionSheet(it) { menuFor = null } }
     val results = page?.results.orEmpty()
-    val tracks = remember(results) { results.filterIsInstance<YouTubeMusicResult.Song>().map { it.track } }
+    val tracks = remember(results, showHero, playlistMode) {
+        if (showHero || playlistMode) results.songTracks() else emptyList()
+    }
     val next = page?.loadMore
     val loadNext: () -> Unit = {
         if (next != null && !loadingMore) {
@@ -325,7 +331,9 @@ internal fun YouTubeMusicResults(
             scope.launch {
                 try {
                     val more = next()
-                    page = more.copy(results = (results + more.results).distinctBy { it.key })
+                    page = withContext(Dispatchers.Default) {
+                        more.copy(results = (results + more.results).distinctBy { it.key })
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -337,10 +345,12 @@ internal fun YouTubeMusicResults(
         }
     }
     val listState = rememberLazyListState()
-    // Keep fetching as the user nears the end, so long channels (hundreds of episodes) fill in without tapping "Load more".
+    // Request the next page about a screen before the end so fast scrolling has results to show.
     val nearEnd by remember { derivedStateOf {
-        val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-        last >= listState.layoutInfo.totalItemsCount - 6
+        val layout = listState.layoutInfo
+        val visible = layout.visibleItemsInfo
+        val last = visible.lastOrNull()?.index ?: return@derivedStateOf false
+        last >= layout.totalItemsCount - visible.size.coerceAtLeast(6)
     } }
     LaunchedEffect(nearEnd, next, loadingMore, error) { if (nearEnd && !error && page != null) loadNext() }
     LazyColumn(
@@ -368,7 +378,11 @@ internal fun YouTubeMusicResults(
                 Text("Songs", style = Ty.headlineSm, color = YT.text, modifier = Modifier.weight(1f))
             }
         }
-        items(if (hero != null && showHero) results.drop(1) else results, key = { it.key }) { result ->
+        items(
+            if (hero != null && showHero) results.drop(1) else results,
+            key = { it.key },
+            contentType = { it is YouTubeMusicResult.Song },
+        ) { result ->
             when (result) {
                 is YouTubeMusicResult.Song -> {
                     val track = result.track
@@ -490,7 +504,7 @@ internal fun YtSongRow(t: Track, current: Boolean, playing: Boolean, onMore: () 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
-            Cover(t, 52.dp, 4.dp)
+            Cover(t, 52.dp, 4.dp, crossfade = false)
             if (playing) Box(Modifier.size(52.dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = .6f)), contentAlignment = Alignment.Center) {
                 Equalizer()
             }

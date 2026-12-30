@@ -179,7 +179,6 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var loading by mutableStateOf(false); private set
     var offline by mutableStateOf(false); private set
     var loaded by mutableStateOf(false); private set
-    val serverUrl = Config.BASE_URL
     var serverResponseMs by mutableStateOf<Long?>(null); private set
     /** False → show the login screen. */
     var authed by mutableStateOf(Session.access != null); private set
@@ -465,9 +464,6 @@ class Vm(app: Application) : AndroidViewModel(app) {
     }
     private fun markPlayed(t: Track) {
         recentOrder = (listOf(t.id) + recentOrder.filter { it != t.id }).take(50); prefs.recentMix = recentOrder
-        if (t.kind == "audio") {
-            viewModelScope.launch { runCatching { api.recordTastePlay(t) } }
-        }
         if (t.youtubeVideoId != null) { recordYtPlay(t); return }
         played = (listOf(t.id) + played.filter { it != t.id }).take(20); prefs.played = played
     }
